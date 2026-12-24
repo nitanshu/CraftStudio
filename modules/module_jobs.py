@@ -201,9 +201,11 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
 
         # STEP 4: Render 16:9 / 9:16
         enc_info = detect_video_encoder()
-        _mark(3, "running", f"Rendering 16:9 & 9:16 MP4 ({eng_mode})...", f"Engine: {eng_mode} • Audio: -14 LUFS loudnorm + BGM ducking")
+        plat = (req_data.get("platform") or "both").lower()
+        target_ar = "16:9" if plat == "youtube" else ("9:16" if plat == "reel" else "both")
+        _mark(3, "running", f"Rendering {target_ar} MP4 ({eng_mode})...", f"Engine: {eng_mode} ({target_ar}) • Audio: -14 LUFS loudnorm + BGM ducking")
         _sync("render", "running")
-        ren = module6_render(RenderReq(slug=slug, renderEngine=eng_mode, master_audio=True, use_bgm=True), x_user_token=token)
+        ren = module6_render(RenderReq(slug=slug, renderEngine=eng_mode, aspectRatio=target_ar, master_audio=True, use_bgm=True), x_user_token=token)
         result["video_16x9"] = ren.get("video_16x9", "")
         result["video_9x16"] = ren.get("video_9x16", "")
         _log(3, f"Saved 16:9 YouTube -> {result['video_16x9']} (duration: {ren.get('duration')}s)")

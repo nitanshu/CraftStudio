@@ -106,6 +106,7 @@ def module5_voiceover(req: VoiceReq, x_user_token: Optional[str] = Header(defaul
             plan = json.load(f)
         plan["scenes"] = req.scenes
         plan["voice"] = req.voice
+        plan["voiceover_segments"] = results
         with open(plan_path, "w") as f:
             json.dump(plan, f, indent=2)
 

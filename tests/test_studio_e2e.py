@@ -427,10 +427,11 @@ def test_renderer_direct_without_step4():
                 }],
             }, f)
 
-        # No clips/1.mp4 exists yet: /api/module6/render should render cleanly via revideo
+        # No clips/1.mp4 exists yet: single-mode 16:9 should render ONLY 16:9 to save GPU/RAM
         r = client.post("/api/module6/render", json={
             "slug": slug,
             "renderEngine": "revideo",
+            "aspectRatio": "16:9",
             "master_audio": True,
             "use_bgm": False,
             "magic_shorts": False,
@@ -438,7 +439,106 @@ def test_renderer_direct_without_step4():
         assert r.status_code == 200, r.text
         data = r.json()
         assert data["renderEngine"] == "revideo"
+        assert data["aspectRatio"] == "16:9"
+        assert data["video_16x9"].endswith("_youtube_16x9.mp4")
+        assert data["video_9x16"] == ""
         assert os.path.exists(os.path.join(pdir, f"{slug}_youtube_16x9.mp4"))
+        assert not os.path.exists(os.path.join(pdir, f"{slug}_reels_9x16.mp4"))
+
+        # Two-step: generate 9:16 scenes first, then stitch ONLY 9:16
+        r4 = client.post("/api/module4/generate", json={
+            "slug": slug,
+            "renderEngine": "revideo",
+            "aspectRatio": "9:16",
+        })
+        assert r4.status_code == 200, r4.text
+        assert r4.json()["aspectRatio"] == "9:16"
+        assert os.path.exists(os.path.join(pdir, "clips", "1.mp4"))
+
+        r6 = client.post("/api/module6/render", json={
+            "slug": slug,
+            "renderEngine": "revideo",
+            "aspectRatio": "9:16",
+            "master_audio": True,
+            "use_bgm": False,
+            "magic_shorts": False,
+        })
+        assert r6.status_code == 200, r6.text
+        d6 = r6.json()
+        assert d6["aspectRatio"] == "9:16"
+        assert d6["video_9x16"].endswith("_reels_9x16.mp4")
         assert os.path.exists(os.path.join(pdir, f"{slug}_reels_9x16.mp4"))
+    finally:
+        shutil.rmtree(pdir, ignore_errors=True)
+
+
+def test_saved_scripts_and_voiceover_persistence():
+    import json
+    import shutil
+    from core.config import PROJECTS_DIR
+
+    client = TestClient(app)
+    tok = f"persist_{uuid.uuid4().hex[:6]}"
+    h = {"X-User-Token": tok}
+
+    # Create an isolated UUID-scoped script via Module 3 (never collides with real user projects)
+    test_topic = f"E2E Persistence Test {uuid.uuid4().hex[:6]}"
+    r3 = client.post("/api/module3/script", headers=h, json={
+        "context": "Event Streaming",
+        "topic": test_topic,
+        "gap_angle": "Broker partitions and consumer groups",
+        "target_minutes": 1,
+    })
+    assert r3.status_code == 200, r3.text
+    plan = r3.json()
+    slug = plan["slug"]
+    pdir = os.path.join(PROJECTS_DIR, slug)
+
+    try:
+        # Simulate saved voiceover audio segment on disk + edit narration
+        os.makedirs(os.path.join(pdir, "audio"), exist_ok=True)
+        seg0 = os.path.join(pdir, "audio", "seg_0.mp3")
+        subprocess.run(
+            ["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:a", "libmp3lame", seg0],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        edited_scenes = list(plan["scenes"])
+        edited_scenes[0]["narration"] = "Edited Kafka narration line persisted cleanly."
+        r_save = client.post(f"/api/projects/{slug}/script", headers=h, json={
+            "topic": test_topic,
+            "context": "Event Streaming",
+            "scenes": edited_scenes,
+        })
+        assert r_save.status_code == 200, r_save.text
+        saved_snap = r_save.json()
+        assert "Edited Kafka narration line persisted cleanly." in saved_snap["full_transcript"]
+        assert saved_snap["has_voiceover"] is True and saved_snap["voiceover_count"] >= 1
+
+        # Verify project remains listed & reloadable when switching back from another project
+        r_list = client.get("/api/projects/saved", headers=h)
+        assert r_list.status_code == 200
+        slugs = [it["slug"] for it in r_list.json()["items"]]
+        assert slug in slugs
+
+        r_det = client.get(f"/api/projects/{slug}/detail", headers=h)
+        assert r_det.status_code == 200
+        det = r_det.json()
+        assert det["plan"]["scenes"][0]["narration"] == "Edited Kafka narration line persisted cleanly."
+        assert det["voiceover_segments"][0]["audio_url"].endswith("/audio/seg_0.mp3")
+
+        # Simulate missing plan.json on disk (as in what_is_kafka) -> must recover cleanly from PostgreSQL
+        os.remove(os.path.join(pdir, "plan.json"))
+        r_prev = client.post("/api/module6/preview_engines", headers=h, json={
+            "slug": slug,
+            "scene_index": 0,
+            "aspectRatio": "16:9",
+            "engines": ["hyperframes", "revideo"],
+        })
+        assert r_prev.status_code == 200, r_prev.text
+        assert os.path.exists(os.path.join(pdir, "plan.json"))
+        prevs = r_prev.json()["previews"]
+        assert len(prevs) == 2 and all(p["ok"] for p in prevs)
+        det2 = client.get(f"/api/projects/{slug}/detail", headers=h).json()
+        assert len(det2["engine_renders"]) == 2
     finally:
         shutil.rmtree(pdir, ignore_errors=True)

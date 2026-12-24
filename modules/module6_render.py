@@ -7,10 +7,11 @@ from typing import Optional
 
 from fastapi import APIRouter, File, Header, HTTPException, UploadFile
 from PIL import Image, ImageDraw, ImageFont
+from pydantic import BaseModel
 from pydub import AudioSegment
 
 from core.config import DATA_DIR, EDGE_TTS, LOGO_CIRC, PROJECTS_DIR, ffprobe_duration
-from core.db import emit_step_log, log_activity, upsert_project_state
+from core.db import emit_step_log, log_activity, recover_project_plan, upsert_project_state
 from core.director_fx import extract_callout_for_scene, propose_short_windows, render_callout_png, scene_has_emphasis
 from core.media_accel import detect_video_encoder
 from core.schemas import RenderReq
@@ -74,27 +75,37 @@ def _master_audio(synced_wav: str, mastered_wav: str, total_dur: float, bgm_path
 def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default="default")):
     pdir = os.path.join(PROJECTS_DIR, req.slug)
     plan_path = os.path.join(pdir, "plan.json")
-    if not os.path.exists(plan_path):
-        raise HTTPException(404, "Project plan.json not found")
-    with open(plan_path) as f:
-        plan = json.load(f)
+    plan = recover_project_plan(req.slug, x_user_token, PROJECTS_DIR)
+    if not plan:
+        raise HTTPException(404, "Project script not found — synthesize a script first.")
 
     scenes = plan["scenes"]
     render_engine = normalize_render_engine(req.renderEngine or plan.get("renderEngine") or "three_webgl")
+    raw_ar = (req.aspectRatio or plan.get("aspectRatio") or "16:9").strip().lower()
+    target_ar = raw_ar if raw_ar in ("16:9", "9:16", "both") else "16:9"
+    want_16 = target_ar in ("16:9", "both")
+    want_9 = target_ar in ("9:16", "both")
+
     clips = [os.path.join(pdir, "clips", sc["clip"]) for sc in scenes]
 
-    # Auto-generate missing scene clips right inside Renderer when three_webgl / stock / fallback is selected
+    # Auto-generate missing scene clips if caller skipped Step 1 with non-direct engines
     missing_clips = [c for c in clips if not os.path.exists(c)]
     if missing_clips and render_engine not in ("hyperframes", "revideo"):
         from core.schemas import GenerateVisualsReq
         from modules.module4_visuals import module4_generate
 
-        emit_step_log(f"Auto-generating {len(missing_clips)} missing scene clip(s) via {render_engine}...")
+        emit_step_log(f"Auto-generating {len(missing_clips)} missing scene clip(s) via {render_engine} ({target_ar})...")
         module4_generate(
-            GenerateVisualsReq(slug=req.slug, renderEngine=render_engine, mode=render_engine),
+            GenerateVisualsReq(
+                slug=req.slug,
+                renderEngine=render_engine,
+                aspectRatio=("9:16" if target_ar == "9:16" else "16:9"),
+                mode=render_engine,
+            ),
             x_user_token=x_user_token,
         )
 
+    all_clips_ready = all(os.path.exists(c) for c in clips)
     durs = []
     for idx, sc in enumerate(scenes):
         c = clips[idx]
@@ -107,7 +118,9 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
             else:
                 durs.append(max(6.0, round(len(sc.get("narration", "").split()) / 2.3 + 1.0, 1)))
 
-    xfade_d = 0.0 if render_engine in ("hyperframes", "revideo") else 0.5
+    # Reuse xfade stitch whenever pre-generated scene clips exist so we don't re-render Chrome scenes twice
+    use_clip_stitch = all_clips_ready
+    xfade_d = 0.5 if use_clip_stitch else 0.0
     starts = []
     cur = 0.0
     for i, d in enumerate(durs):
@@ -159,83 +172,9 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
 
     enc = detect_video_encoder() if req.use_gpu else {"encoder": "libx264", "backend": "cpu", "flags": ["-crf", "18", "-preset", "fast"], "hardware": False}
     v_enc_args = ["-c:v", enc["encoder"], *enc["flags"]]
+    bg_png = os.path.join(pdir, "_reel_bg.png")
 
-    if render_engine in ("hyperframes", "revideo"):
-        emit_step_log(f"Dispatching full 16:9 & 9:16 composition to {render_engine}...")
-        spec_16 = plan_to_engine_scene(plan, aspect_ratio="16:9", durations=durs, audio_path=audio_track, fps=30)
-        spec_9 = plan_to_engine_scene(plan, aspect_ratio="9:16", durations=durs, audio_path=audio_track, fps=30)
-        try:
-            render_with_engine(render_engine, spec_16, out_16, aspect_ratio="16:9", fps=30, audio_path=audio_track)
-            emit_step_log(f"Saved {render_engine} 16:9 YouTube -> {os.path.basename(out_16)}")
-            render_with_engine(render_engine, spec_9, out_9, aspect_ratio="9:16", fps=30, audio_path=audio_track)
-            emit_step_log(f"Saved {render_engine} 9:16 Reels -> {os.path.basename(out_9)}")
-            total_dur = max(total_dur, float(ffprobe_duration(out_16) or total_dur))
-        except Exception as exc:
-            raise HTTPException(500, f"{render_engine} render failed: {exc}")
-        bg_png = os.path.join(pdir, "_reel_bg.png")
-    else:
-        cmd = ["ffmpeg", "-y"]
-        for c in clips:
-            cmd.extend(["-i", c])
-        next_idx = len(clips)
-
-        card_inputs = {}
-        if req.motion_cards:
-            for i, sc in enumerate(scenes):
-                co = extract_callout_for_scene(sc)
-                if co:
-                    c_png = os.path.join(pdir, f"_card_{i}.png")
-                    render_callout_png(co[0], co[1], c_png)
-                    cmd.extend(["-i", c_png])
-                    card_inputs[i] = next_idx
-                    next_idx += 1
-
-        v_prep = []
-        for i in range(len(clips)):
-            base_f = f"[{i}:v]scale=1280:720,fps=24"
-            if req.punch_in_zoom and scene_has_emphasis(scenes[i], i):
-                base_f += ",zoompan=z='min(1.10,1+0.0012*in)':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1280x720:fps=24"
-            if i in card_inputs:
-                c_idx = card_inputs[i]
-                v_prep.append(f"{base_f},format=yuv420p[vb{i}]")
-                v_prep.append(f"[vb{i}][{c_idx}:v]overlay=0:0,fps=24,settb=AVTB,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
-            else:
-                v_prep.append(f"{base_f},fps=24,settb=AVTB,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
-
-        xfades = []
-        prev = "[v0]"
-        offset = durs[0] - xfade_d
-        for i in range(1, len(clips)):
-            out_lbl = "[vseq]" if i == len(clips) - 1 else f"[vx{i}]"
-            xfades.append(f"{prev}[v{i}]xfade=transition=fade:duration={xfade_d}:offset={offset:.3f}{out_lbl}")
-            prev = out_lbl
-            offset += durs[i] - xfade_d
-
-        fade_st = max(1.0, total_dur - 0.9)
-        if os.path.exists(LOGO_CIRC):
-            b_idx, a_idx = next_idx, next_idx + 1
-            cmd.extend(["-i", LOGO_CIRC, "-i", audio_track])
-            fc = ";".join(v_prep + xfades + [
-                f"[{b_idx}:v]scale=80:80[badge]",
-                f"[vseq][badge]overlay=1120:560,fade=t=out:st={fade_st:.2f}:d=0.9,format=yuv420p[v]",
-            ])
-        else:
-            a_idx = next_idx
-            cmd.extend(["-i", audio_track])
-            fc = ";".join(v_prep + xfades + [f"[vseq]fade=t=out:st={fade_st:.2f}:d=0.9,format=yuv420p[v]"])
-
-        cmd.extend(["-filter_complex", fc, "-map", "[v]", "-map", f"{a_idx}:a",
-                    *v_enc_args, "-c:a", "aac", "-b:a", "192k",
-                    "-t", f"{total_dur:.2f}", out_16])
-        emit_step_log(f"Running FFmpeg 16:9 render ({enc['encoder']}, {len(clips)} clips, 0.5s xfade)...")
-        try:
-            subprocess.run(cmd, check=True, capture_output=True, text=True)
-        except subprocess.CalledProcessError as exc:
-            err_tail = (exc.stderr or "")[-350:]
-            raise HTTPException(500, f"16:9 FFmpeg render failed: {err_tail}")
-        emit_step_log("Compositing 9:16 vertical Reels / Shorts MP4...")
-
-        bg_png = os.path.join(pdir, "_reel_bg.png")
+    def _build_reel_bg():
         bg = Image.new("RGBA", (1080, 1920), (7, 8, 12, 255))
         bd = ImageDraw.Draw(bg)
         f_t = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 64)
@@ -254,31 +193,145 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
         bd.text((385, 1350), "@distributedcraft", font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 30), fill=(102, 252, 241, 240))
         bg.convert("RGB").save(bg_png, "PNG")
 
-        subprocess.run([
-            "ffmpeg", "-y", "-loop", "1", "-i", bg_png, "-i", out_16,
-            "-filter_complex", "[1:v]scale=1080:608[vid];[0:v][vid]overlay=0:580:shortest=1[v]",
-            "-map", "[v]", "-map", "1:a", *v_enc_args,
-            "-pix_fmt", "yuv420p", "-c:a", "copy", out_9
-        ], check=True)
+    rendered_16 = ""
+    rendered_9 = ""
+
+    if render_engine in ("hyperframes", "revideo") and not use_clip_stitch:
+        emit_step_log(f"Dispatching direct {target_ar} composition to {render_engine}...")
+        try:
+            if want_16:
+                spec_16 = plan_to_engine_scene(plan, aspect_ratio="16:9", durations=durs, audio_path=audio_track, fps=30)
+                render_with_engine(render_engine, spec_16, out_16, aspect_ratio="16:9", fps=30, audio_path=audio_track)
+                rendered_16 = f"/projects/{req.slug}/{req.slug}_youtube_16x9.mp4"
+                emit_step_log(f"Saved {render_engine} 16:9 -> {os.path.basename(out_16)}")
+                total_dur = max(total_dur, float(ffprobe_duration(out_16) or total_dur))
+            if want_9:
+                spec_9 = plan_to_engine_scene(plan, aspect_ratio="9:16", durations=durs, audio_path=audio_track, fps=30)
+                render_with_engine(render_engine, spec_9, out_9, aspect_ratio="9:16", fps=30, audio_path=audio_track)
+                rendered_9 = f"/projects/{req.slug}/{req.slug}_reels_9x16.mp4"
+                emit_step_log(f"Saved {render_engine} 9:16 -> {os.path.basename(out_9)}")
+                if not want_16:
+                    total_dur = max(total_dur, float(ffprobe_duration(out_9) or total_dur))
+        except Exception as exc:
+            raise HTTPException(500, f"{render_engine} render failed: {exc}")
+    else:
+        # Detect source clip dimensions (1920x1080 / 1280x720 / 1080x1920)
+        clip_w, clip_h = 1280, 720
+        try:
+            pr = subprocess.check_output(
+                ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", clips[0]],
+                text=True,
+            )
+            st0 = (json.loads(pr).get("streams") or [{}])[0]
+            if int(st0.get("width") or 0) > 0 and int(st0.get("height") or 0) > 0:
+                clip_w, clip_h = int(st0["width"]), int(st0["height"])
+        except Exception:
+            pass
+        clips_are_vertical = clip_h > clip_w
+        stitch_w, stitch_h = (1080, 1920) if clips_are_vertical else (clip_w, clip_h)
+        fps_str = "30" if clip_w >= 1920 or clips_are_vertical else "24"
+
+        cmd = ["ffmpeg", "-y"]
+        for c in clips:
+            cmd.extend(["-i", c])
+        next_idx = len(clips)
+
+        card_inputs = {}
+        if req.motion_cards and not clips_are_vertical:
+            for i, sc in enumerate(scenes):
+                co = extract_callout_for_scene(sc)
+                if co:
+                    c_png = os.path.join(pdir, f"_card_{i}.png")
+                    render_callout_png(co[0], co[1], c_png)
+                    cmd.extend(["-i", c_png])
+                    card_inputs[i] = next_idx
+                    next_idx += 1
+
+        v_prep = []
+        for i in range(len(clips)):
+            base_f = f"[{i}:v]scale={stitch_w}:{stitch_h},fps={fps_str}"
+            if req.punch_in_zoom and not clips_are_vertical and scene_has_emphasis(scenes[i], i):
+                base_f += f",zoompan=z='min(1.10,1+0.0012*in)':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={stitch_w}x{stitch_h}:fps={fps_str}"
+            if i in card_inputs:
+                c_idx = card_inputs[i]
+                v_prep.append(f"{base_f},format=yuv420p[vb{i}]")
+                v_prep.append(f"[vb{i}][{c_idx}:v]overlay=0:0,fps={fps_str},settb=AVTB,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
+            else:
+                v_prep.append(f"{base_f},fps={fps_str},settb=AVTB,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
+
+        xfades = []
+        prev = "[v0]"
+        offset = durs[0] - xfade_d
+        for i in range(1, len(clips)):
+            out_lbl = "[vseq]" if i == len(clips) - 1 else f"[vx{i}]"
+            xfades.append(f"{prev}[v{i}]xfade=transition=fade:duration={xfade_d}:offset={offset:.3f}{out_lbl}")
+            prev = out_lbl
+            offset += durs[i] - xfade_d
+
+        fade_st = max(1.0, total_dur - 0.9)
+        if os.path.exists(LOGO_CIRC) and not clips_are_vertical:
+            b_idx, a_idx = next_idx, next_idx + 1
+            cmd.extend(["-i", LOGO_CIRC, "-i", audio_track])
+            badge_x = max(40, stitch_w - 160)
+            badge_y = max(40, stitch_h - 160)
+            fc = ";".join(v_prep + xfades + [
+                f"[{b_idx}:v]scale=80:80[badge]",
+                f"{prev}[badge]overlay={badge_x}:{badge_y},fade=t=out:st={fade_st:.2f}:d=0.9,format=yuv420p[v]",
+            ])
+        else:
+            a_idx = next_idx
+            cmd.extend(["-i", audio_track])
+            fc = ";".join(v_prep + xfades + [f"{prev}fade=t=out:st={fade_st:.2f}:d=0.9,format=yuv420p[v]"])
+
+        # Stitch only what was requested to keep CPU/GPU/RAM minimal
+        if want_16 or not clips_are_vertical:
+            stitch_target = out_16 if want_16 else os.path.join(pdir, "_tmp_16_for_9.mp4")
+            cmd.extend(["-filter_complex", fc, "-map", "[v]", "-map", f"{a_idx}:a",
+                        *v_enc_args, "-c:a", "aac", "-b:a", "192k",
+                        "-t", f"{total_dur:.2f}", stitch_target])
+            emit_step_log(f"Stitching {len(clips)} scenes ({enc['encoder']}, {stitch_w}x{stitch_h}, 0.5s xfade)...")
+            try:
+                subprocess.run(cmd, check=True, capture_output=True, text=True)
+            except subprocess.CalledProcessError as exc:
+                err_tail = (exc.stderr or "")[-350:]
+                raise HTTPException(500, f"Scene stitch FFmpeg render failed: {err_tail}")
+            if want_16:
+                rendered_16 = f"/projects/{req.slug}/{req.slug}_youtube_16x9.mp4"
+
+            if want_9:
+                emit_step_log("Exporting 9:16 vertical Reels / Shorts MP4...")
+                _build_reel_bg()
+                subprocess.run([
+                    "ffmpeg", "-y", "-loop", "1", "-i", bg_png, "-i", stitch_target,
+                    "-filter_complex", "[1:v]scale=1080:608[vid];[0:v][vid]overlay=0:580:shortest=1[v]",
+                    "-map", "[v]", "-map", "1:a", *v_enc_args,
+                    "-pix_fmt", "yuv420p", "-c:a", "copy", out_9
+                ], check=True)
+                rendered_9 = f"/projects/{req.slug}/{req.slug}_reels_9x16.mp4"
+                if not want_16 and os.path.exists(stitch_target):
+                    os.remove(stitch_target)
+        else:
+            # Native vertical scenes stitched straight to 9:16 out_9
+            cmd.extend(["-filter_complex", fc, "-map", "[v]", "-map", f"{a_idx}:a",
+                        *v_enc_args, "-c:a", "aac", "-b:a", "192k",
+                        "-t", f"{total_dur:.2f}", out_9])
+            emit_step_log(f"Stitching {len(clips)} vertical scenes natively ({stitch_w}x{stitch_h})...")
+            try:
+                subprocess.run(cmd, check=True, capture_output=True, text=True)
+            except subprocess.CalledProcessError as exc:
+                err_tail = (exc.stderr or "")[-350:]
+                raise HTTPException(500, f"9:16 FFmpeg stitch failed: {err_tail}")
+            rendered_9 = f"/projects/{req.slug}/{req.slug}_reels_9x16.mp4"
 
     magic_shorts = []
-    if req.magic_shorts:
+    if req.magic_shorts and rendered_9:
         for sw in propose_short_windows(scenes, starts, durs, max_shorts=3):
             s_out = os.path.join(pdir, f"{req.slug}_short_{sw['id']}.mp4")
             try:
-                if render_engine in ("hyperframes", "revideo") and os.path.exists(out_9):
-                    subprocess.run([
-                        "ffmpeg", "-y", "-ss", f"{sw['start']:.2f}", "-t", f"{sw['duration']:.2f}", "-i", out_9,
-                        "-c:v", "copy", "-c:a", "copy", s_out,
-                    ], check=True, capture_output=True)
-                else:
-                    subprocess.run([
-                        "ffmpeg", "-y", "-loop", "1", "-i", bg_png,
-                        "-ss", f"{sw['start']:.2f}", "-t", f"{sw['duration']:.2f}", "-i", out_16,
-                        "-filter_complex", "[1:v]scale=1080:608[vid];[0:v][vid]overlay=0:580:shortest=1[v]",
-                        "-map", "[v]", "-map", "1:a", *v_enc_args,
-                        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", s_out
-                    ], check=True, capture_output=True)
+                subprocess.run([
+                    "ffmpeg", "-y", "-ss", f"{sw['start']:.2f}", "-t", f"{sw['duration']:.2f}", "-i", out_9,
+                    "-c:v", "copy", "-c:a", "copy", s_out,
+                ], check=True, capture_output=True)
                 magic_shorts.append({
                     **sw,
                     "video_url": f"/projects/{req.slug}/{req.slug}_short_{sw['id']}.mp4",
@@ -289,13 +342,33 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
         with open(plan_path, "w") as f:
             json.dump(plan, f, indent=2)
 
+    # Save non-destructive per-engine copy so users can compare three_webgl / hyperframes / revideo side-by-side
+    engine_renders = []
+    if rendered_16 and os.path.exists(out_16):
+        eng_f16 = f"{req.slug}_engine_{render_engine}_16x9.mp4"
+        shutil.copy2(out_16, os.path.join(pdir, eng_f16))
+    if rendered_9 and os.path.exists(out_9):
+        eng_f9 = f"{req.slug}_engine_{render_engine}_9x16.mp4"
+        shutil.copy2(out_9, os.path.join(pdir, eng_f9))
+
+    for eng in ("three_webgl", "hyperframes", "revideo"):
+        for ar_lbl, tag in (("16:9", "16x9"), ("9:16", "9x16")):
+            ef = f"{req.slug}_engine_{eng}_{tag}.mp4"
+            if os.path.exists(os.path.join(pdir, ef)):
+                engine_renders.append({"engine": eng, "aspectRatio": ar_lbl, "kind": "full", "url": f"/projects/{req.slug}/{ef}"})
+            pf = f"{req.slug}_preview_{eng}_{tag}.mp4"
+            if os.path.exists(os.path.join(pdir, pf)):
+                engine_renders.append({"engine": eng, "aspectRatio": ar_lbl, "kind": "preview", "url": f"/projects/{req.slug}/{pf}"})
+
     res = {
         "slug": req.slug,
         "renderEngine": render_engine,
+        "aspectRatio": target_ar,
         "duration": round(total_dur, 2),
-        "video_16x9": f"/projects/{req.slug}/{req.slug}_youtube_16x9.mp4",
-        "video_9x16": f"/projects/{req.slug}/{req.slug}_reels_9x16.mp4",
-        "encoder": render_engine if render_engine in ("hyperframes", "revideo") else enc["encoder"],
+        "video_16x9": rendered_16,
+        "video_9x16": rendered_9,
+        "engine_renders": engine_renders,
+        "encoder": render_engine if (render_engine in ("hyperframes", "revideo") and not use_clip_stitch) else enc["encoder"],
         "hardware_accel": enc["hardware"],
         "magic_shorts": magic_shorts,
         **audio_info,
@@ -308,6 +381,81 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
         status="working_on",
         last_module="module6_render",
         last_action="rendered",
-        video_url=res["video_16x9"],
+        video_url=rendered_16 or rendered_9,
     )
     return res
+
+
+class PreviewEnginesReq(BaseModel):
+    slug: str
+    scene_index: int = 0
+    aspectRatio: str = "16:9"
+    engines: Optional[list] = None
+
+
+@router.post("/api/module6/preview_engines")
+def preview_across_engines(req: PreviewEnginesReq, x_user_token: Optional[str] = Header(default="default")):
+    """Sequentially render a single sample scene across three_webgl, hyperframes & revideo for side-by-side look testing."""
+    pdir = os.path.join(PROJECTS_DIR, req.slug)
+    plan = recover_project_plan(req.slug, x_user_token, PROJECTS_DIR)
+    if not plan:
+        raise HTTPException(404, "Project script not found — synthesize a script first.")
+
+    scenes = plan.get("scenes") or []
+    if not scenes:
+        raise HTTPException(400, "Project has no scenes")
+    sidx = max(0, min(len(scenes) - 1, int(req.scene_index or 0)))
+    sc = scenes[sidx]
+
+    ar = "9:16" if (req.aspectRatio or "").strip() == "9:16" else "16:9"
+    ar_tag = "9x16" if ar == "9:16" else "16x9"
+    audio_mp3 = os.path.join(pdir, "audio", f"seg_{sidx}.mp3")
+    audio_src = audio_mp3 if os.path.exists(audio_mp3) else ""
+    dur = max(4.0, round(ffprobe_duration(audio_src) + 0.8, 1)) if audio_src else 6.0
+
+    req_engines = [normalize_render_engine(e) for e in (req.engines or ["three_webgl", "hyperframes", "revideo"])]
+    durs = [dur] * len(scenes)
+    previews = []
+
+    for eng in req_engines:
+        out_name = f"{req.slug}_preview_{eng}_{ar_tag}.mp4"
+        out_path = os.path.join(pdir, out_name)
+        emit_step_log(f"Comparison preview ({eng} • {ar} • Scene {sidx + 1})...")
+        try:
+            if eng in ("hyperframes", "revideo"):
+                spec = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=sidx, durations=durs, audio_path=audio_src, fps=30)
+                render_with_engine(eng, spec, out_path, aspect_ratio=ar, fps=30, audio_path=audio_src)
+            else:
+                from threejs_renderer import render_threejs_scene_clip
+
+                raw_vid = os.path.join(pdir, f"_tmp_3d_prev_{ar_tag}.mp4")
+                render_threejs_scene_clip(sc, plan.get("topic", req.slug), raw_vid, dur_s=dur)
+                if ar == "9:16":
+                    vf = "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=#07080c"
+                else:
+                    vf = "scale=1280:720"
+                if audio_src:
+                    subprocess.run([
+                        "ffmpeg", "-y", "-i", raw_vid, "-i", audio_src,
+                        "-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", out_path,
+                    ], check=True, capture_output=True)
+                else:
+                    subprocess.run([
+                        "ffmpeg", "-y", "-i", raw_vid, "-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", out_path,
+                    ], check=True, capture_output=True)
+                if os.path.exists(raw_vid):
+                    os.remove(raw_vid)
+
+            previews.append({
+                "engine": eng,
+                "aspectRatio": ar,
+                "kind": "preview",
+                "scene_index": sidx,
+                "duration": dur,
+                "url": f"/projects/{req.slug}/{out_name}",
+                "ok": True,
+            })
+        except Exception as exc:
+            previews.append({"engine": eng, "aspectRatio": ar, "kind": "preview", "ok": False, "error": str(exc)[:240]})
+
+    return {"slug": req.slug, "scene_index": sidx, "aspectRatio": ar, "previews": previews}

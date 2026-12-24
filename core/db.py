@@ -783,3 +783,43 @@ def get_automation_job(token: Optional[str], job_id: int) -> Optional[dict]:
         )
         row = cur.fetchone()
     return _fmt_row(row)
+
+
+def recover_project_plan(slug: str, token: Optional[str], projects_dir: str) -> Optional[dict]:
+    """Load plan.json from disk, or recover & materialize it from PostgreSQL script activities if missing."""
+    clean_slug = (slug or "").strip()
+    if not clean_slug:
+        return None
+    pdir = os.path.join(projects_dir, clean_slug)
+    plan_path = os.path.join(pdir, "plan.json")
+    if os.path.exists(plan_path):
+        try:
+            with open(plan_path) as f:
+                data = json.load(f)
+            if isinstance(data, dict) and data.get("scenes"):
+                return data
+        except Exception:
+            pass
+
+    user = get_or_create_user(token)
+    recovered = None
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT payload_json FROM activities
+            WHERE slug = %s AND module = 'module3_script'
+            ORDER BY (user_id = %s) DESC, id DESC LIMIT 1
+            """,
+            (clean_slug, user["id"]),
+        )
+        row = cur.fetchone()
+        if row and isinstance(row.get("payload_json"), dict) and row["payload_json"].get("scenes"):
+            recovered = dict(row["payload_json"])
+    if not recovered:
+        return None
+
+    recovered["slug"] = clean_slug
+    os.makedirs(os.path.join(pdir, "clips"), exist_ok=True)
+    with open(plan_path, "w") as f:
+        json.dump(recovered, f, indent=2)
+    return recovered

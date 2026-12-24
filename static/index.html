@@ -336,6 +336,13 @@
 
         <!-- VIEW 3: Script & Prompts + Auto Retention Badge -->
         <div id="view-3" class="view hidden glass-card p-5 space-y-4">
+          <div id="savedScriptsShelf" class="glass-card-inner p-3 space-y-2 border-teal-500/20">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300">📚 My Saved Scripts &amp; Projects (Never Lost Across Switches / Refresh)</span>
+              <button onclick="loadSavedProjects()" class="text-[11px] text-zinc-400 hover:text-teal-300">↻ Refresh</button>
+            </div>
+            <div id="savedScriptsList" class="flex flex-wrap gap-2 text-xs text-zinc-400">Loading saved scripts...</div>
+          </div>
           <div class="glass-card-inner p-3 space-y-2">
             <div class="flex flex-col sm:flex-row gap-2">
               <input id="sourceUrlInput" type="url" placeholder="Optional: Paste GitHub repo or article URL (e.g. https://github.com/valkey-io/valkey)" class="flex-1 px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs focus:outline-none focus:border-teal-400" />
@@ -356,9 +363,13 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2">
               <button id="btnRunScript" onclick="runBox3()" class="busy-lock px-4 py-2 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-xs hover:bg-teal-300">✍️ Synthesize Script + Run Retention Check</button>
+              <button id="btnCopyFullScript" onclick="copyActiveScript()" class="hidden px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-100 font-semibold text-xs">📋 Copy Full Script</button>
               <button id="btnToVoiceover" onclick="continueToVoiceover()" class="hidden px-4 py-2 rounded-lg bg-emerald-400 text-zinc-950 font-bold text-xs hover:bg-emerald-300">Next: 🎙 Continue to Voiceover Sync →</button>
             </div>
-            <div id="scriptRetentionBadge" class="text-xs text-zinc-400"></div>
+            <div class="flex items-center gap-2">
+              <span id="scriptSaveState" class="text-[11px] mono text-emerald-400"></span>
+              <div id="scriptRetentionBadge" class="text-xs text-zinc-400"></div>
+            </div>
           </div>
           <div id="scriptEditor" class="space-y-3"></div>
           <details id="scriptPromptsDrawer" class="hidden glass-card-inner p-3 text-xs space-y-2">
@@ -369,12 +380,22 @@
 
         <!-- VIEW 5: Voiceover Sync -->
         <div id="view-5" class="view hidden glass-card p-5 space-y-4">
+          <div id="savedVoicesShelf" class="glass-card-inner p-3 space-y-2 border-teal-500/20">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300">🎙 Saved Scripts &amp; Voiceover Sessions</span>
+              <button onclick="loadSavedProjects()" class="text-[11px] text-zinc-400 hover:text-teal-300">↻ Refresh</button>
+            </div>
+            <div id="savedVoicesList" class="flex flex-wrap gap-2 text-xs text-zinc-400">Loading saved voiceover sessions...</div>
+          </div>
           <div class="glass-card-inner p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
             <div>
               <span class="text-zinc-400">Active Script:</span>
               <strong id="voiceActiveTopic" class="text-teal-300 ml-1">Synthesize a script first</strong>
             </div>
-            <button id="btnToRenderer" onclick="continueToRenderer()" class="hidden px-4 py-1.5 rounded-lg bg-emerald-400 text-zinc-950 font-bold text-xs hover:bg-emerald-300">Next: 🎞 Continue to Render Studio →</button>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="copyActiveScript()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-200 font-semibold text-xs">📋 Copy Script</button>
+              <button id="btnToRenderer" onclick="continueToRenderer()" class="hidden px-4 py-1.5 rounded-lg bg-emerald-400 text-zinc-950 font-bold text-xs hover:bg-emerald-300">Next: 🎞 Continue to Render Studio →</button>
+            </div>
           </div>
           <div class="flex flex-wrap gap-2 items-center">
             <select id="voiceSelect" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs">
@@ -397,69 +418,113 @@
           <div id="voiceList" class="space-y-2 text-xs"></div>
         </div>
 
-        <!-- VIEW 6: Unified Render Studio (3D WebGL, HyperFrames, Revideo + Stock/Upload + 16:9 / 9:16) -->
+        <!-- VIEW 6: Unified Render Studio (2-Step Single-Mode Rendering + Topic/Voiceover Preview + 3-Engine Comparison) -->
         <div id="view-6" class="view hidden glass-card p-5 space-y-4">
-          <div class="glass-card-inner p-4 space-y-3 text-xs border-teal-500/20">
+          <!-- Saved Topics & Synced Voiceovers Picker -->
+          <div id="renderSavedShelf" class="glass-card-inner p-3 space-y-2 border-teal-500/20 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300">📚 Select Ready Topic / Project (Script &amp; Synced Voiceovers)</span>
+              <button onclick="loadSavedProjects()" class="text-[11px] text-zinc-400 hover:text-teal-300">↻ Refresh</button>
+            </div>
+            <div id="renderSavedList" class="flex flex-wrap gap-2 text-xs text-zinc-400">Loading saved projects...</div>
+          </div>
+
+          <!-- Selected Topic + Scene & Voiceover Blueprint Before Rendering -->
+          <div id="renderQueueCard" class="hidden glass-card-inner p-3.5 space-y-2.5 border-sky-500/25 text-xs">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-[10px] uppercase font-bold text-sky-300">Ready To Render Under Topic</div>
+                <div id="renderTopicHeadline" class="text-sm font-extrabold text-white truncate">—</div>
+              </div>
+              <span id="renderTopicStatsPill" class="text-[11px] mono px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-300 shrink-0">0 scenes</span>
+            </div>
+            <details open class="space-y-2">
+              <summary class="cursor-pointer text-[11px] font-semibold text-teal-300">📋 Review Scenes, Script Narration &amp; Synced Voiceover Audio</summary>
+              <div id="renderSceneQueueList" class="space-y-2 max-h-[280px] overflow-y-auto pt-1"></div>
+            </details>
+          </div>
+
+          <div class="glass-card-inner p-4 space-y-3.5 text-xs border-teal-500/20">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <div class="text-sm font-bold text-teal-300">Unified Render Engine &amp; Video Export</div>
-                <p class="text-xs text-zinc-400">All scene generation &amp; 16:9 / 9:16 compositing runs here with GPU/RAM approval confirmation.</p>
+                <div class="text-sm font-bold text-teal-300">Render Studio — 2-Step Single-Mode Export</div>
+                <p class="text-xs text-zinc-400">Step 1 generates the scenes, then Step 2 stitches them into ONE chosen format (16:9 OR 9:16) to save GPU &amp; RAM.</p>
               </div>
               <div class="flex items-center gap-2">
                 <span id="renderVoiceBadge" class="text-[11px] px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-300">Audio: Pending</span>
+                <span id="renderScenesBadge" class="text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300">Scenes: Not generated</span>
                 <button onclick="showView('settings')" class="text-xs px-3 py-1.5 rounded-lg border border-white/10 text-zinc-300 hover:border-teal-400">🔑 Keys</button>
               </div>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-              <div class="md:col-span-6">
-                <label class="block text-[10px] uppercase font-bold text-zinc-400 mb-1">Scene &amp; Render Engine</label>
+              <div class="md:col-span-5">
+                <label class="block text-[10px] uppercase font-bold text-zinc-400 mb-1">1. Scene &amp; Render Engine</label>
                 <select id="renderEngineSelect" onchange="syncEngineSelection(this.value)" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100">
-                  <option value="three_webgl" selected>three_webgl — Three.js WebGL 3D Engine ($0 Free — Default)</option>
-                  <option value="hyperframes">hyperframes — HyperFrames HTML/CSS + GSAP → MP4 ($0 Free)</option>
-                  <option value="revideo">revideo — Revideo TypeScript Scene2D → MP4 ($0 Free)</option>
-                  <option value="pixabay">pixabay — Pixabay Stock Clips + FFmpeg Master</option>
-                  <option value="stock_bay">stock_bay — Stock Bay / Pexels Clips + FFmpeg Master</option>
-                  <option value="gemini_veo">gemini_veo — Gemini / Vertex AI Veo (Paid/Quota)</option>
-                  <option value="fal_ai">fal_ai — fal.ai Veo 3 / Kling (Paid)</option>
-                  <option value="inhouse_animated">inhouse_animated — Fast 2.5D CPU Pillow Fallback ($0 Free)</option>
+                  <option value="three_webgl" selected>three_webgl — Three.js WebGL 3D Engine ($0 Free)</option>
+                  <option value="hyperframes">hyperframes — HyperFrames HTML/CSS + GSAP ($0 Free)</option>
+                  <option value="revideo">revideo — Revideo TypeScript Scene2D ($0 Free)</option>
+                  <option value="pixabay">pixabay — Pixabay Stock Clips</option>
+                  <option value="stock_bay">stock_bay — Stock Bay / Pexels Clips</option>
+                  <option value="gemini_veo">gemini_veo — Gemini / Vertex AI Veo</option>
+                  <option value="fal_ai">fal_ai — fal.ai Veo 3 / Kling</option>
+                  <option value="inhouse_animated">inhouse_animated — Fast 2.5D CPU Fallback</option>
                 </select>
               </div>
-              <div class="md:col-span-6 flex flex-wrap items-center gap-4 md:pt-4">
-                <label class="flex items-center gap-2 text-zinc-200 cursor-pointer">
+              <div class="md:col-span-3">
+                <label class="block text-[10px] uppercase font-bold text-zinc-400 mb-1">2. Single Output Format</label>
+                <select id="renderAspectSelect" onchange="syncAspectSelection()" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-teal-200 font-semibold">
+                  <option value="16:9" selected>16:9 YouTube Only</option>
+                  <option value="9:16">9:16 Reels / Shorts Only</option>
+                </select>
+              </div>
+              <div class="md:col-span-4 flex flex-wrap items-center gap-3 md:pt-4">
+                <label class="flex items-center gap-1.5 text-zinc-200 cursor-pointer">
                   <input id="masterAudioChk" type="checkbox" checked class="accent-teal-400" />
-                  <span>Broadcast Mastering (<span class="mono text-teal-300">-14 LUFS</span>)</span>
+                  <span>-14 LUFS</span>
                 </label>
-                <label class="flex items-center gap-2 text-zinc-200 cursor-pointer">
+                <label class="flex items-center gap-1.5 text-zinc-200 cursor-pointer">
                   <input id="useBgmChk" type="checkbox" checked class="accent-teal-400" />
-                  <span>BGM Auto-Ducking</span>
+                  <span>BGM Duck</span>
                 </label>
-                <span id="bgmStatusBadge" class="text-[11px] text-zinc-400">Checking BGM...</span>
+                <span id="bgmStatusBadge" class="text-[11px] text-zinc-400">No BGM</span>
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div class="flex flex-wrap items-center gap-2">
-                <input id="bgmFileInput" type="file" accept="audio/*" class="hidden" onchange="uploadBgm(false)" />
-                <button id="btnUploadBgm" onclick="document.getElementById('bgmFileInput').click()" class="busy-lock px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-100 font-semibold text-xs">🎵 Upload BGM</button>
-                <button id="btnRenderFinal" onclick="requestRenderConfirmation('full')" class="busy-lock px-5 py-2 rounded-lg bg-teal-400 text-zinc-950 font-extrabold text-xs hover:bg-teal-300 shadow-[0_0_18px_rgba(45,212,191,0.25)]">
-                  🎬 Render Scenes &amp; Export 16:9 + 9:16
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <button id="btnGenerateClips" onclick="requestRenderConfirmation('clips')" class="busy-lock px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-extrabold text-xs hover:bg-sky-300">
+                  1. ⚙️ Generate Scenes
                 </button>
+                <button id="btnRenderFinal" onclick="requestRenderConfirmation('stitch')" disabled class="busy-lock px-5 py-2 rounded-lg bg-teal-400 text-zinc-950 font-extrabold text-xs hover:bg-teal-300 shadow-[0_0_18px_rgba(45,212,191,0.25)]">
+                  2. 🎬 Stitch &amp; Export 16:9 Video
+                </button>
+                <button id="btnCompareEngines" onclick="requestRenderConfirmation('compare')" class="busy-lock px-3.5 py-2 rounded-lg bg-violet-500/20 border border-violet-400/50 text-violet-200 font-bold text-xs hover:bg-violet-500/30">
+                  🔬 Compare 3 Engines (Scene 1)
+                </button>
+                <input id="bgmFileInput" type="file" accept="audio/*" class="hidden" onchange="uploadBgm(false)" />
+                <button id="btnUploadBgm" onclick="document.getElementById('bgmFileInput').click()" class="busy-lock px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-100 font-semibold text-xs">🎵 Upload BGM</button>
               </div>
               <button id="btnToCritic" onclick="showView('7')" class="hidden px-4 py-2 rounded-lg bg-amber-400 text-zinc-950 font-bold text-xs hover:bg-amber-300">Next: 🧪 Inspect in Critic &amp; Fixer →</button>
             </div>
-            <div id="uploadStatus" class="text-xs text-teal-300"></div>
+            <div id="uploadStatus" class="text-xs text-teal-300">Select a topic above, generate scenes in Step 1, then stitch into 16:9 OR 9:16 in Step 2.</div>
           </div>
 
           <details class="glass-card-inner p-3 text-xs space-y-2.5">
-            <summary class="cursor-pointer font-semibold text-zinc-300">Optional: Generate Scene Clips Only or Upload Custom MP4 Clips (1.mp4 .. N.mp4)</summary>
+            <summary class="cursor-pointer font-semibold text-zinc-300">Optional: Upload Custom MP4 Clips (1.mp4 .. N.mp4) Instead of Generating</summary>
             <div class="pt-1 flex flex-wrap items-center gap-2">
-              <button id="btnGenerateClips" onclick="requestRenderConfirmation('clips')" class="busy-lock px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-teal-300 font-semibold text-xs">⚡ Pre-Generate Scene Clips Only</button>
               <input id="clipFiles" type="file" multiple accept="video/mp4" class="hidden" onchange="uploadClips()" />
-              <button id="btnUploadClips" onclick="document.getElementById('clipFiles').click()" class="busy-lock px-3.5 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-xs font-semibold">⬆ Upload Custom Clips</button>
+              <button id="btnUploadClips" onclick="document.getElementById('clipFiles').click()" class="busy-lock px-3.5 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-xs font-semibold">⬆ Upload Custom Clips &amp; Unlock Step 2</button>
             </div>
           </details>
-          <div id="renderPreview" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+          <div id="renderPreview" class="grid grid-cols-1 gap-4"></div>
+          <div id="renderComparisonSection" class="hidden glass-card-inner p-4 space-y-3 border-violet-500/30">
+            <div class="flex items-center justify-between">
+              <div class="text-xs font-extrabold uppercase tracking-wider text-violet-300">⚖️ Engine Look Comparison (three_webgl vs hyperframes vs revideo)</div>
+              <span class="text-[11px] text-zinc-400">Saved per engine — switch &amp; compare outputs side-by-side</span>
+            </div>
+            <div id="renderComparisonGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+          </div>
         </div>
 
         <!-- VIEW 7: Critic & Fixer (Open Quality Vault Tool) -->
@@ -1191,7 +1256,7 @@
     ];
 
     let currentView = "dashboard";
-    let state = { context: "System Design", trends: [], videos: [], gaps: [], usedGapTitles: new Set(), usedSearchContexts: new Set(), plan: null, issues: [], plannedFixes: [], qaSlug: "", sourceUrl: "", sourceNotes: "", feedSimMode: "desktop", feedSimTheme: "dark" };
+    let state = { context: "System Design", trends: [], videos: [], gaps: [], usedGapTitles: new Set(), usedSearchContexts: new Set(), plan: null, voiceSegments: [], clipItems: [], engineRenders: [], scenesGenerated: false, scenesAspect: "16:9", scenesEngine: "three_webgl", issues: [], plannedFixes: [], qaSlug: "", sourceUrl: "", sourceNotes: "", feedSimMode: "desktop", feedSimTheme: "dark" };
 
     function getToken() {
       return (localStorage.getItem("craft_token") || "default").trim() || "default";
@@ -1223,6 +1288,14 @@
       if (currentView === "jobs") loadJobs();
       if (currentView === "analyzer") loadAnalyzerHistory();
       if (currentView === "activities") loadActivities();
+      if (["3", "5", "6"].includes(currentView)) {
+        loadSavedProjects();
+        if (currentView === "6") {
+          renderQueueSummaryUI();
+          renderComparisonGridUI();
+          syncRenderStepButtons();
+        }
+      }
       if (currentView === "settings") {
         loadSettings();
         runHealthCheck();
@@ -1234,7 +1307,10 @@
 
     async function runWithBusyLock(btnOrId, busyLabel, statusMsg, asyncFn, opts = {}) {
       const btn = typeof btnOrId === "string" ? document.getElementById(btnOrId) : btnOrId;
-      const origHtml = btn ? btn.innerHTML : "";
+      if (btn && !btn.dataset.origHtml) {
+        btn.dataset.origHtml = btn.innerHTML;
+      }
+      const origHtml = btn ? (btn.dataset.origHtml || btn.innerHTML) : "";
       const banner = document.getElementById("globalTaskBanner");
       const msgEl = document.getElementById("globalTaskMsg");
       const timerEl = document.getElementById("globalTaskTimer");
@@ -1272,8 +1348,55 @@
         if (btn) {
           btn.disabled = false;
           btn.innerHTML = origHtml;
+          delete btn.dataset.origHtml;
+        }
+        syncRenderStepButtons();
+      }
+    }
+
+    function syncRenderStepButtons() {
+      const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
+      const genBtn = document.getElementById("btnGenerateClips");
+      const stitchBtn = document.getElementById("btnRenderFinal");
+      const cmpBtn = document.getElementById("btnCompareEngines");
+      const badge = document.getElementById("renderScenesBadge");
+      const hasPlan = Boolean(state.plan && (state.plan.scenes || []).length);
+
+      if (genBtn) {
+        genBtn.disabled = !hasPlan;
+        genBtn.innerHTML = state.scenesGenerated ? "1. ↻ Re-Generate Scenes" : "1. ⚙️ Generate Scenes";
+      }
+      if (cmpBtn) {
+        cmpBtn.disabled = !hasPlan;
+      }
+      if (stitchBtn) {
+        stitchBtn.innerHTML = `2. 🎬 Stitch &amp; Export ${ar} Video`;
+        stitchBtn.disabled = !state.scenesGenerated;
+      }
+      if (badge) {
+        if (state.scenesGenerated) {
+          badge.className = "text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold";
+          badge.textContent = `Scenes: Ready (${state.scenesEngine || "three_webgl"} • ${state.scenesAspect})`;
+        } else {
+          badge.className = "text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
+          badge.textContent = "Scenes: Generate Step 1 first";
         }
       }
+    }
+
+    function syncAspectSelection() {
+      const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
+      const eng = document.getElementById("renderEngineSelect")?.value || "three_webgl";
+      if (state.scenesGenerated && ["hyperframes", "revideo"].includes(eng) && state.scenesAspect !== ar) {
+        state.scenesGenerated = false;
+        const statusEl = document.getElementById("uploadStatus");
+        if (statusEl) {
+          statusEl.className = "text-xs text-amber-300";
+          statusEl.textContent = `Switched format to ${ar}. Run Step 1 (Generate Scenes) for native ${ar} layout.`;
+        }
+      }
+      syncRenderStepButtons();
+      updatePipelineFlowBar();
     }
 
     function updatePipelineFlowBar() {
@@ -1310,9 +1433,77 @@
     }
 
     function syncEngineSelection(val) {
+      if (state.scenesGenerated && state.scenesEngine && state.scenesEngine !== val) {
+        state.scenesGenerated = false;
+        const st = document.getElementById("uploadStatus");
+        if (st) {
+          st.className = "text-xs text-amber-300";
+          st.textContent = `Engine changed to ${val}. Run Step 1 (Generate Scenes) or click Compare 3 Engines to test look.`;
+        }
+      }
+      syncRenderStepButtons();
       updatePipelineFlowBar();
       const sel = document.getElementById("qlEngineSelect");
       if (sel && ["three_webgl", "hyperframes", "revideo"].includes(val)) sel.value = val;
+    }
+
+    function renderQueueSummaryUI() {
+      const card = document.getElementById("renderQueueCard");
+      const head = document.getElementById("renderTopicHeadline");
+      const pill = document.getElementById("renderTopicStatsPill");
+      const list = document.getElementById("renderSceneQueueList");
+      if (!card || !head || !pill || !list) return;
+      if (!state.plan || !(state.plan.scenes || []).length) {
+        card.classList.add("hidden");
+        return;
+      }
+      card.classList.remove("hidden");
+      const scenes = state.plan.scenes || [];
+      const vMap = new Map((state.voiceSegments || []).map(v => [v.clip, v]));
+      const cMap = new Map((state.clipItems || []).map(c => [c.filename, c]));
+      head.textContent = `${state.plan.topic || state.plan.slug} (${state.plan.context || "Explainer"})`;
+      pill.textContent = `${scenes.length} scenes • ${state.voiceSegments?.length || 0} voiceover tracks • ${state.clipItems?.length || 0} clips`;
+
+      list.innerHTML = scenes.map((sc, i) => {
+        const vo = vMap.get(sc.clip);
+        const cl = cMap.get(sc.clip);
+        return `
+          <div class="p-2.5 rounded-lg bg-[#09090b] border border-white/10 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-bold text-white">Scene ${i + 1}: ${escHtml(sc.scene_title || sc.clip)} <span class="mono text-[10px] text-zinc-400">(${escHtml(sc.clip)})</span></div>
+              <div class="flex items-center gap-2 text-[10px]">
+                ${vo ? `<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">🎙 ${vo.audio_duration}s voiceover synced</span>` : `<span class="px-2 py-0.5 rounded bg-white/5 text-zinc-400">🎙 Auto TTS on stitch</span>`}
+                ${cl ? `<span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-sky-300">🎞 Clip Ready (${escHtml(sc.clip)})</span>` : `<span class="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300">🎬 Clip Not Generated Yet</span>`}
+              </div>
+            </div>
+            <div class="text-zinc-200 text-[11px] leading-snug"><strong class="text-teal-300">Script:</strong> ${escHtml(sc.narration || "")}</div>
+            ${vo ? `<audio controls src="${vo.audio_url}?t=${Date.now()}" class="h-7 w-full max-w-sm"></audio>` : ""}
+            ${cl ? `<details class="pt-0.5"><summary class="cursor-pointer text-[10px] text-sky-300">▶ Preview generated ${escHtml(sc.clip)}</summary><video controls preload="metadata" src="${cl.url}?t=${Date.now()}" class="w-full max-w-md max-h-40 rounded mt-1 bg-black"></video></details>` : ""}
+          </div>`;
+      }).join("");
+    }
+
+    function renderComparisonGridUI() {
+      const sec = document.getElementById("renderComparisonSection");
+      const grid = document.getElementById("renderComparisonGrid");
+      if (!sec || !grid) return;
+      const items = state.engineRenders || [];
+      if (!items.length) {
+        sec.classList.add("hidden");
+        grid.innerHTML = "";
+        return;
+      }
+      sec.classList.remove("hidden");
+      const labels = { three_webgl: "Three.js WebGL 3D", hyperframes: "HyperFrames HTML+GSAP", revideo: "Revideo TS Scene2D" };
+      grid.innerHTML = items.map(it => `
+        <div class="p-3 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="font-bold text-violet-200 text-xs">${escHtml(labels[it.engine] || it.engine)}</div>
+            <span class="text-[10px] mono px-2 py-0.5 rounded bg-white/5 border border-white/10 text-zinc-300">${escHtml(it.aspectRatio)} • ${it.kind === "preview" ? "Scene 1 Preview" : "Full Video"}</span>
+          </div>
+          <video controls preload="metadata" src="${it.url}?t=${Date.now()}" class="w-full max-h-48 rounded bg-black"></video>
+          <a href="${it.url}" download class="block text-center py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-[11px] font-semibold">⬇ Download MP4</a>
+        </div>`).join("");
     }
 
     function continueToVoiceover() {
@@ -1322,23 +1513,37 @@
 
     function continueToRenderer() {
       if (!state.plan) return alert("Synthesize a script first.");
+      renderQueueSummaryUI();
+      renderComparisonGridUI();
+      syncRenderStepButtons();
       showView("6");
     }
 
     let _pendingRenderMode = null;
 
     function requestRenderConfirmation(mode) {
-      if (!state.plan) return alert("Generate a script in Script & Prompts first.");
+      if (!state.plan) return alert("Generate or select a script first.");
+      if (mode === "stitch" && !state.scenesGenerated) return alert("Please run Step 1 (Generate Scenes) first.");
       _pendingRenderMode = mode;
       const eng = document.getElementById("renderEngineSelect")?.value || "three_webgl";
+      const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
       const scenes = state.plan.scenes?.length || 0;
       const summaryEl = document.getElementById("renderConfirmSummary");
       if (summaryEl) {
+        let actionTxt = `Step 2: Stitch ${scenes} scenes & export ${ar} MP4`;
+        let warnTxt = `Stitching only ${ar} keeps GPU & RAM usage light without duplicate dual renders.`;
+        if (mode === "clips") {
+          actionTxt = `Step 1: Generate ${scenes} individual scene clips (${ar})`;
+          warnTxt = "Generating headless 3D/browser scenes uses GPU VRAM (6 GB) and RAM (16 GB).";
+        } else if (mode === "compare") {
+          actionTxt = `Preview Scene 1 sequentially across 3 engines: three_webgl, hyperframes & revideo (${ar})`;
+          warnTxt = "Runs sequentially 1 engine at a time on Scene 1 only so GPU & RAM stay safe (~25–40s total).";
+        }
         summaryEl.innerHTML = `
           <div><span class="text-zinc-400">Project Topic:</span> <strong class="text-white">${escHtml(state.plan.topic || state.plan.slug)}</strong></div>
-          <div><span class="text-zinc-400">Selected Engine:</span> <strong class="text-teal-300 mono">${escHtml(eng)}</strong></div>
-          <div><span class="text-zinc-400">Action:</span> <strong>${mode === "clips" ? `Pre-generate ${scenes} individual scene clips` : `Generate missing scenes & render final 16:9 + 9:16 videos (${scenes} scenes)`}</strong></div>
-          <div class="pt-1.5 text-amber-300 text-[11px] leading-relaxed">Rendering headless 3D/browser scenes and FFmpeg encoding uses significant GPU VRAM and RAM. Do you want to proceed?</div>`;
+          <div><span class="text-zinc-400">Engine / Format:</span> <strong class="text-teal-300 mono">${mode === "compare" ? "3 Engines" : escHtml(eng)}</strong> • <strong class="text-sky-300 mono">${escHtml(ar)} (Single Mode)</strong></div>
+          <div><span class="text-zinc-400">Action:</span> <strong>${actionTxt}</strong></div>
+          <div class="pt-1.5 text-amber-300 text-[11px] leading-relaxed">${warnTxt} Do you want to proceed?</div>`;
       }
       document.getElementById("renderConfirmModal")?.classList.remove("hidden");
     }
@@ -1349,6 +1554,7 @@
       _pendingRenderMode = null;
       if (!approved || !mode) return;
       if (mode === "clips") generateInhouseClips();
+      else if (mode === "compare") compareAll3Engines();
       else runBox6();
     }
 
@@ -1492,16 +1698,27 @@
           log(`Script & Prompts synthesizing ${target_minutes}m script & running Retention check...`);
           const plan = await api("/api/module3/script", { context: state.context, topic, gap_angle, target_minutes, source_url, source_notes: state.sourceNotes || "" });
           state.plan = plan;
+          state.scenesGenerated = false;
+          state.clipItems = [];
+          state.engineRenders = [];
+          localStorage.setItem(`craft_active_slug_${getToken()}`, plan.slug);
           document.getElementById("activeSlugBadge").textContent = plan.slug;
           if (plan.retention) {
             document.getElementById("scriptRetentionBadge").innerHTML = `Retention: <strong class="text-amber-300">${plan.retention.overall_retention_score}/100</strong> • 3s Hold: <strong class="text-teal-300">${plan.retention.predicted_3s_hold_pct}%</strong>`;
             renderRetentionUI(plan.retention);
           }
           renderScenes();
+          renderVoiceSegments(plan.voiceover_segments || []);
+          renderQueueSummaryUI();
+          renderComparisonGridUI();
+          document.getElementById("btnCopyFullScript")?.classList.remove("hidden");
           document.getElementById("btnToVoiceover")?.classList.remove("hidden");
           document.getElementById("scriptPromptsDrawer")?.classList.remove("hidden");
+          const saveLbl = document.getElementById("scriptSaveState");
+          if (saveLbl) saveLbl.textContent = "💾 Saved to DB & disk";
+          loadSavedProjects();
           updatePipelineFlowBar();
-          log(`Script & Prompts created ${plan.scenes.length} scenes. Ready for Voiceover Sync.`);
+          log(`Script & Prompts created ${plan.scenes.length} scenes. Saved permanently.`);
         }
       );
     }
@@ -1517,15 +1734,42 @@
       log(`Copied all ${scenes.length} prompts!`);
     }
 
+    function copyActiveScript() {
+      const scenes = state.plan?.scenes || [];
+      if (!scenes.length) return alert("No active script yet. Synthesize or load one from Saved Scripts.");
+      const txt = `${state.plan?.topic || "Script"}\n${"=".repeat(36)}\n\n` + scenes.map((s, i) => `Scene ${i + 1} (${s.scene_title || s.clip}):\n${s.narration}`).join("\n\n");
+      navigator.clipboard.writeText(txt);
+      log(`Copied full script (${scenes.length} scenes) for "${state.plan?.topic || state.plan?.slug}".`);
+    }
+
+    async function updateSceneNarration(idx, val) {
+      if (!state.plan?.scenes?.[idx]) return;
+      state.plan.scenes[idx].narration = val;
+      const saveLbl = document.getElementById("scriptSaveState");
+      if (saveLbl) saveLbl.textContent = "⏳ Saving edit...";
+      try {
+        await api(`/api/projects/${encodeURIComponent(state.plan.slug)}/script`, {
+          topic: state.plan.topic || "",
+          context: state.plan.context || "",
+          scenes: state.plan.scenes
+        });
+        if (saveLbl) saveLbl.textContent = "💾 Edit saved";
+        loadSavedProjects();
+      } catch {
+        if (saveLbl) saveLbl.textContent = "⚠️ Local edit only";
+      }
+    }
+
     function renderScenes() {
       const scenes = state.plan?.scenes || [];
+      document.getElementById("btnCopyFullScript")?.classList.toggle("hidden", !scenes.length);
       document.getElementById("scriptEditor").innerHTML = scenes.map((s, i) => `
         <div class="glass-card-inner p-3 space-y-1.5 text-xs">
           <div class="flex items-center justify-between">
             <span class="font-bold text-teal-300">Scene ${i + 1}: ${s.scene_title || s.clip} (~10s)</span>
             <button onclick="copyPrompt(${i})" class="px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-teal-300 text-[11px]">📋 Copy 10s Prompt</button>
           </div>
-          <textarea onchange="state.plan.scenes[${i}].narration=this.value" class="w-full p-2 rounded bg-[#09090b] border border-white/10 text-zinc-100" rows="2">${s.narration}</textarea>
+          <textarea onchange="updateSceneNarration(${i}, this.value)" class="w-full p-2 rounded bg-[#09090b] border border-white/10 text-zinc-100" rows="2">${s.narration}</textarea>
         </div>`).join("");
       document.getElementById("promptsList").innerHTML = (scenes.length ? `
         <div class="flex items-center justify-between mb-2">
@@ -1541,26 +1785,100 @@
         </div>`).join("");
     }
 
+    function renderVoiceSegments(segments) {
+      const segs = segments || [];
+      state.voiceSegments = segs;
+      const listEl = document.getElementById("voiceList");
+      const st = document.getElementById("voiceStatusBanner");
+      const rvBadge = document.getElementById("renderVoiceBadge");
+      if (listEl) {
+        listEl.innerHTML = segs.map(s => `
+          <div class="glass-card-inner p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div><strong>${s.clip}</strong> • Audio: ${s.audio_duration}s / Clip: ${s.clip_duration}s ${s.fits_window ? '<span class="text-emerald-400">✓ Synced</span>' : '<span class="text-amber-400">⚠ Auto-fit speed</span>'}</div>
+            <audio controls src="${s.audio_url}?t=${Date.now()}" class="h-8"></audio>
+          </div>`).join("");
+      }
+      if (segs.length) {
+        if (st) {
+          st.classList.remove("hidden");
+          st.textContent = `✅ ${segs.length} saved voiceover track(s) restored & ready for Render Studio.`;
+        }
+        if (rvBadge) {
+          rvBadge.className = "text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold";
+          rvBadge.textContent = `Audio: Synced (${segs.length} tracks)`;
+        }
+        document.getElementById("btnToRenderer")?.classList.remove("hidden");
+      } else {
+        if (st) st.classList.add("hidden");
+        if (rvBadge) {
+          rvBadge.className = "text-[11px] px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-300";
+          rvBadge.textContent = "Audio: Pending";
+        }
+        document.getElementById("btnToRenderer")?.classList.add("hidden");
+      }
+      renderQueueSummaryUI();
+    }
+
     async function generateInhouseClips() {
-      if (!state.plan) return alert("Generate a script in Script & Prompts first.");
+      if (!state.plan) return alert("Generate or select a script first.");
       const mode = document.getElementById("renderEngineSelect")?.value || "three_webgl";
+      const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
       const statusEl = document.getElementById("uploadStatus");
       statusEl.className = "text-xs text-teal-300";
-      statusEl.textContent = `⏳ Generating ${state.plan.scenes.length} scene clips using ${mode}... (buttons locked to protect GPU/RAM)`;
+      statusEl.textContent = `⏳ Step 1: Generating ${state.plan.scenes.length} scene clips (${ar}) using ${mode}...`;
       await runWithBusyLock(
         "btnGenerateClips",
-        `Generating ${state.plan.scenes.length} Clips...`,
-        `Pre-generating ${state.plan.scenes.length} scene clips via ${mode}...`,
+        `Generating ${state.plan.scenes.length} Scenes...`,
+        `Step 1: Generating ${state.plan.scenes.length} scene clips (${ar}) via ${mode}...`,
         async () => {
           try {
-            const data = await api("/api/module4/generate", { slug: state.plan.slug, mode, renderEngine: mode });
+            const data = await api("/api/module4/generate", { slug: state.plan.slug, mode, renderEngine: mode, aspectRatio: ar });
+            state.scenesGenerated = true;
+            state.scenesAspect = ar;
+            state.scenesEngine = mode;
+            state.clipItems = (data.clips || []).map(c => ({ filename: c.filename, url: c.url || `/projects/${state.plan.slug}/clips/${c.filename}` }));
+            renderQueueSummaryUI();
             statusEl.className = "text-xs text-emerald-400 font-semibold";
-            statusEl.textContent = `✅ Generated (${mode}): ` + data.clips.map(c => `${c.filename} (${c.duration}s)`).join(", ");
-            log(`Generated ${data.clips.length} scene clips (${mode}).`);
+            statusEl.textContent = `✅ Step 1 Complete (${mode} • ${ar}): ` + data.clips.map(c => `${c.filename} (${c.duration}s)`).join(", ") + ` — Now click Step 2 to stitch!`;
+            log(`Generated ${data.clips.length} scene clips (${mode}, ${ar}). Step 2 unlocked.`);
           } catch (err) {
             statusEl.className = "text-xs text-rose-400";
             statusEl.textContent = `Error: ${err.message}`;
             log(`Scene generation error: ${err.message}`);
+          }
+        }
+      );
+    }
+
+    async function compareAll3Engines() {
+      if (!state.plan) return alert("Generate or select a script first.");
+      const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
+      const statusEl = document.getElementById("uploadStatus");
+      statusEl.className = "text-xs text-violet-300";
+      statusEl.textContent = `⏳ Rendering Scene 1 sequentially across three_webgl, hyperframes & revideo (${ar})...`;
+      await runWithBusyLock(
+        "btnCompareEngines",
+        "Comparing 3 Engines...",
+        `Rendering Scene 1 across three_webgl, hyperframes & revideo (${ar})...`,
+        async () => {
+          try {
+            const data = await api("/api/module6/preview_engines", {
+              slug: state.plan.slug,
+              scene_index: 0,
+              aspectRatio: ar,
+              engines: ["three_webgl", "hyperframes", "revideo"]
+            });
+            const newOk = (data.previews || []).filter(p => p.ok);
+            const existing = (state.engineRenders || []).filter(x => !(x.kind === "preview" && x.aspectRatio === ar));
+            state.engineRenders = [...existing, ...newOk];
+            renderComparisonGridUI();
+            statusEl.className = "text-xs text-emerald-400 font-semibold";
+            statusEl.textContent = `✅ Scene 1 comparison ready across ${newOk.length}/3 engines (${ar}). Watch side-by-side below!`;
+            log(`Scene 1 compared across ${newOk.map(p => p.engine).join(", ")} (${ar}).`);
+          } catch (err) {
+            statusEl.className = "text-xs text-rose-400";
+            statusEl.textContent = `Comparison error: ${err.message}`;
+            log(`Compare error: ${err.message}`);
           }
         }
       );
@@ -1577,7 +1895,9 @@
       await runWithBusyLock("btnUploadClips", "Uploading...", `Uploading ${files.length} custom clip(s)...`, async () => {
         const res = await uploadApi("/api/module4/upload", fd);
         input.value = "";
-        document.getElementById("uploadStatus").textContent = "Uploaded: " + res.clips.map(c => `${c.filename} (${c.duration}s)`).join(", ");
+        state.scenesGenerated = true;
+        state.scenesAspect = document.getElementById("renderAspectSelect")?.value || "16:9";
+        document.getElementById("uploadStatus").textContent = "✅ Uploaded: " + res.clips.map(c => `${c.filename} (${c.duration}s)`).join(", ") + " — Step 2 unlocked!";
       });
     }
 
@@ -1607,21 +1927,8 @@
         async () => {
           log(`Voiceover Sync generating Edge-TTS (${voice})...`);
           const res = await api("/api/module5/voiceover", { slug: state.plan.slug, voice, scenes: state.plan.scenes, lexicon_text });
-          document.getElementById("voiceList").innerHTML = res.segments.map(s => `
-            <div class="glass-card-inner p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div><strong>${s.clip}</strong> • Audio: ${s.audio_duration}s / Clip: ${s.clip_duration}s ${s.fits_window ? '<span class="text-emerald-400">✓ Synced</span>' : '<span class="text-amber-400">⚠ Auto-fit speed</span>'}</div>
-              <audio controls src="${s.audio_url}" class="h-8"></audio>
-            </div>`).join("");
-          if (st) {
-            st.classList.remove("hidden");
-            st.textContent = `✅ Synced ${res.segments.length} narration tracks (${voice}). Click "Continue to Render Studio" to choose three_webgl / hyperframes / revideo and render.`;
-          }
-          const rvBadge = document.getElementById("renderVoiceBadge");
-          if (rvBadge) {
-            rvBadge.className = "text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold";
-            rvBadge.textContent = `Audio: Synced (${res.segments.length} tracks)`;
-          }
-          document.getElementById("btnToRenderer")?.classList.remove("hidden");
+          renderVoiceSegments(res.segments || []);
+          loadSavedProjects();
         }
       );
     }
@@ -1659,31 +1966,50 @@
       const master_audio = document.getElementById("masterAudioChk")?.checked ?? true;
       const use_bgm = document.getElementById("useBgmChk")?.checked ?? true;
       const renderEngine = document.getElementById("renderEngineSelect")?.value || "three_webgl";
+      const aspectRatio = document.getElementById("renderAspectSelect")?.value || "16:9";
       const statusEl = document.getElementById("uploadStatus");
       if (statusEl) {
         statusEl.className = "text-xs text-teal-300";
-        statusEl.textContent = `⏳ Rendering scenes & exporting 16:9 + 9:16 via ${renderEngine}... (buttons locked to protect GPU/RAM)`;
+        statusEl.textContent = `⏳ Step 2: Stitching scenes into single ${aspectRatio} video (${renderEngine})...`;
       }
       await runWithBusyLock(
         "btnRenderFinal",
-        `Rendering (${renderEngine})...`,
-        `Rendering ${state.plan.scenes?.length || ""} scenes + 16:9 & 9:16 export via ${renderEngine}...`,
+        `Stitching ${aspectRatio}...`,
+        `Step 2: Stitching ${state.plan.scenes?.length || ""} scenes into single ${aspectRatio} output (${renderEngine})...`,
         async () => {
-          log(`Render Studio started (${renderEngine})...`);
+          log(`Render Studio Step 2 started (${renderEngine} • ${aspectRatio})...`);
           try {
-            const res = await api("/api/module6/render", { slug: state.plan.slug, renderEngine, master_audio, use_bgm });
+            const res = await api("/api/module6/render", {
+              slug: state.plan.slug,
+              renderEngine,
+              aspectRatio,
+              master_audio,
+              use_bgm,
+              magic_shorts: false
+            });
             const audioBadge = res.audio_mastered
-              ? `<div class="md:col-span-2 text-xs text-emerald-300">✓ Render Engine: <strong class="mono">${escHtml(res.renderEngine || renderEngine)}</strong> • Broadcast Audio Mastered (-14 LUFS${res.bgm_ducked ? " + BGM Auto-Ducked" : ""})</div>`
-              : `<div class="md:col-span-2 text-xs text-emerald-300">✓ Rendered via <strong class="mono">${escHtml(res.renderEngine || renderEngine)}</strong></div>`;
-            document.getElementById("renderPreview").innerHTML = audioBadge + `
-              <div class="glass-card-inner p-3 space-y-2"><div class="text-xs font-bold text-teal-300">16:9 YouTube</div><video controls class="w-full rounded" src="${res.video_16x9}?t=${Date.now()}"></video></div>
-              <div class="glass-card-inner p-3 space-y-2"><div class="text-xs font-bold text-teal-300">9:16 Reels</div><video controls class="w-full max-h-[380px] rounded" src="${res.video_9x16}?t=${Date.now()}"></video></div>`;
+              ? `<div class="text-xs text-emerald-300">✓ Engine: <strong class="mono">${escHtml(res.renderEngine || renderEngine)}</strong> • Format: <strong class="mono">${escHtml(res.aspectRatio || aspectRatio)}</strong> • Broadcast Audio Mastered (-14 LUFS${res.bgm_ducked ? " + BGM Auto-Ducked" : ""})</div>`
+              : `<div class="text-xs text-emerald-300">✓ Rendered <strong class="mono">${escHtml(res.aspectRatio || aspectRatio)}</strong> via <strong class="mono">${escHtml(res.renderEngine || renderEngine)}</strong></div>`;
+            const vUrl = res.video_16x9 || res.video_9x16;
+            const vLabel = res.video_9x16 && !res.video_16x9 ? "9:16 Reels / Shorts Video" : "16:9 YouTube Video";
+            document.getElementById("renderPreview").innerHTML = audioBadge + (vUrl ? `
+              <div class="glass-card-inner p-3 space-y-2 max-w-2xl">
+                <div class="flex items-center justify-between">
+                  <div class="text-xs font-bold text-teal-300">${vLabel}</div>
+                  <a href="${vUrl}" download class="px-3 py-1 rounded bg-emerald-400 text-zinc-950 font-bold text-[11px] hover:bg-emerald-300">⬇ Download MP4</a>
+                </div>
+                <video controls class="w-full max-h-[420px] rounded bg-black" src="${vUrl}?t=${Date.now()}"></video>
+              </div>` : "");
+            if (res.engine_renders) {
+              state.engineRenders = res.engine_renders;
+              renderComparisonGridUI();
+            }
             if (statusEl) {
               statusEl.className = "text-xs text-emerald-400 font-semibold";
-              statusEl.textContent = `✅ Render complete via ${res.renderEngine || renderEngine} (${res.duration}s)`;
+              statusEl.textContent = `✅ Step 2 Complete: Exported ${aspectRatio} via ${res.renderEngine || renderEngine} (${res.duration}s)`;
             }
             document.getElementById("btnToCritic")?.classList.remove("hidden");
-            log(`Render Studio completed (${res.renderEngine || renderEngine}, ${res.duration}s).`);
+            log(`Render Studio completed ${aspectRatio} (${res.renderEngine || renderEngine}, ${res.duration}s).`);
           } catch (err) {
             if (statusEl) {
               statusEl.className = "text-xs text-rose-400";
@@ -1939,6 +2265,7 @@
       loadDashboard();
       loadActivities();
       loadSettings();
+      restoreLastActiveProject();
       if (currentView === "settings") runHealthCheck();
     }
 
@@ -1956,6 +2283,116 @@
         </div>`).join("") || `<div class="text-zinc-400">No activities recorded yet.</div>`;
     }
 
+    function applyProjectSnapshot(snap, targetView = null) {
+      if (!snap || !snap.plan) return;
+      state.plan = snap.plan;
+      state.context = snap.context || snap.plan.context || state.context;
+      state.clipItems = snap.clips || [];
+      state.engineRenders = snap.engine_renders || [];
+      state.scenesGenerated = Boolean(snap.scenes_generated);
+      state.scenesAspect = snap.aspect_ratio || "16:9";
+      state.scenesEngine = snap.render_engine || snap.plan.renderEngine || "three_webgl";
+      localStorage.setItem(`craft_active_slug_${getToken()}`, snap.slug);
+
+      document.getElementById("activeSlugBadge").textContent = snap.slug;
+      const tIn = document.getElementById("topicInput");
+      const aIn = document.getElementById("angleInput");
+      if (tIn) tIn.value = snap.topic || "";
+      if (aIn && snap.plan.gap_angle) aIn.value = snap.plan.gap_angle;
+      if (snap.plan.voice && document.getElementById("voiceSelect")) {
+        document.getElementById("voiceSelect").value = snap.plan.voice;
+      }
+      if (document.getElementById("renderEngineSelect") && snap.render_engine) {
+        document.getElementById("renderEngineSelect").value = snap.render_engine;
+      }
+      if (document.getElementById("renderAspectSelect") && ["16:9", "9:16"].includes(snap.aspect_ratio)) {
+        document.getElementById("renderAspectSelect").value = snap.aspect_ratio;
+      }
+      if (snap.plan.retention) {
+        document.getElementById("scriptRetentionBadge").innerHTML = `Retention: <strong class="text-amber-300">${snap.plan.retention.overall_retention_score}/100</strong> • 3s Hold: <strong class="text-teal-300">${snap.plan.retention.predicted_3s_hold_pct}%</strong>`;
+      }
+      renderScenes();
+      renderVoiceSegments(snap.voiceover_segments || []);
+      renderQueueSummaryUI();
+      renderComparisonGridUI();
+      document.getElementById("btnToVoiceover")?.classList.toggle("hidden", !(snap.plan.scenes || []).length);
+      document.getElementById("scriptPromptsDrawer")?.classList.toggle("hidden", !(snap.plan.scenes || []).length);
+      const saveLbl = document.getElementById("scriptSaveState");
+      if (saveLbl) saveLbl.textContent = "💾 Loaded from DB";
+      syncRenderStepButtons();
+      updatePipelineFlowBar();
+      loadBgmStatus();
+      loadSavedProjects();
+      if (targetView) showView(targetView);
+    }
+
+    async function loadSavedProjectBySlug(slug, targetView = "3") {
+      try {
+        const snap = await fetch(`/api/projects/${encodeURIComponent(slug)}/detail`, { headers: { "X-User-Token": getToken() } }).then(r => {
+          if (!r.ok) throw new Error("Project not found");
+          return r.json();
+        });
+        applyProjectSnapshot(snap, targetView);
+        log(`Resumed "${snap.topic}" (${snap.scene_count} scenes, ${snap.voiceover_count} saved voiceover tracks).`);
+      } catch (e) {
+        log(`Could not load "${slug}": ${e.message}`);
+      }
+    }
+
+    async function copySavedScriptBySlug(slug) {
+      try {
+        const snap = await fetch(`/api/projects/${encodeURIComponent(slug)}/detail`, { headers: { "X-User-Token": getToken() } }).then(r => r.json());
+        if (!snap.full_transcript) return alert("No transcript found for this script.");
+        navigator.clipboard.writeText(`${snap.topic}\n${"=".repeat(36)}\n\n${snap.full_transcript}`);
+        log(`Copied saved script for "${snap.topic}"!`);
+      } catch (e) {
+        alert(`Copy failed: ${e.message}`);
+      }
+    }
+
+    async function loadSavedProjects() {
+      try {
+        const data = await fetch("/api/projects/saved", { headers: { "X-User-Token": getToken() } }).then(r => r.json());
+        const items = data.items || [];
+        window._savedProjectsMap = {};
+        items.forEach(it => { window._savedProjectsMap[it.slug] = it; });
+
+        const renderChips = (emptyMsg, targetView) => items.length
+          ? items.map(it => {
+              const isAct = state.plan?.slug === it.slug;
+              return `
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ${isAct ? "bg-teal-500/15 border-teal-400/60" : "bg-[#09090b] border-white/10"}">
+                  <button onclick="loadSavedProjectBySlug('${escHtml(it.slug)}', '${targetView}')" class="text-left hover:text-teal-300 font-semibold text-zinc-100 max-w-[200px] truncate" title="Resume ${escHtml(it.topic)}">
+                    ${isAct ? "🟢 " : "📝 "}${escHtml(it.topic)}
+                  </button>
+                  <span class="text-[10px] mono text-zinc-400">${it.scene_count}sc${it.voiceover_count ? ` • 🎙${it.voiceover_count}` : ""}${it.scenes_generated ? " • 🎞" : ""}</span>
+                  <button onclick="copySavedScriptBySlug('${escHtml(it.slug)}')" class="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] text-teal-300" title="Copy full script">📋</button>
+                </div>`;
+            }).join("")
+          : `<span class="text-zinc-500">${emptyMsg}</span>`;
+
+        const sEl = document.getElementById("savedScriptsList");
+        const vEl = document.getElementById("savedVoicesList");
+        const rEl = document.getElementById("renderSavedList");
+        if (sEl) sEl.innerHTML = renderChips("No scripts saved yet. Generate your first script below!", "3");
+        if (vEl) vEl.innerHTML = renderChips("No saved scripts yet.", "5");
+        if (rEl) rEl.innerHTML = renderChips("No saved scripts yet. Create a script & voiceover first!", "6");
+        return items;
+      } catch {
+        return [];
+      }
+    }
+
+    async function restoreLastActiveProject() {
+      const tok = getToken();
+      const items = await loadSavedProjects();
+      const savedSlug = localStorage.getItem(`craft_active_slug_${tok}`);
+      const targetSlug = (savedSlug && items.some(i => i.slug === savedSlug)) ? savedSlug : (items[0]?.slug || "");
+      if (targetSlug) {
+        await loadSavedProjectBySlug(targetSlug, null);
+      }
+    }
+
     async function restoreActivity(id) {
       const a = await fetch(`/api/activities/${id}`, { headers: { "X-User-Token": getToken() } }).then(r => r.json());
       if (a.module === "module1_trends" && a.payload) {
@@ -1969,11 +2406,13 @@
         document.getElementById("gapsList").innerHTML = `<div class="text-emerald-300 animate-pulse">⏳ Loading missing content gaps...</div>`;
         const gData = await api("/api/module2/gaps", { context: state.context, trends: state.trends, videos: state.videos });
         renderGapsCards(gData.gaps || []);
-      } else if (a.module === "module3_script" && a.payload) {
-        state.plan = a.payload;
-        document.getElementById("activeSlugBadge").textContent = a.payload.slug || a.slug;
-        renderScenes();
-        showView("3");
+      } else if (a.module === "module3_script") {
+        const slug = a.slug || a.payload?.slug;
+        if (slug) {
+          await loadSavedProjectBySlug(slug, "3");
+        } else if (a.payload) {
+          applyProjectSnapshot({ slug: a.payload.slug || "", topic: a.payload.topic, context: a.payload.context, plan: a.payload, voiceover_segments: a.payload.voiceover_segments || [] }, "3");
+        }
       }
     }
 
@@ -2397,10 +2836,13 @@
       document.getElementById("dashTopics").innerHTML = topics.map(t => `
         <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
           <div class="min-w-0">
-            <div class="font-semibold text-white truncate">📝 ${t.topic}</div>
+            <div class="font-semibold text-white truncate">📝 ${escHtml(t.topic)}</div>
             <div class="text-[10px] text-zinc-500">${t.scene_count} scenes ${t.retention_score != null ? `• Retention ${t.retention_score}/100` : ""} • ${t.created_at}</div>
           </div>
-          <button onclick="restoreActivity(${t.id})" class="px-2.5 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px] shrink-0">Load</button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="copySavedScriptBySlug('${escHtml(t.slug)}')" class="px-2 py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-[11px]" title="Copy full script">📋</button>
+            <button onclick="loadSavedProjectBySlug('${escHtml(t.slug)}', '3')" class="px-2.5 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px]">Resume</button>
+          </div>
         </div>`).join("") || `<div class="text-zinc-500">No scripts generated yet for token "${d.user.token}".</div>`;
     }
 
@@ -3269,6 +3711,7 @@
     loadSettings();
     loadLexicon();
     loadBgmStatus();
+    restoreLastActiveProject();
   </script>
 </body>
 </html>

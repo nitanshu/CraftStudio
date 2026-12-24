@@ -13,7 +13,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from PIL import Image, ImageDraw, ImageFont
 
 from core.config import PROJECTS_DIR, ffprobe_duration
-from core.db import emit_step_log, get_user_keys, log_activity, upsert_project_state
+from core.db import emit_step_log, get_user_keys, log_activity, recover_project_plan, upsert_project_state
 from core.schemas import GenerateVisualsReq
 from engines import normalize_render_engine, plan_to_engine_scene, render_with_engine
 from threejs_renderer import render_threejs_scene_clip
@@ -287,14 +287,15 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
     """Generate all scene videos using selected engine (Three.js 3D, Pixabay, Stock Bay, Gemini Veo, or fal.ai)."""
     pdir = os.path.join(PROJECTS_DIR, req.slug)
     plan_path = os.path.join(pdir, "plan.json")
-    if not os.path.exists(plan_path):
-        raise HTTPException(404, "Run Module 3 first")
-    with open(plan_path) as f:
-        plan = json.load(f)
+    plan = recover_project_plan(req.slug, x_user_token, PROJECTS_DIR)
+    if not plan:
+        raise HTTPException(404, "Run Script & Prompts (Module 3) first — no script found for this project.")
 
     keys = get_user_keys(x_user_token)
     mode = normalize_render_engine(req.renderEngine or req.mode)
+    ar = "9:16" if (req.aspectRatio or "").strip() == "9:16" else "16:9"
     plan["renderEngine"] = mode
+    plan["aspectRatio"] = ar
     with open(plan_path, "w") as f:
         json.dump(plan, f, indent=2)
 
@@ -344,8 +345,8 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
             elif mode == "stock_bay":
                 _render_stock_bay_clip(sc.get("scene_title") or plan.get("topic", req.slug), out_mp4, keys["stock_api_key"])
             elif mode in ("hyperframes", "revideo"):
-                scene_payload = plan_to_engine_scene(plan, aspect_ratio="16:9", scene_index=idx, durations=scene_durs, fps=30)
-                render_with_engine(mode, scene_payload, out_mp4, aspect_ratio="16:9", fps=30)
+                scene_payload = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=idx, durations=scene_durs, fps=30)
+                render_with_engine(mode, scene_payload, out_mp4, aspect_ratio=ar, fps=30)
             elif mode == "three_webgl":
                 try:
                     render_threejs_scene_clip(sc, plan.get("topic", req.slug), out_mp4, dur_s=dur)
@@ -358,9 +359,15 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
         except Exception as exc:
             raise HTTPException(status_code=502, detail=str(exc))
 
-        generated.append({"filename": sc["clip"], "duration": round(ffprobe_duration(out_mp4), 2), "engine": engine_used})
+        generated.append({
+            "filename": sc["clip"],
+            "url": f"/projects/{req.slug}/clips/{sc['clip']}",
+            "duration": round(ffprobe_duration(out_mp4), 2),
+            "engine": engine_used,
+            "aspectRatio": ar,
+        })
 
-    res = {"slug": req.slug, "mode": mode, "renderEngine": mode, "clips": generated}
+    res = {"slug": req.slug, "mode": mode, "renderEngine": mode, "aspectRatio": ar, "clips": generated}
     log_activity(x_user_token, "module4_visuals", f"generate_{mode}", topic_or_context=plan.get("topic", req.slug), slug=req.slug, payload=res)
     upsert_project_state(
         x_user_token,

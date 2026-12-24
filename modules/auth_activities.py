@@ -1,4 +1,5 @@
 """Simple token entry, user activity history, PostgreSQL project states, and Dashboard endpoints."""
+import json
 import os
 from datetime import datetime
 from typing import Optional
@@ -6,7 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel
 
-from core.config import PROJECTS_DIR
+from core.config import PROJECTS_DIR, ffprobe_duration
 from core.db import (
     get_activities,
     get_activity_by_id,
@@ -30,6 +31,195 @@ class ProjectStateReq(BaseModel):
     title: str = ""
     video_url: str = ""
     youtube_url: str = ""
+
+
+class SaveScriptReq(BaseModel):
+    topic: str = ""
+    context: str = ""
+    scenes: list
+
+
+def _build_project_snapshot(slug: str, fallback_plan: Optional[dict] = None) -> Optional[dict]:
+    """Hydrate saved plan, transcript, voiceover audio segments, clips, and renders from disk + DB."""
+    pdir = os.path.join(PROJECTS_DIR, slug)
+    plan_path = os.path.join(pdir, "plan.json")
+    plan = None
+    mtime = None
+    if os.path.exists(plan_path):
+        try:
+            with open(plan_path) as f:
+                plan = json.load(f)
+            mtime = datetime.fromtimestamp(os.stat(plan_path).st_mtime).isoformat(timespec="seconds")
+        except Exception:
+            plan = None
+    if not plan and fallback_plan:
+        plan = dict(fallback_plan)
+        if plan.get("scenes"):
+            os.makedirs(pdir, exist_ok=True)
+            with open(plan_path, "w") as f:
+                json.dump(plan, f, indent=2)
+    if not plan:
+        return None
+
+    scenes = plan.get("scenes") or []
+    plan["slug"] = slug
+    full_transcript = "\n\n".join(
+        f"Scene {idx + 1} ({s.get('scene_title') or s.get('clip') or f'Scene {idx + 1}'}):\n{s.get('narration', '')}"
+        for idx, s in enumerate(scenes)
+    ).strip()
+
+    # Check persisted voiceover audio segments on disk
+    adir = os.path.join(pdir, "audio")
+    cdir = os.path.join(pdir, "clips")
+    voice_segs = []
+    saved_meta = {s.get("id", i + 1): s for i, s in enumerate(plan.get("voiceover_segments") or [])}
+    for idx, sc in enumerate(scenes):
+        raw_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
+        if os.path.exists(raw_mp3) and os.path.getsize(raw_mp3) > 0:
+            prior = saved_meta.get(sc.get("id", idx + 1), {})
+            clip_name = sc.get("clip") or f"{idx + 1}.mp4"
+            clip_path = os.path.join(cdir, clip_name)
+            try:
+                adur = prior.get("audio_duration") or round(ffprobe_duration(raw_mp3), 2)
+            except Exception:
+                adur = 0.0
+            try:
+                cdur = round(ffprobe_duration(clip_path), 2) if os.path.exists(clip_path) else (prior.get("clip_duration") or 10.0)
+            except Exception:
+                cdur = 10.0
+            voice_segs.append({
+                "id": sc.get("id", idx + 1),
+                "clip": clip_name,
+                "audio_url": f"/projects/{slug}/audio/seg_{idx}.mp3",
+                "audio_duration": adur,
+                "clip_duration": cdur,
+                "fits_window": adur <= (cdur - 0.5) if adur else True,
+            })
+
+    existing_clips = []
+    clip_items = []
+    for idx, sc in enumerate(scenes):
+        cname = sc.get("clip") or f"{idx + 1}.mp4"
+        cpath = os.path.join(cdir, cname)
+        if os.path.exists(cpath):
+            existing_clips.append(cname)
+            clip_items.append({"filename": cname, "url": f"/projects/{slug}/clips/{cname}"})
+
+    v16 = f"/projects/{slug}/{slug}_youtube_16x9.mp4" if os.path.exists(os.path.join(pdir, f"{slug}_youtube_16x9.mp4")) else ""
+    v9 = f"/projects/{slug}/{slug}_reels_9x16.mp4" if os.path.exists(os.path.join(pdir, f"{slug}_reels_9x16.mp4")) else ""
+
+    engine_renders = []
+    if os.path.exists(pdir):
+        for eng in ("three_webgl", "hyperframes", "revideo"):
+            for ar, tag in (("16:9", "16x9"), ("9:16", "9x16")):
+                full_f = f"{slug}_engine_{eng}_{tag}.mp4"
+                if os.path.exists(os.path.join(pdir, full_f)):
+                    engine_renders.append({"engine": eng, "aspectRatio": ar, "kind": "full", "url": f"/projects/{slug}/{full_f}"})
+                prev_f = f"{slug}_preview_{eng}_{tag}.mp4"
+                if os.path.exists(os.path.join(pdir, prev_f)):
+                    engine_renders.append({"engine": eng, "aspectRatio": ar, "kind": "preview", "url": f"/projects/{slug}/{prev_f}"})
+
+    return {
+        "slug": slug,
+        "topic": plan.get("topic") or slug.replace("_", " ").title(),
+        "context": plan.get("context") or "",
+        "scene_count": len(scenes),
+        "voice": plan.get("voice") or "",
+        "voiceover_count": len(voice_segs),
+        "has_voiceover": len(voice_segs) > 0,
+        "clips_count": len(existing_clips),
+        "clips": clip_items,
+        "scenes_generated": len(scenes) > 0 and len(existing_clips) >= len(scenes),
+        "render_engine": plan.get("renderEngine") or "three_webgl",
+        "aspect_ratio": plan.get("aspectRatio") or "16:9",
+        "full_transcript": full_transcript,
+        "plan": plan,
+        "voiceover_segments": voice_segs,
+        "video_16x9": v16,
+        "video_9x16": v9,
+        "engine_renders": engine_renders,
+        "updated_at": mtime or "",
+    }
+
+
+@router.get("/api/projects/saved")
+def list_saved_scripts(x_user_token: Optional[str] = Header(default="default")):
+    """List every saved script & voiceover workspace across projects so work is never lost."""
+    tok = (x_user_token or "default").strip() or "default"
+    seen = {}
+    # 1. Include projects from user's script activities first (most recent order)
+    for act in get_activities(tok, limit=60, module="module3_script"):
+        slug = (act.get("slug") or "").strip()
+        if not slug or slug in seen:
+            continue
+        snap = _build_project_snapshot(slug, fallback_plan=act.get("payload") or {})
+        if snap:
+            if not snap["updated_at"]:
+                snap["updated_at"] = act.get("created_at") or ""
+            seen[slug] = snap
+
+    # 2. Also discover any project folder on disk with plan.json
+    if os.path.exists(PROJECTS_DIR):
+        for entry in sorted(os.listdir(PROJECTS_DIR)):
+            if entry in seen or entry.startswith("."):
+                continue
+            pfile = os.path.join(PROJECTS_DIR, entry, "plan.json")
+            if os.path.exists(pfile):
+                snap = _build_project_snapshot(entry)
+                if snap:
+                    seen[entry] = snap
+
+    items = list(seen.values())
+    items.sort(key=lambda x: x.get("updated_at") or "", reverse=True)
+    return {"items": items}
+
+
+@router.get("/api/projects/{slug}/detail")
+def get_project_detail(slug: str, x_user_token: Optional[str] = Header(default="default")):
+    """Return full saved script, transcript, voiceover tracks, and clips to resume any project."""
+    tok = (x_user_token or "default").strip() or "default"
+    fallback = None
+    for act in get_activities(tok, limit=50, module="module3_script"):
+        if (act.get("slug") or "").strip() == slug:
+            fallback = act.get("payload") or {}
+            break
+    snap = _build_project_snapshot(slug, fallback_plan=fallback)
+    if not snap:
+        raise HTTPException(404, f"Saved project '{slug}' not found")
+    return snap
+
+
+@router.post("/api/projects/{slug}/script")
+def save_project_script(slug: str, req: SaveScriptReq, x_user_token: Optional[str] = Header(default="default")):
+    """Persist edited script narration back to disk plan.json and user activity state."""
+    pdir = os.path.join(PROJECTS_DIR, slug)
+    os.makedirs(pdir, exist_ok=True)
+    plan_path = os.path.join(pdir, "plan.json")
+    plan = {}
+    if os.path.exists(plan_path):
+        try:
+            with open(plan_path) as f:
+                plan = json.load(f)
+        except Exception:
+            plan = {}
+    if req.topic:
+        plan["topic"] = req.topic
+    if req.context:
+        plan["context"] = req.context
+    plan["slug"] = slug
+    plan["scenes"] = req.scenes
+    with open(plan_path, "w") as f:
+        json.dump(plan, f, indent=2)
+    upsert_project_state(
+        x_user_token,
+        slug=slug,
+        title=plan.get("topic") or slug,
+        status="working_on",
+        last_module="module3_script",
+        last_action="script_edited",
+        meta={"scene_count": len(req.scenes)},
+    )
+    return _build_project_snapshot(slug, fallback_plan=plan)
 
 
 @router.post("/api/auth/token")
