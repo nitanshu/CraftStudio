@@ -213,3 +213,103 @@ def test_llm_cache_and_budget_guard(monkeypatch):
     out3 = llm.call_llm(unique_prompt + "_uncached", json_mode=True, token=tok)
     assert out3 is None
     assert calls["gemini"] == 1
+
+
+def test_background_automation_jobs_and_render_fix(monkeypatch):
+    import time
+    from modules import module_jobs
+
+    tok = "e2e_jobs_tok"
+    h = {"X-User-Token": tok}
+
+    # Test real render fix on what_is_kafka if its clips exist (prevents FFmpeg crop t exit 234)
+    kafka_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "projects", "what_is_kafka")
+    if os.path.exists(os.path.join(kafka_dir, "plan.json")):
+        r_ren = client.post("/api/module6/render", headers=h, json={"slug": "what_is_kafka", "master_audio": True, "use_bgm": True})
+        assert r_ren.status_code == 200 and r_ren.json()["video_16x9"].endswith(".mp4")
+        r_crit = client.post("/api/module7/critic", headers=h, json={"slug": "what_is_kafka"})
+        assert r_crit.status_code == 200 and "levels" in r_crit.json()
+
+    # Deterministic step-by-step job failure test: stop at visuals and preserve script=done, render..critic=skipped
+    monkeypatch.setattr(module_jobs, "module3_script", lambda req, x_user_token="default": {
+        "slug": "job_test_slug", "scenes": [{"clip": "1.mp4", "narration": "hello"}], "retention": {"overall_retention_score": 88}
+    })
+    def fail_visuals(*a, **kw):
+        raise RuntimeError("Simulated visual engine timeout")
+    monkeypatch.setattr(module_jobs, "module4_generate", fail_visuals)
+
+    r_q = client.post("/api/jobs/automate", headers=h, json={
+        "topic": "Kafka Architecture Test", "target_minutes": 1, "platform": "both"
+    })
+    assert r_q.status_code == 200
+    jid = r_q.json()["job"]["id"]
+
+    job = {}
+    for _ in range(30):
+        job = client.get(f"/api/jobs/{jid}", headers=h).json()
+        if job["status"] in ("completed", "failed"):
+            break
+        time.sleep(0.1)
+
+    assert job["status"] == "failed"
+    assert job["failed_step"] == "visuals"
+    assert "Simulated visual engine timeout" in job["error_message"]
+    steps = {s["key"]: s["status"] for s in job["steps"]}
+    assert steps == {
+        "script": "done",
+        "visuals": "failed",
+        "voiceover": "skipped",
+        "render": "skipped",
+        "critic": "skipped",
+        "fixer": "skipped",
+        "seo": "skipped",
+        "thumbnails": "skipped",
+    }
+    step_logs = {s["key"]: s.get("logs", []) for s in job["steps"]}
+    assert len(step_logs["script"]) >= 2 and len(step_logs["visuals"]) >= 2
+    assert client.get("/api/jobs", headers=h).json()["jobs"][0]["id"] == jid
+
+    # Deterministic 8-step happy-path (Critic issues -> Fixer -> Title/SEO -> 3x Thumbnails)
+    monkeypatch.setattr(module_jobs, "module4_generate", lambda req, x_user_token="default": {
+        "mode": "threejs_3d", "clips": [{"filename": "1.mp4", "duration": 10.0}]
+    })
+    monkeypatch.setattr(module_jobs, "module5_voiceover", lambda req, x_user_token="default": {
+        "segments": [{"clip": "1.mp4", "audio_duration": 8.2, "clip_duration": 10.0, "fits_window": True}]
+    })
+    monkeypatch.setattr(module_jobs, "module6_render", lambda req, x_user_token="default": {
+        "video_16x9": "/projects/job_test_slug/v16.mp4", "video_9x16": "/projects/job_test_slug/v9.mp4", "duration": 10.0
+    })
+    monkeypatch.setattr(module_jobs, "module7_critic", lambda req, x_user_token="default": {
+        "passed": False,
+        "levels": [{"level": 2, "name": "2. Diagrams + Voiceover Sync", "passed": False, "issues": [{"type": "voiceover_sync", "detail": "Gap > 2.2s"}]}],
+        "issues": [{"type": "voiceover_sync", "detail": "Gap > 2.2s"}],
+        "planned_fixes": ["Compress silent gaps and normalize loudness."],
+    })
+    monkeypatch.setattr(module_jobs, "module7_fixer", lambda req, x_user_token="default": {
+        "video_url": "/projects/job_test_slug/fixed.mp4"
+    })
+    monkeypatch.setattr(module_jobs, "suggest_video_metadata", lambda req, x_user_token="default": {
+        "detected_topic": "Kafka Architecture",
+        "titles": [{"style": "High-CTR Hook", "title": "How Kafka Scales"}],
+        "youtube_description": "Desc",
+        "youtube_tags": "kafka,system design",
+        "instagram_caption": "IG",
+    })
+    monkeypatch.setattr(module_jobs, "generate_3_thumbnails", lambda req, x_user_token="default": {
+        "thumbnails": [{"id": 1, "name": "Opt 1", "url": "/projects/job_test_slug/t1.png"}]
+    })
+
+    r_ok = client.post("/api/jobs/automate", headers=h, json={"topic": "Kafka 8-Stage Test"})
+    ok_id = r_ok.json()["job"]["id"]
+    ok_job = {}
+    for _ in range(30):
+        ok_job = client.get(f"/api/jobs/{ok_id}", headers=h).json()
+        if ok_job["status"] in ("completed", "failed"):
+            break
+        time.sleep(0.1)
+
+    assert ok_job["status"] == "completed"
+    assert all(s["status"] == "done" and len(s["logs"]) >= 1 for s in ok_job["steps"])
+    assert ok_job["result"]["video_fixed"] == "/projects/job_test_slug/fixed.mp4"
+    assert ok_job["result"]["seo"]["titles"][0]["title"] == "How Kafka Scales"
+    assert len(ok_job["result"]["thumbnails"]) == 1

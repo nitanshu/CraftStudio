@@ -166,15 +166,19 @@ Return strict JSON:
     }}
   ]
 }}"""
+    from core.db import emit_step_log
+    emit_step_log(f"Prepared {est_scenes}-scene prompt structure for '{req.topic}' — searching/generating content...")
     plan = None
     raw = call_llm(prompt, json_mode=True, token=x_user_token)
     if raw:
         try:
             plan = json.loads(raw)
+            emit_step_log(f"Parsed {len(plan.get('scenes') or [])} structured scenes from LLM JSON")
         except Exception:
             plan = None
 
     if not plan or "scenes" not in plan:
+        emit_step_log("Using verified deterministic system-design storyboard beats fallback")
         beats = [
             ("The Scaling Bottleneck", "Single-node limits vs distributed demand",
              f"A single node for {req.topic} quickly hits CPU and memory limits under heavy traffic, creating a bottleneck and single point of failure.",

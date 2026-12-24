@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from pydub import AudioSegment
 
 from core.config import DATA_DIR, EDGE_TTS, LOGO_CIRC, PROJECTS_DIR, ffprobe_duration
-from core.db import log_activity, upsert_project_state
+from core.db import emit_step_log, log_activity, upsert_project_state
 from core.director_fx import extract_callout_for_scene, propose_short_windows, render_callout_png, scene_has_emphasis
 from core.media_accel import detect_video_encoder
 from core.schemas import RenderReq
@@ -94,6 +94,7 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
     total_dur = cur
 
     synced_wav = os.path.join(pdir, "_synced_narration.wav")
+    emit_step_log(f"Mixing {len(scenes)} narration tracks into timeline WAV ({total_dur:.1f}s)...")
     master = AudioSegment.silent(duration=int(total_dur * 1000) + 100, frame_rate=24000)
     for idx, sc in enumerate(scenes):
         raw_mp3 = os.path.join(pdir, "audio", f"seg_{idx}.mp3")
@@ -117,6 +118,7 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
     audio_track = synced_wav
     audio_info = {"audio_mastered": False, "lufs_target": None, "bgm_ducked": False}
     if req.master_audio:
+        emit_step_log("Mastering audio to -14 LUFS + BGM auto-ducking...")
         mastered_wav = os.path.join(pdir, "_mastered_narration.wav")
         bgm_path = _resolve_bgm(pdir) if req.use_bgm else None
         audio_info = _master_audio(synced_wav, mastered_wav, total_dur, bgm_path, req.bgm_volume)
@@ -154,15 +156,15 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
 
     v_prep = []
     for i in range(len(clips)):
-        base_f = f"[{i}:v]scale=1280:720,settb=AVTB,fps=24"
+        base_f = f"[{i}:v]scale=1280:720,fps=24"
         if req.punch_in_zoom and scene_has_emphasis(scenes[i], i):
-            base_f += ",crop=w='max(1168,1280-8*t)':h='max(657,720-4.5*t)':x='(iw-ow)/2':y='(ih-oh)/2',scale=1280:720"
+            base_f += ",zoompan=z='min(1.10,1+0.0012*in)':d=1:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1280x720:fps=24"
         if i in card_inputs:
             c_idx = card_inputs[i]
-            v_prep.append(f"{base_f}[vb{i}]")
-            v_prep.append(f"[vb{i}][{c_idx}:v]overlay=0:0[v{i}]")
+            v_prep.append(f"{base_f},format=yuv420p[vb{i}]")
+            v_prep.append(f"[vb{i}][{c_idx}:v]overlay=0:0,fps=24,settb=AVTB,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
         else:
-            v_prep.append(f"{base_f}[v{i}]")
+            v_prep.append(f"{base_f},fps=24,settb=AVTB,setsar=1,format=yuv420p,setpts=PTS-STARTPTS[v{i}]")
 
     xfades = []
     prev = "[v0]"
@@ -189,7 +191,13 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
     cmd.extend(["-filter_complex", fc, "-map", "[v]", "-map", f"{a_idx}:a",
                 *v_enc_args, "-c:a", "aac", "-b:a", "192k",
                 "-t", f"{total_dur:.2f}", out_16])
-    subprocess.run(cmd, check=True)
+    emit_step_log(f"Running FFmpeg 16:9 render ({enc['encoder']}, {len(clips)} clips, 0.5s xfade)...")
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as exc:
+        err_tail = (exc.stderr or "")[-350:]
+        raise HTTPException(500, f"16:9 FFmpeg render failed: {err_tail}")
+    emit_step_log("Compositing 9:16 vertical Reels / Shorts MP4...")
 
     bg_png = os.path.join(pdir, "_reel_bg.png")
     bg = Image.new("RGBA", (1080, 1920), (7, 8, 12, 255))

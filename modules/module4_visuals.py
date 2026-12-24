@@ -13,7 +13,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from PIL import Image, ImageDraw, ImageFont
 
 from core.config import PROJECTS_DIR, ffprobe_duration
-from core.db import get_user_keys, log_activity, upsert_project_state
+from core.db import emit_step_log, get_user_keys, log_activity, upsert_project_state
 from core.schemas import GenerateVisualsReq
 from threejs_renderer import render_threejs_scene_clip
 
@@ -309,6 +309,7 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
     os.makedirs(adir, exist_ok=True)
 
     generated = []
+    total_scenes = len(plan["scenes"])
     for idx, sc in enumerate(plan["scenes"]):
         seg_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
         if os.path.exists(seg_mp3):
@@ -317,6 +318,7 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
             words = len(sc.get("narration", "").split())
             dur = max(6.0, round(words / 2.3 + 1.0, 1))
         out_mp4 = os.path.join(cdir, sc["clip"])
+        emit_step_log(f"Rendering clip {idx + 1}/{total_scenes} ({sc['clip']} • {dur}s) via {mode}...")
 
         engine_used = mode
         try:

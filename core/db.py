@@ -1,8 +1,26 @@
 """PostgreSQL database for token-based users, multi-provider API keys, project states, and activities."""
 import json
 import os
+import threading
 from datetime import datetime, timezone
 from typing import Optional
+
+_STEP_LOGGER = threading.local()
+
+
+def set_step_logger(fn) -> None:
+    """Attach a per-thread callback for streaming live background job step logs."""
+    _STEP_LOGGER.fn = fn
+
+
+def emit_step_log(msg: str) -> None:
+    """Emit a live progress line to the active background job step, if any."""
+    fn = getattr(_STEP_LOGGER, "fn", None)
+    if fn:
+        try:
+            fn(str(msg))
+        except Exception:
+            pass
 
 import psycopg2
 from psycopg2.extras import Json, RealDictCursor
@@ -144,6 +162,29 @@ def init_db() -> None:
                 ON activities(user_id, id DESC);
             CREATE INDEX IF NOT EXISTS idx_activities_module
                 ON activities(user_id, module);
+
+            CREATE TABLE IF NOT EXISTS automation_jobs (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                slug TEXT DEFAULT '',
+                topic TEXT NOT NULL,
+                angle TEXT DEFAULT '',
+                target_minutes INTEGER NOT NULL DEFAULT 2,
+                platform TEXT NOT NULL DEFAULT 'both',
+                visual_mode TEXT NOT NULL DEFAULT 'threejs_3d',
+                voice TEXT NOT NULL DEFAULT 'en-US-AndrewNeural',
+                status TEXT NOT NULL DEFAULT 'queued',
+                current_step TEXT DEFAULT 'script',
+                failed_step TEXT DEFAULT '',
+                error_message TEXT DEFAULT '',
+                steps_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+                result_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_automation_jobs_user_created
+                ON automation_jobs(user_id, id DESC);
             """
         )
 
@@ -633,3 +674,112 @@ def get_llm_usage_summary(token: Optional[str]) -> dict:
         "total_cost_usd": round(float(row.get("total_cost_usd") or 0.0), 6),
         "estimated_savings_usd": round(float(row.get("estimated_savings_usd") or 0.0), 6),
     }
+
+
+def create_automation_job(
+    token: Optional[str],
+    topic: str,
+    angle: str = "",
+    target_minutes: int = 2,
+    platform: str = "both",
+    visual_mode: str = "threejs_3d",
+    voice: str = "en-US-AndrewNeural",
+    steps: Optional[list] = None,
+) -> dict:
+    """Create a background automation job row in PostgreSQL."""
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO automation_jobs
+                (user_id, topic, angle, target_minutes, platform, visual_mode, voice, status, current_step, steps_json)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, 'queued', 'script', %s)
+            RETURNING id, slug, topic, angle, target_minutes, platform, visual_mode, voice,
+                      status, current_step, failed_step, error_message,
+                      steps_json AS steps, result_json AS result, created_at, updated_at
+            """,
+            (user["id"], topic, angle, target_minutes, platform, visual_mode, voice, Json(steps or [])),
+        )
+        row = cur.fetchone()
+    return _fmt_row(row) or {}
+
+
+def update_automation_job(
+    job_id: int,
+    slug: Optional[str] = None,
+    status: Optional[str] = None,
+    current_step: Optional[str] = None,
+    failed_step: Optional[str] = None,
+    error_message: Optional[str] = None,
+    steps: Optional[list] = None,
+    result: Optional[dict] = None,
+) -> Optional[dict]:
+    """Update step status, errors, or output URLs of an automation job."""
+    sets = ["updated_at = NOW()"]
+    vals = []
+    if slug is not None:
+        sets.append("slug = %s"); vals.append(slug)
+    if status is not None:
+        sets.append("status = %s"); vals.append(status)
+    if current_step is not None:
+        sets.append("current_step = %s"); vals.append(current_step)
+    if failed_step is not None:
+        sets.append("failed_step = %s"); vals.append(failed_step)
+    if error_message is not None:
+        sets.append("error_message = %s"); vals.append(error_message)
+    if steps is not None:
+        sets.append("steps_json = %s"); vals.append(Json(steps))
+    if result is not None:
+        sets.append("result_json = %s"); vals.append(Json(result))
+    vals.append(job_id)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            f"""
+            UPDATE automation_jobs SET {", ".join(sets)}
+            WHERE id = %s
+            RETURNING id, slug, topic, angle, target_minutes, platform, visual_mode, voice,
+                      status, current_step, failed_step, error_message,
+                      steps_json AS steps, result_json AS result, created_at, updated_at
+            """,
+            tuple(vals),
+        )
+        row = cur.fetchone()
+    return _fmt_row(row)
+
+
+def list_automation_jobs(token: Optional[str], limit: int = 30) -> list:
+    """Return automation pipeline runs for this token, newest first."""
+    user = get_or_create_user(token)
+    lim = max(1, min(100, limit))
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, slug, topic, angle, target_minutes, platform, visual_mode, voice,
+                   status, current_step, failed_step, error_message,
+                   steps_json AS steps, result_json AS result, created_at, updated_at
+            FROM automation_jobs
+            WHERE user_id = %s
+            ORDER BY id DESC LIMIT %s
+            """,
+            (user["id"], lim),
+        )
+        rows = cur.fetchall()
+    return [_fmt_row(r) for r in rows]
+
+
+def get_automation_job(token: Optional[str], job_id: int) -> Optional[dict]:
+    """Fetch a single automation job belonging to this token."""
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, slug, topic, angle, target_minutes, platform, visual_mode, voice,
+                   status, current_step, failed_step, error_message,
+                   steps_json AS steps, result_json AS result, created_at, updated_at
+            FROM automation_jobs
+            WHERE id = %s AND user_id = %s
+            """,
+            (job_id, user["id"]),
+        )
+        row = cur.fetchone()
+    return _fmt_row(row)

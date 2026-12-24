@@ -37,6 +37,20 @@
       border-color: rgba(45, 212, 191, 0.45);
       color: #5eead4;
     }
+    @keyframes flowDash {
+      to { stroke-dashoffset: -28; }
+    }
+    @keyframes pulseCore {
+      0%, 100% { box-shadow: 0 0 18px rgba(45, 212, 191, 0.25); }
+      50% { box-shadow: 0 0 32px rgba(45, 212, 191, 0.5); }
+    }
+    .flow-active {
+      stroke-dasharray: 8 6;
+      animation: flowDash 0.9s linear infinite;
+    }
+    .core-glow {
+      animation: pulseCore 2.6s ease-in-out infinite;
+    }
     ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 9999px; }
   </style>
@@ -691,6 +705,47 @@
           <div id="activitiesList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs"></div>
         </div>
 
+        <!-- VIEW: Pipeline Runs (Background Automation Monitor — Segregated Steps, Logs & Preview Boxes) -->
+        <div id="view-jobs" class="view hidden space-y-5 text-xs">
+          <!-- Top Bar & Run Selector -->
+          <div class="glass-card p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div>
+                <div class="text-sm font-extrabold text-amber-300">⚡ Pipeline Runs (Background Automation Monitor)</div>
+                <p class="text-zinc-400 mt-0.5">8-stage pipeline: Script → Visuals → Voiceover → Render → Critic QA → Auto Fixer → Title &amp; SEO → Thumbnails (3×).</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button onclick="openCreateModal('automate')" class="px-3.5 py-1.5 rounded-lg bg-amber-400 text-zinc-950 font-bold hover:bg-amber-300">+ New Automated Video</button>
+                <button onclick="loadJobs()" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-zinc-200 hover:bg-white/10">↻ Refresh</button>
+              </div>
+            </div>
+            <div id="jobsList" class="space-y-4"></div>
+          </div>
+
+          <!-- Separate Box 1: Step-by-Step Execution Logs -->
+          <div id="jobLogsBox" class="hidden glass-card p-5 space-y-3 border-teal-500/25">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+              <div>
+                <div class="text-sm font-extrabold text-teal-300">📋 Step-by-Step Execution Logs</div>
+                <div id="jobLogsSubtitle" class="text-[11px] text-zinc-400">Live logs stream into each step as it runs — expand any step below</div>
+              </div>
+              <div id="jobLogStepTabs" class="flex flex-wrap gap-1.5"></div>
+            </div>
+            <div id="jobLogsContent" class="space-y-3"></div>
+          </div>
+
+          <!-- Separate Box 2: Preview Box (Videos, Title/SEO & Thumbnails) -->
+          <div id="jobPreviewBox" class="hidden glass-card p-5 space-y-4 border-emerald-500/25">
+            <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+              <div>
+                <div class="text-sm font-extrabold text-emerald-300">🎬 Preview &amp; Export Box</div>
+                <div id="jobPreviewSubtitle" class="text-[11px] text-zinc-400">Preview video renders, Title/SEO suggestions, and thumbnails before downloading</div>
+              </div>
+            </div>
+            <div id="jobPreviewContent" class="space-y-4"></div>
+          </div>
+        </div>
+
         <!-- VIEW: Platform Settings & APIs -->
         <div id="view-settings" class="view hidden space-y-5 text-xs pb-8">
           <!-- Page Header -->
@@ -997,6 +1052,7 @@
       { id: "8", label: "🚀 Publish & Memory" }
     ];
     const TOOL_MODS = [
+      { id: "jobs", label: "⚡ Pipeline Runs" },
       { id: "tools", label: "🧰 Auto-Caption, Ratio & Voice" },
       { id: "retention", label: "⚡ Retention Lab" },
       { id: "7", label: "🧪 Critic & Fixer" },
@@ -1022,18 +1078,19 @@
     function showView(id) {
       currentView = String(id);
       document.querySelectorAll(".view").forEach(v => v.classList.toggle("hidden", v.id !== `view-${currentView}`));
-      const isDash = currentView === "dashboard";
+      const isFull = currentView === "dashboard" || currentView === "jobs";
       const mainSec = document.getElementById("mainSection");
       const aside = document.getElementById("agentLogAside");
       if (mainSec) {
-        mainSec.classList.toggle("xl:col-span-12", isDash);
-        mainSec.classList.toggle("xl:col-span-8", !isDash);
+        mainSec.classList.toggle("xl:col-span-12", isFull);
+        mainSec.classList.toggle("xl:col-span-8", !isFull);
       }
-      if (aside) aside.classList.toggle("hidden", isDash);
+      if (aside) aside.classList.toggle("hidden", isFull);
       const found = [{ id: "dashboard", label: "🏠 Studio Dashboard" }, ...PIPELINE_MODS, ...TOOL_MODS].find(m => m.id === currentView);
       document.getElementById("panelTitle").textContent = found ? found.label : "CraftStudio";
       renderNav();
-      if (isDash) loadDashboard();
+      if (currentView === "dashboard") loadDashboard();
+      if (currentView === "jobs") loadJobs();
       if (currentView === "activities") loadActivities();
       if (currentView === "settings") {
         loadSettings();
@@ -1041,10 +1098,17 @@
       }
     }
 
+    let activeJobsCount = 0;
+
     function renderNav() {
       const dBtn = document.getElementById("navDashboardBtn");
       if (dBtn) dBtn.className = `w-full text-left px-3 py-2 rounded-lg text-xs font-semibold border transition ${currentView === "dashboard" ? "nav-btn-active" : "bg-transparent border-transparent text-zinc-400 hover:bg-white/5 hover:text-zinc-100"}`;
-      const mkBtn = m => `<button onclick="showView('${m.id}')" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium border transition ${m.id === currentView ? "nav-btn-active" : "bg-transparent border-transparent text-zinc-400 hover:bg-white/5 hover:text-zinc-100"}">${m.label}</button>`;
+      const mkBtn = m => {
+        const badge = (m.id === "jobs" && activeJobsCount > 0)
+          ? ` <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40">${activeJobsCount} running</span>`
+          : "";
+        return `<button onclick="showView('${m.id}')" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium border transition ${m.id === currentView ? "nav-btn-active" : "bg-transparent border-transparent text-zinc-400 hover:bg-white/5 hover:text-zinc-100"}">${m.label}${badge}</button>`;
+      };
       document.getElementById("navPipeline").innerHTML = PIPELINE_MODS.map(mkBtn).join("");
       document.getElementById("navTools").innerHTML = TOOL_MODS.map(mkBtn).join("");
     }
@@ -2199,7 +2263,7 @@
         btn.textContent = "Create Project & Open Radar →";
       } else if (mode === "automate") {
         title.textContent = "⚡ Automate YouTube Video / Reel";
-        sub.textContent = "Runs Script → 3D Visuals → Edge-TTS Voiceover → Render 16:9 & 9:16 → Critic QA automatically.";
+        sub.textContent = "Runs Script → Visuals → Voiceover → Render → Critic QA → Fixer → Title & SEO → 3× Thumbnails in background.";
         nameLbl.textContent = "Video Topic";
         document.getElementById("qlNameInput").placeholder = "e.g. How Kafka Handles 1M Events/Sec";
         vOpts.classList.remove("hidden");
@@ -2247,45 +2311,398 @@
         return;
       }
 
-      // Automate YouTube Video / Reel end-to-end
+      // Queue background Automate YouTube Video / Reel job immediately
+      const platform = document.getElementById("qlPlatformSelect")?.value || "both";
       btn.disabled = true;
-      btn.textContent = "⏳ Automating...";
-      pBox.classList.remove("hidden");
-      const stepLog = msg => { pBox.innerHTML += `<div class="text-teal-300">${msg}</div>`; };
+      btn.textContent = "⏳ Queuing...";
       try {
-        stepLog("1/5 Synthesizing script & retention check...");
-        const plan = await api("/api/module3/script", { context: angle, topic: name, gap_angle: angle, target_minutes: mins });
-        state.plan = plan;
-        document.getElementById("activeSlugBadge").textContent = plan.slug;
-
-        stepLog(`2/5 Generating ${plan.scenes.length} dark-obsidian 3D clips...`);
-        await api("/api/module4/generate", { slug: plan.slug, mode: "threejs_3d" });
-
-        stepLog("3/5 Generating Edge-TTS narration...");
-        await api("/api/module5/voiceover", { slug: plan.slug, voice: "en-US-AndrewNeural", scenes: plan.scenes });
-
-        stepLog("4/5 Rendering 16:9 YouTube & 9:16 Reels...");
-        const ren = await api("/api/module6/render", { slug: plan.slug, master_audio: true, use_bgm: true });
-
-        stepLog("5/5 Running Critic QA verification...");
-        await api("/api/module7/critic", { slug: plan.slug });
-
-        pBox.innerHTML += `<div class="text-emerald-400 font-bold pt-1">✅ Ready! Rendered 16:9 & 9:16.</div>`;
-        document.getElementById("renderPreview").innerHTML = `
-          <div class="glass-card-inner p-3 space-y-2"><div class="text-xs font-bold text-teal-300">16:9 YouTube</div><video controls class="w-full rounded" src="${ren.video_16x9}"></video></div>
-          <div class="glass-card-inner p-3 space-y-2"><div class="text-xs font-bold text-teal-300">9:16 Reels</div><video controls class="w-full max-h-[380px] rounded" src="${ren.video_9x16}"></video></div>`;
-        setTimeout(() => { closeCreateModal(); showView("6"); }, 900);
+        const res = await api("/api/jobs/automate", {
+          topic: name,
+          angle,
+          target_minutes: mins,
+          platform,
+          visual_mode: "threejs_3d",
+          voice: "en-US-AndrewNeural"
+        });
+        document.getElementById("qlNameInput").value = "";
+        selectedJobId = res.job.id;
+        selectedJobStepFilter = "all";
+        closeCreateModal();
+        showView("jobs");
+        startJobsPoller();
+        log(`Queued background pipeline job #${res.job.id} for "${name}".`);
       } catch (e) {
-        pBox.innerHTML += `<div class="text-rose-400">Error: ${escHtml(e.message)}</div>`;
+        pBox.classList.remove("hidden");
+        pBox.innerHTML = `<div class="text-rose-400">Error: ${escHtml(e.message)}</div>`;
       } finally {
         btn.disabled = false;
         btn.textContent = "⚡ Run Full Automation";
       }
     }
 
+    let jobsPollTimer = null;
+    let selectedJobId = null;
+    let selectedJobStepFilter = "all";
+    const expandedStepLogs = new Set();
+    let cachedJobs = [];
+
+    function toggleStepLogExpand(stepKey) {
+      if (expandedStepLogs.has(stepKey)) expandedStepLogs.delete(stepKey);
+      else expandedStepLogs.add(stepKey);
+      renderJobsPanels();
+    }
+
+    function startJobsPoller() {
+      if (jobsPollTimer) return;
+      jobsPollTimer = setInterval(async () => {
+        const active = await loadJobs();
+        if (active === 0) {
+          clearInterval(jobsPollTimer);
+          jobsPollTimer = null;
+          loadDashboard();
+        }
+      }, 1500);
+    }
+
+    function selectJobRun(jobId, stepKey = null) {
+      selectedJobId = jobId;
+      if (stepKey !== null) selectedJobStepFilter = stepKey;
+      renderJobsPanels();
+    }
+
+    function setJobLogFilter(stepKey) {
+      selectedJobStepFilter = stepKey;
+      renderJobsPanels();
+    }
+
+    async function retryAutomationJob(jobId) {
+      const res = await api(`/api/jobs/${jobId}/retry`, {});
+      if (res && res.job && res.job.id) selectedJobId = res.job.id;
+      selectedJobStepFilter = "all";
+      await loadJobs();
+      startJobsPoller();
+    }
+
+    function renderJobsPanels() {
+      const jobs = cachedJobs || [];
+      const el = document.getElementById("jobsList");
+      const logsBox = document.getElementById("jobLogsBox");
+      const logsTabs = document.getElementById("jobLogStepTabs");
+      const logsContent = document.getElementById("jobLogsContent");
+      const logsSub = document.getElementById("jobLogsSubtitle");
+      const prevBox = document.getElementById("jobPreviewBox");
+      const prevContent = document.getElementById("jobPreviewContent");
+      const prevSub = document.getElementById("jobPreviewSubtitle");
+      if (!el) return;
+
+      if (!jobs.length) {
+        el.innerHTML = `<div class="glass-card-inner p-8 text-center text-zinc-400">No background automation runs yet. Click <strong class="text-amber-300">⚡ Automate YouTube Video</strong> in the header to queue one!</div>`;
+        if (logsBox) logsBox.classList.add("hidden");
+        if (prevBox) prevBox.classList.add("hidden");
+        return;
+      }
+
+      if (!selectedJobId || !jobs.some(j => j.id === selectedJobId)) {
+        selectedJobId = jobs[0].id;
+      }
+      const activeJob = jobs.find(j => j.id === selectedJobId) || jobs[0];
+
+      const jobBadge = {
+        queued: "bg-zinc-500/20 text-zinc-300 border-zinc-500/40",
+        running: "bg-amber-500/20 text-amber-300 border-amber-400/50 animate-pulse",
+        completed: "bg-emerald-500/20 text-emerald-300 border-emerald-400/50",
+        failed: "bg-rose-500/20 text-rose-300 border-rose-400/50"
+      };
+      const stepBadge = {
+        pending: { cls: "border-white/10 bg-[#09090b] text-zinc-400", pill: "○ Pending" },
+        running: { cls: "border-amber-400/60 bg-amber-500/10 text-amber-200", pill: "⏳ Running" },
+        done: { cls: "border-emerald-500/50 bg-emerald-500/10 text-emerald-300", pill: "✅ Saved" },
+        failed: { cls: "border-rose-500/70 bg-rose-500/15 text-rose-200", pill: "❌ Failed" },
+        skipped: { cls: "border-white/10 bg-[#09090b] text-zinc-500 opacity-75", pill: "⏭ Stopped" }
+      };
+
+      const runsStrip = `
+        <div class="flex flex-wrap gap-2">
+          ${jobs.map(j => `
+            <button onclick="selectJobRun(${j.id})" class="px-3 py-1.5 rounded-lg border text-left transition flex items-center gap-2 ${j.id === activeJob.id ? "bg-amber-500/15 border-amber-400/60 text-white" : "bg-[#09090b] border-white/10 text-zinc-400 hover:text-white"}">
+              <span class="font-bold">#${j.id} ${escHtml(j.topic)}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded border ${jobBadge[j.status] || jobBadge.queued}">${String(j.status).toUpperCase()}</span>
+            </button>`).join("")}
+        </div>`;
+
+      const ORBIT_LAYOUT = {
+        script:     { x: 50, y: 11, color: "#38bdf8" },
+        visuals:    { x: 83, y: 24, color: "#2dd4bf" },
+        voiceover:  { x: 87, y: 54, color: "#14b8a6" },
+        render:     { x: 78, y: 83, color: "#f59e0b" },
+        critic:     { x: 50, y: 90, color: "#a855f7" },
+        fixer:      { x: 22, y: 83, color: "#ec4899" },
+        seo:        { x: 13, y: 54, color: "#6366f1" },
+        thumbnails: { x: 17, y: 24, color: "#10b981" }
+      };
+
+      const jobSteps = activeJob.steps || [];
+      const jobRes = activeJob.result || {};
+      const doneCount = jobSteps.filter(s => s.status === "done").length;
+
+      let svgPaths = "";
+      for (let i = 0; i < jobSteps.length; i++) {
+        const cur = jobSteps[i];
+        const nxt = jobSteps[(i + 1) % jobSteps.length];
+        const ca = ORBIT_LAYOUT[cur.key] || { x: 50, y: 50, color: "#2dd4bf" };
+        const cb = ORBIT_LAYOUT[nxt.key] || { x: 50, y: 50, color: "#2dd4bf" };
+        const ax = ca.x * 10, ay = ca.y * 6;
+        const bx = cb.x * 10, by = cb.y * 6;
+        const isFlow = cur.status === "done" || cur.status === "running";
+        const col = cur.status === "failed" ? "#f43f5e" : (isFlow ? ca.color : "#475569");
+        const marker = cur.status === "failed" ? "url(#arrowRed)" : (isFlow ? "url(#arrowCyan)" : "url(#arrowMuted)");
+        svgPaths += `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${col}" stroke-width="2.5" stroke-opacity="${isFlow ? 0.85 : 0.3}" class="${cur.status === "running" ? "flow-active" : ""}" marker-end="${marker}" />`;
+        svgPaths += `<line x1="${ax}" y1="${ay}" x2="500" y2="300" stroke="${ca.color}" stroke-width="1.6" stroke-opacity="${isFlow ? 0.55 : 0.16}" class="${cur.status === "running" ? "flow-active" : ""}" />`;
+      }
+
+      const orbitNodesHtml = jobSteps.map((st, idx) => {
+        const pos = ORBIT_LAYOUT[st.key] || { x: 50, y: 50, color: "#2dd4bf" };
+        const cfg = stepBadge[st.status] || stepBadge.pending;
+        const logsArr = st.logs || [];
+        const latestLog = logsArr.length ? logsArr[logsArr.length - 1] : (st.detail || "");
+        const isSel = selectedJobStepFilter === st.key;
+        const borderCol = st.status === "failed" ? "#f43f5e" : (st.status === "done" || st.status === "running" ? pos.color : "rgba(255,255,255,0.12)");
+        return `
+          <button onclick="selectJobRun(${activeJob.id}, '${st.key}')" style="left:${pos.x}%; top:${pos.y}%; border-color:${borderCol};" class="absolute -translate-x-1/2 -translate-y-1/2 w-[205px] text-left rounded-xl border bg-[#09090b]/95 p-2.5 shadow-xl transition hover:scale-[1.03] ${isSel ? "ring-2 ring-teal-400" : ""}">
+            <div class="w-full flex items-center justify-between gap-1">
+              <span class="font-extrabold text-[11px] truncate" style="color:${pos.color}">0${idx + 1}. ${escHtml(st.label)}</span>
+              <span class="text-[10px] font-bold shrink-0">${cfg.pill}</span>
+            </div>
+            <div class="text-[10px] text-zinc-300 truncate mt-0.5">${escHtml(st.detail || "")}</div>
+            ${latestLog ? `<div class="text-[10px] mono text-teal-300/90 truncate mt-0.5">${escHtml(latestLog)}</div>` : ""}
+          </button>`;
+      }).join("");
+
+      const centerVideoSrc = jobRes.video_fixed || jobRes.video_16x9 || jobRes.video_9x16 || "";
+      let coreCenterHtml = "";
+      if (centerVideoSrc) {
+        coreCenterHtml = `
+          <video controls preload="metadata" class="w-full h-[138px] rounded-xl bg-black border border-white/10" src="${centerVideoSrc}"></video>
+          <div class="flex items-center justify-between gap-2 text-[10px]">
+            <span class="text-emerald-300 font-bold truncate">${jobRes.video_fixed ? "🔧 QA Fixed Video" : "🎬 Ready Video Core"}</span>
+            <a href="${centerVideoSrc}" download class="px-2 py-0.5 rounded bg-emerald-400 text-zinc-950 font-bold hover:bg-emerald-300 shrink-0">⬇ Save</a>
+          </div>`;
+      } else if (activeJob.status === "failed") {
+        coreCenterHtml = `
+          <div class="h-[138px] rounded-xl bg-rose-950/40 border border-rose-500/40 p-3 flex flex-col items-center justify-center text-center space-y-1">
+            <div class="text-xl">🚨</div>
+            <div class="text-xs font-extrabold text-rose-300">Stopped at ${escHtml(activeJob.failed_step)}</div>
+            <div class="text-[10px] text-rose-200/80 line-clamp-2">${escHtml(activeJob.error_message || "")}</div>
+          </div>`;
+      } else {
+        const runningStep = jobSteps.find(s => s.status === "running") || jobSteps[0] || {};
+        const pct = Math.round((doneCount / Math.max(1, jobSteps.length)) * 100);
+        coreCenterHtml = `
+          <div class="h-[138px] rounded-xl bg-[#07080c] border border-teal-500/35 p-3 flex flex-col items-center justify-center text-center space-y-2">
+            <div class="text-xs font-extrabold text-amber-300 animate-pulse">⏳ ${escHtml(runningStep.label || "Starting...")}</div>
+            <div class="w-44 h-2 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full bg-teal-400 transition-all" style="width:${pct}%"></div></div>
+            <div class="text-[10px] mono text-teal-300">${doneCount} / ${jobSteps.length} states saved</div>
+          </div>`;
+      }
+
+      const errBanner = activeJob.status === "failed" ? `
+        <div class="p-3 rounded-lg bg-rose-950/50 border border-rose-500/50 text-rose-200 space-y-1">
+          <div class="font-bold">❌ Stopped at step: <span class="mono uppercase">${escHtml(activeJob.failed_step)}</span></div>
+          <div class="mono text-[11px] break-words">${escHtml(activeJob.error_message || "Unknown failure")}</div>
+        </div>` : "";
+
+      el.innerHTML = `
+        ${runsStrip}
+        <div class="glass-card-inner p-4 space-y-3 ${activeJob.status === "failed" ? "border-rose-500/40" : (activeJob.status === "completed" ? "border-emerald-500/30" : "border-amber-500/30")}">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-extrabold text-sm text-white">#${activeJob.id} • ${escHtml(activeJob.topic)}</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${jobBadge[activeJob.status] || jobBadge.queued}">${String(activeJob.status).toUpperCase()}</span>
+                <span class="text-[10px] px-2 py-0.5 rounded bg-white/5 text-zinc-300">${activeJob.target_minutes}m • ${escHtml(activeJob.platform)}</span>
+              </div>
+              <div class="text-[11px] text-zinc-400 mt-0.5">8-Point Circular State Architecture • Click any node to inspect &amp; expand its logs below</div>
+            </div>
+            ${activeJob.status !== "running" && activeJob.status !== "queued" ? `<button onclick="retryAutomationJob(${activeJob.id})" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold shrink-0">↻ Retry Run</button>` : ""}
+          </div>
+          <div class="overflow-x-auto pb-2">
+            <div class="relative mx-auto min-w-[840px] max-w-[1040px] h-[610px] rounded-2xl bg-[#07080c] border border-white/10">
+              <svg viewBox="0 0 1000 600" class="absolute inset-0 w-full h-full pointer-events-none">
+                <defs>
+                  <marker id="arrowCyan" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,1 L7,4 L0,7 Z" fill="#2dd4bf" /></marker>
+                  <marker id="arrowRed" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,1 L7,4 L0,7 Z" fill="#f43f5e" /></marker>
+                  <marker id="arrowMuted" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,1 L7,4 L0,7 Z" fill="#475569" /></marker>
+                </defs>
+                ${svgPaths}
+              </svg>
+              <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[285px] rounded-2xl border-2 border-teal-400/70 bg-[#0b0b0e] p-3 z-20 space-y-2 core-glow">
+                <div class="flex items-center justify-between text-[10px]">
+                  <span class="font-extrabold uppercase tracking-wider text-teal-300">Video State Core</span>
+                  <span class="px-2 py-0.5 rounded-full border font-bold ${jobBadge[activeJob.status] || jobBadge.queued}">${String(activeJob.status).toUpperCase()}</span>
+                </div>
+                ${coreCenterHtml}
+              </div>
+              <div class="absolute inset-0 z-10">${orbitNodesHtml}</div>
+            </div>
+          </div>
+          ${errBanner}
+        </div>`;
+
+      // SEPARATE BOX 1: Step-by-Step Execution Logs
+      if (logsBox && logsTabs && logsContent) {
+        logsBox.classList.remove("hidden");
+        if (logsSub) logsSub.textContent = `Run #${activeJob.id} • ${activeJob.topic} — click any step tab to isolate its log`;
+
+        const steps = activeJob.steps || [];
+        const tabBtn = (key, label) => `<button onclick="setJobLogFilter('${key}')" class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${selectedJobStepFilter === key ? "bg-teal-400 text-zinc-950 border-teal-300" : "bg-[#09090b] border-white/10 text-zinc-300 hover:border-teal-400/50"}">${label}</button>`;
+        logsTabs.innerHTML = tabBtn("all", "All Steps") + steps.map((s, idx) => tabBtn(s.key, `${idx + 1}. ${s.label.split(" ")[0]} (${(s.logs || []).length})`)).join("");
+
+        const visibleSteps = selectedJobStepFilter === "all" ? steps : steps.filter(s => s.key === selectedJobStepFilter);
+        const renderTraceHtml = st => {
+          const tr = st.trace || {};
+          if (!tr || !Object.keys(tr).length) return "";
+          if (st.key === "script" && tr.scenes_preview) {
+            return `
+              <div class="space-y-2 text-[11px]">
+                <div class="text-teal-300"><strong>LLM Routing:</strong> ${escHtml(tr.llm_routing || "")} • <strong>File:</strong> <code class="mono">${escHtml(tr.plan_path || "")}</code></div>
+                <div class="space-y-1.5">
+                  ${(tr.scenes_preview || []).map((sc, i) => `
+                    <div class="p-2 rounded bg-black/50 border border-white/10 space-y-1">
+                      <div class="font-bold text-white">Scene ${i + 1} (${escHtml(sc.clip)}) — ${escHtml(sc.title || "")}</div>
+                      <div class="text-zinc-200"><span class="text-emerald-300 font-semibold">Narration:</span> ${escHtml(sc.narration || "")}</div>
+                      <div class="text-zinc-400"><span class="text-sky-300 font-semibold">Visual Prompt:</span> ${escHtml(sc.visual_prompt || "")}</div>
+                    </div>`).join("")}
+                </div>
+              </div>`;
+          }
+          return `<pre class="whitespace-pre-wrap break-words mono text-[11px] text-zinc-300 bg-black/50 p-2 rounded border border-white/10">${escHtml(JSON.stringify(tr, null, 2))}</pre>`;
+        };
+        logsContent.innerHTML = visibleSteps.map((st, idx) => {
+          const origIdx = steps.findIndex(s => s.key === st.key);
+          const cfg = stepBadge[st.status] || stepBadge.pending;
+          const lgs = st.logs || [];
+          const traceBody = renderTraceHtml(st);
+          const isExp = expandedStepLogs.has(st.key) || st.status === "failed" || st.status === "running";
+          const logBody = lgs.length
+            ? lgs.map(line => `<div class="break-words ${line.includes("ERROR:") || line.includes("FAILED:") ? "text-rose-300 font-semibold" : "text-zinc-200"}">${escHtml(line)}</div>`).join("")
+            : `<div class="text-zinc-500 italic">${st.status === "pending" ? "Waiting to start..." : escHtml(st.detail || "No log entries yet")}</div>`;
+          return `
+            <div class="p-3.5 rounded-xl bg-[#09090b] border ${st.status === "failed" ? "border-rose-500/50" : (st.status === "running" ? "border-amber-400/50" : "border-white/10")} space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="font-bold text-white truncate">${origIdx + 1}. ${escHtml(st.label)}</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded border ${cfg.cls}">${cfg.pill}</span>
+                </div>
+                <button onclick="toggleStepLogExpand('${st.key}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-teal-300 font-semibold text-[11px] shrink-0">${isExp ? "⤡ Collapse Log" : "⤢ Expand Log"}</button>
+              </div>
+              <div class="mono text-[11px] space-y-0.5 p-2 rounded bg-black/40 border border-white/5 ${isExp ? "" : "max-h-24 overflow-y-auto"}">${logBody}</div>
+              ${(traceBody && isExp) ? `
+                <div class="pt-2 border-t border-white/10 space-y-1.5">
+                  <div class="text-teal-300 font-semibold text-[11px]">🔍 Under the Hood (Prompts, Models &amp; Data)</div>
+                  ${traceBody}
+                </div>` : ""}
+            </div>`;
+        }).join("");
+      }
+
+      // SEPARATE BOX 2: Preview & Export Box
+      if (prevBox && prevContent) {
+        prevBox.classList.remove("hidden");
+        const res = activeJob.result || {};
+        if (prevSub) prevSub.textContent = `Run #${activeJob.id} • ${activeJob.topic}`;
+
+        const crit = res.critic || {};
+        const critIssues = crit.issues || [];
+        const criticHtml = critIssues.length ? `
+          <div class="p-3 rounded-lg bg-amber-950/35 border border-amber-500/40 space-y-1.5">
+            <div class="font-bold text-amber-300">🧪 Critic Flagged ${critIssues.length} Issue(s) ${(res.video_fixed ? "→ Fixed by Auto Fixer ✅" : "")}</div>
+            <ul class="space-y-1 text-[11px] text-amber-100">
+              ${critIssues.map(ci => `<li>• <span class="mono uppercase text-amber-300">[${escHtml(ci.type || "qa")}]</span> ${escHtml(ci.detail || "")}</li>`).join("")}
+            </ul>
+          </div>` : "";
+
+        const previewHtml = (res.video_16x9 || res.video_9x16 || res.video_fixed) ? `
+          <div class="space-y-2">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-teal-300">Preview Video Before Downloading</div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              ${res.video_16x9 ? `
+                <div class="p-2.5 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
+                  <div class="font-bold text-sky-300 text-xs">16:9 YouTube</div>
+                  <video controls preload="metadata" class="w-full max-h-52 rounded bg-black" src="${res.video_16x9}?t=${Date.now()}"></video>
+                  <div class="flex gap-2">
+                    <a href="${res.video_16x9}" download class="flex-1 text-center py-1.5 rounded bg-emerald-400 text-zinc-950 font-bold hover:bg-emerald-300">⬇ Download 16:9</a>
+                    <button onclick='markProjectState(${JSON.stringify(activeJob.slug || res.slug || "")}, "live", ${JSON.stringify(activeJob.topic)}, ${JSON.stringify(res.video_16x9)})' class="px-2.5 py-1.5 rounded bg-rose-500/20 border border-rose-400/50 text-rose-200 font-semibold">🚀 Live</button>
+                  </div>
+                </div>` : ""}
+              ${res.video_9x16 ? `
+                <div class="p-2.5 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
+                  <div class="font-bold text-teal-300 text-xs">9:16 Reels / Shorts</div>
+                  <video controls preload="metadata" class="w-full max-h-52 rounded bg-black" src="${res.video_9x16}?t=${Date.now()}"></video>
+                  <a href="${res.video_9x16}" download class="block text-center py-1.5 rounded bg-teal-400 text-zinc-950 font-bold hover:bg-teal-300">⬇ Download 9:16 Reel</a>
+                </div>` : ""}
+              ${res.video_fixed ? `
+                <div class="p-2.5 rounded-xl bg-[#09090b] border border-emerald-500/40 space-y-2">
+                  <div class="font-bold text-emerald-300 text-xs">🔧 QA Fixed Render</div>
+                  <video controls preload="metadata" class="w-full max-h-52 rounded bg-black" src="${res.video_fixed}?t=${Date.now()}"></video>
+                  <a href="${res.video_fixed}" download class="block text-center py-1.5 rounded bg-emerald-400 text-zinc-950 font-bold hover:bg-emerald-300">⬇ Download Fixed</a>
+                </div>` : ""}
+            </div>
+          </div>` : `<div class="p-5 rounded-xl bg-[#09090b] border border-white/10 text-center text-zinc-400">${activeJob.status === "failed" ? `Pipeline stopped at <strong>${escHtml(activeJob.failed_step)}</strong> before preview output.` : "⏳ Video preview, SEO titles &amp; thumbnails will appear here once Render &amp; Packaging complete..."}</div>`;
+
+        const seo = res.seo || {};
+        const seoHtml = (seo.titles && seo.titles.length) ? `
+          <div class="p-3 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-teal-300">💡 Title &amp; SEO Suggestions • <span class="text-white">${escHtml(seo.detected_topic || activeJob.topic)}</span></span>
+              <button onclick='navigator.clipboard.writeText(${JSON.stringify(seo.youtube_description || "")}); log("Copied YouTube description!");' class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-[11px]">📋 Copy Description</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+              ${seo.titles.map(t => `
+                <div class="p-2 rounded bg-[#111114] border border-white/10 flex items-center justify-between gap-2">
+                  <div class="min-w-0"><div class="text-[10px] text-teal-300 uppercase">${escHtml(t.style)}</div><div class="font-semibold text-white truncate">${escHtml(t.title)}</div></div>
+                  <button onclick='navigator.clipboard.writeText(${JSON.stringify(t.title || "")}); log("Copied title!");' class="px-2 py-1 rounded bg-white/10 text-[10px] shrink-0">📋</button>
+                </div>`).join("")}
+            </div>
+            <div class="text-[11px] text-zinc-400"><strong class="text-zinc-300">Tags:</strong> ${escHtml(seo.youtube_tags || "")}</div>
+          </div>` : "";
+
+        const thumbs = res.thumbnails || [];
+        const thumbsHtml = thumbs.length ? `
+          <div class="space-y-2">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">🖼 Generated Thumbnails (3 Options)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              ${thumbs.map(th => `
+                <div class="p-2.5 rounded-xl bg-[#09090b] border border-amber-500/30 space-y-2">
+                  <div class="font-bold text-amber-200 text-[11px] truncate">${escHtml(th.name)}</div>
+                  <img src="${th.url}?t=${Date.now()}" alt="" class="w-full rounded border border-white/10" />
+                  <a href="${th.url}" download class="block text-center py-1 rounded bg-amber-400 text-zinc-950 font-bold text-[11px] hover:bg-amber-300">⬇ Download PNG</a>
+                </div>`).join("")}
+            </div>
+          </div>` : "";
+
+        prevContent.innerHTML = criticHtml + previewHtml + seoHtml + thumbsHtml;
+      }
+    }
+
+    async function loadJobs() {
+      try {
+        const data = await fetch("/api/jobs", { headers: { "X-User-Token": getToken() } }).then(r => r.json());
+        cachedJobs = data.jobs || [];
+        const prevCount = activeJobsCount;
+        activeJobsCount = Number(data.active_count || 0);
+        if (prevCount !== activeJobsCount) renderNav();
+        if (activeJobsCount > 0 && !jobsPollTimer) startJobsPoller();
+        renderJobsPanels();
+        return activeJobsCount;
+      } catch {
+        return 0;
+      }
+    }
+
     document.getElementById("userTokenInput").value = getToken();
     renderNav();
     loadDashboard();
+    loadJobs();
     loadActivities();
     loadSettings();
     loadLexicon();

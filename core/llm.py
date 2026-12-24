@@ -5,6 +5,7 @@ import urllib.request
 from typing import Optional
 
 from core.db import (
+    emit_step_log,
     get_cached_llm_response,
     get_llm_usage_summary,
     get_user_keys,
@@ -82,6 +83,7 @@ def call_llm(prompt: str, json_mode: bool = True, token: Optional[str] = None) -
             cached = get_cached_llm_response(cache_key)
             if cached:
                 saved = _est_gemini_cost(prompt, cached)
+                emit_step_log(f"Cache hit ($0) — reused saved response ({len(cached)} chars)")
                 record_llm_usage(token, "cache", "cached", _est_tokens(prompt), _est_tokens(cached), saved, cached=True)
                 return cached
         except Exception:
@@ -93,6 +95,7 @@ def call_llm(prompt: str, json_mode: bool = True, token: Optional[str] = None) -
             summary = get_llm_usage_summary(token)
             if summary["total_cost_usd"] >= float(cap):
                 budget_exhausted = True
+                emit_step_log(f"Budget cap ${cap} reached — routing strictly to local Ollama")
         except Exception:
             pass
 
@@ -102,8 +105,10 @@ def call_llm(prompt: str, json_mode: bool = True, token: Optional[str] = None) -
 
     for provider in order:
         if provider == "ollama":
+            emit_step_log(f"Calling local Ollama ({ollama_model}) at {ollama_url}...")
             txt = _call_ollama(prompt, json_mode, ollama_url, ollama_model)
             if txt:
+                emit_step_log(f"Ollama ({ollama_model}) returned {len(txt)} chars")
                 saved = _est_gemini_cost(prompt, txt)
                 try:
                     record_llm_usage(token, "ollama", ollama_model, _est_tokens(prompt), _est_tokens(txt), saved, cached=False)
@@ -112,10 +117,13 @@ def call_llm(prompt: str, json_mode: bool = True, token: Optional[str] = None) -
                 except Exception:
                     pass
                 return txt
+            emit_step_log(f"Ollama ({ollama_model}) unavailable/empty — checking next provider...")
         elif provider == "gemini" and gemini_key:
+            emit_step_log("Calling Google AI Studio (Gemini Flash cascade)...")
             res = _call_gemini(prompt, json_mode, gemini_key)
             if res:
                 txt, model_id = res
+                emit_step_log(f"Gemini ({model_id}) returned {len(txt)} chars")
                 cost = _est_gemini_cost(prompt, txt)
                 try:
                     record_llm_usage(token, "gemini", model_id, _est_tokens(prompt), _est_tokens(txt), cost, cached=False)
