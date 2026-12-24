@@ -8,7 +8,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Header
 
-from core.config import EDGE_TTS, STATIC_DIR, YT_DLP, mask_key
+from core.config import BASE_DIR, EDGE_TTS, STATIC_DIR, YT_DLP, mask_key
 from core.db import check_db_connection, get_llm_usage_summary, get_user_keys, save_user_keys
 from core.media_accel import detect_video_encoder
 from core.schemas import SettingsReq
@@ -157,11 +157,27 @@ def run_engine_health_check(x_user_token: Optional[str] = Header(default="defaul
         },
         {
             "id": "threejs",
-            "name": "Three.js 3D Engine",
+            "name": "Three.js 3D Engine (three_webgl)",
             "tier": "free_local",
             "tier_label": "FREE LOCAL",
             "ready": threejs_ok,
             "detail": "WebGL + Playwright ready" if threejs_ok else "Needs three.min.js + playwright",
+        },
+        {
+            "id": "hyperframes",
+            "name": "HyperFrames Engine (hyperframes)",
+            "tier": "free_local",
+            "tier_label": "FREE LOCAL",
+            "ready": os.path.exists(os.path.join(BASE_DIR, "engines", "hyperframes", "node_modules", ".bin", "hyperframes")),
+            "detail": "Local HTML/CSS + GSAP → MP4 ready" if os.path.exists(os.path.join(BASE_DIR, "engines", "hyperframes", "node_modules", ".bin", "hyperframes")) else "Run npm install in engines/hyperframes",
+        },
+        {
+            "id": "revideo",
+            "name": "Revideo Engine (revideo)",
+            "tier": "free_local",
+            "tier_label": "FREE LOCAL",
+            "ready": os.path.exists(os.path.join(BASE_DIR, "engines", "revideo", "node_modules", "@revideo", "renderer")),
+            "detail": "Headless renderVideo() (telemetry disabled)" if os.path.exists(os.path.join(BASE_DIR, "engines", "revideo", "node_modules", "@revideo", "renderer")) else "Run npm install in engines/revideo",
         },
         {
             "id": "yt_dlp",

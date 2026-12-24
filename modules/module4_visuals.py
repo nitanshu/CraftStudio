@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 from core.config import PROJECTS_DIR, ffprobe_duration
 from core.db import emit_step_log, get_user_keys, log_activity, upsert_project_state
 from core.schemas import GenerateVisualsReq
+from engines import normalize_render_engine, plan_to_engine_scene, render_with_engine
 from threejs_renderer import render_threejs_scene_clip
 
 router = APIRouter(tags=["module4"])
@@ -292,7 +293,10 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
         plan = json.load(f)
 
     keys = get_user_keys(x_user_token)
-    mode = (req.mode or "threejs_3d").lower()
+    mode = normalize_render_engine(req.renderEngine or req.mode)
+    plan["renderEngine"] = mode
+    with open(plan_path, "w") as f:
+        json.dump(plan, f, indent=2)
 
     if mode == "fal_ai" and not keys.get("fal_api_key"):
         raise HTTPException(400, "fal.ai API Key not set for this token. Add it in Settings & APIs first.")
@@ -308,15 +312,19 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
     os.makedirs(cdir, exist_ok=True)
     os.makedirs(adir, exist_ok=True)
 
-    generated = []
-    total_scenes = len(plan["scenes"])
+    scene_durs = []
     for idx, sc in enumerate(plan["scenes"]):
         seg_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
         if os.path.exists(seg_mp3):
-            dur = ffprobe_duration(seg_mp3) + 0.8
+            scene_durs.append(ffprobe_duration(seg_mp3) + 0.8)
         else:
             words = len(sc.get("narration", "").split())
-            dur = max(6.0, round(words / 2.3 + 1.0, 1))
+            scene_durs.append(max(6.0, round(words / 2.3 + 1.0, 1)))
+
+    generated = []
+    total_scenes = len(plan["scenes"])
+    for idx, sc in enumerate(plan["scenes"]):
+        dur = scene_durs[idx]
         out_mp4 = os.path.join(cdir, sc["clip"])
         emit_step_log(f"Rendering clip {idx + 1}/{total_scenes} ({sc['clip']} • {dur}s) via {mode}...")
 
@@ -335,7 +343,10 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
                 _render_pixabay_clip(sc.get("scene_title") or plan.get("topic", req.slug), out_mp4, keys["pixabay_api_key"])
             elif mode == "stock_bay":
                 _render_stock_bay_clip(sc.get("scene_title") or plan.get("topic", req.slug), out_mp4, keys["stock_api_key"])
-            elif mode == "threejs_3d":
+            elif mode in ("hyperframes", "revideo"):
+                scene_payload = plan_to_engine_scene(plan, aspect_ratio="16:9", scene_index=idx, durations=scene_durs, fps=30)
+                render_with_engine(mode, scene_payload, out_mp4, aspect_ratio="16:9", fps=30)
+            elif mode == "three_webgl":
                 try:
                     render_threejs_scene_clip(sc, plan.get("topic", req.slug), out_mp4, dur_s=dur)
                 except Exception as exc:
@@ -349,7 +360,7 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
 
         generated.append({"filename": sc["clip"], "duration": round(ffprobe_duration(out_mp4), 2), "engine": engine_used})
 
-    res = {"slug": req.slug, "mode": mode, "clips": generated}
+    res = {"slug": req.slug, "mode": mode, "renderEngine": mode, "clips": generated}
     log_activity(x_user_token, "module4_visuals", f"generate_{mode}", topic_or_context=plan.get("topic", req.slug), slug=req.slug, payload=res)
     upsert_project_state(
         x_user_token,

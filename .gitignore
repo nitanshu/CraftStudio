@@ -16,16 +16,39 @@ ENV/
 .coverage
 htmlcov/
 
-# Node.js & Remotion 3D engine builds/outputs
-video_engine/node_modules/
+# Node.js, Remotion, HyperFrames & Revideo engine dependencies/builds/outputs
+**/node_modules/
 video_engine/.remotion/
 video_engine/dist/
 video_engine/build/
 video_engine/output/*.mp4
 video_engine/output/*.wav
 video_engine/output/*.json
+engines/*/node_modules/
+engines/*/public/
+engines/*/dist/
+engines/*/output/
+engines/*/renders/
+.hyperframes/
+**/.hyperframes/
+output/
+renders/
 *.log
 npm-debug.log*
+
+# HyperFrames external installed skills & lockfile (installed locally via npx skills add)
+skills-lock.json
+.agents/skills/agent-wrapped/
+.agents/skills/figma/
+.agents/skills/hyperframes/
+.agents/skills/hyperframes-cli/
+.agents/skills/hyperframes-docs/
+.agents/skills/hyperframes-registry/
+.agents/skills/media-use/
+.agents/skills/remotion-to-hyperframes/
+.agents/skills/reverse-any-video/
+.agents/skills/slideshow/
+.agents/skills/style-sampling/
 
 # Runtime database, local API keys & generated media projects
 data/
@@ -49,3 +72,4 @@ Thumbs.db
 *.tmp
 *.bak
 /projects
+hyperframes/node_modules

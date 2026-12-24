@@ -28,7 +28,8 @@ class UrlIngestReq(BaseModel):
 
 class GenerateVisualsReq(BaseModel):
     slug: str
-    mode: str = "threejs_3d"  # threejs_3d, pixabay, stock_bay, gemini_veo, fal_ai, inhouse_animated
+    renderEngine: Optional[str] = None  # canonical: three_webgl | hyperframes | revideo
+    mode: str = "three_webgl"  # three_webgl (or threejs_3d), hyperframes, revideo, pixabay, stock_bay, gemini_veo, fal_ai, inhouse_animated
 
 
 class SettingsReq(BaseModel):
@@ -73,6 +74,7 @@ class VoiceReq(BaseModel):
 
 class RenderReq(BaseModel):
     slug: str
+    renderEngine: Optional[str] = None  # optional override: three_webgl | hyperframes | revideo
     master_audio: bool = True
     use_bgm: bool = True
     bgm_volume: float = 0.14

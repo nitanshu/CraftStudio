@@ -16,6 +16,7 @@ from core.db import (
     upsert_project_state,
 )
 from core.schemas import FixerReq, GenerateVisualsReq, RenderReq, ScriptReq, VoiceReq
+from engines import normalize_render_engine
 from modules.module3_script import module3_script
 from modules.module4_visuals import module4_generate
 from modules.module5_voiceover import module5_voiceover
@@ -43,7 +44,8 @@ class AutomateJobReq(BaseModel):
     angle: str = "Visual architecture walkthrough"
     target_minutes: int = 2
     platform: str = "both"
-    visual_mode: str = "threejs_3d"
+    renderEngine: Optional[str] = None
+    visual_mode: str = "three_webgl"
     voice: str = "en-US-AndrewNeural"
 
 
@@ -166,18 +168,19 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
         _mark(0, "done", f"Saved {result['scene_count']} scenes" + (f" • Retention {ret_score}/100" if ret_score is not None else ""))
 
         # STEP 2: 3D & Stock Visuals
-        _mark(1, "running", f"Generating {result['scene_count']} clips ({req_data['visual_mode']})...", f"Visual engine selected: {req_data['visual_mode']} (Headless Chrome Three.js WebGL -> FFmpeg)")
-        _log(1, f"Rendering {result['scene_count']} × 10s dark-obsidian (#07080c) scenes at 1280x720 24fps...")
+        eng_mode = req_data.get("render_engine") or req_data["visual_mode"]
+        _mark(1, "running", f"Generating {result['scene_count']} clips ({eng_mode})...", f"Visual engine selected: {eng_mode}")
+        _log(1, f"Rendering {result['scene_count']} dark-obsidian (#07080c) scenes via {eng_mode}...")
         _sync("visuals", "running")
-        vis = module4_generate(GenerateVisualsReq(slug=slug, mode=req_data["visual_mode"]), x_user_token=token)
+        vis = module4_generate(GenerateVisualsReq(slug=slug, renderEngine=eng_mode, mode=eng_mode), x_user_token=token)
         clips = vis.get("clips") or []
         for c in clips[:12]:
             _log(1, f"Saved {c.get('filename')} ({c.get('duration')}s) -> {c.get('url')}")
         steps[1]["trace"] = {
-            "engine": vis.get("mode", req_data["visual_mode"]),
+            "engine": vis.get("renderEngine", vis.get("mode", eng_mode)),
             "clips": clips,
         }
-        _mark(1, "done", f"Saved {len(clips)} clips ({vis.get('mode', req_data['visual_mode'])})")
+        _mark(1, "done", f"Saved {len(clips)} clips ({vis.get('renderEngine', eng_mode)})")
 
         # STEP 3: Voiceover Sync
         _mark(2, "running", f"Synthesizing Edge-TTS ({req_data['voice']})...", f"TTS Engine: edge-tts ({req_data['voice']}) + Spoken-Only Pronunciation Lexicon")
@@ -198,9 +201,9 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
 
         # STEP 4: Render 16:9 / 9:16
         enc_info = detect_video_encoder()
-        _mark(3, "running", "Rendering 16:9 YouTube & 9:16 Reels MP4...", f"Encoder: {enc_info.get('encoder')} ({enc_info.get('backend')}) • Filters: zoompan + 0.5s xfade + -14 LUFS loudnorm + BGM ducking")
+        _mark(3, "running", f"Rendering 16:9 & 9:16 MP4 ({eng_mode})...", f"Engine: {eng_mode} • Audio: -14 LUFS loudnorm + BGM ducking")
         _sync("render", "running")
-        ren = module6_render(RenderReq(slug=slug, master_audio=True, use_bgm=True), x_user_token=token)
+        ren = module6_render(RenderReq(slug=slug, renderEngine=eng_mode, master_audio=True, use_bgm=True), x_user_token=token)
         result["video_16x9"] = ren.get("video_16x9", "")
         result["video_9x16"] = ren.get("video_9x16", "")
         _log(3, f"Saved 16:9 YouTube -> {result['video_16x9']} (duration: {ren.get('duration')}s)")
@@ -340,13 +343,14 @@ def start_background_job(token: str, req: AutomateJobReq) -> dict:
     topic = (req.topic or "").strip()
     if not topic:
         raise HTTPException(400, "Topic is required to start automation.")
+    chosen_engine = normalize_render_engine(req.renderEngine or req.visual_mode)
     job = create_automation_job(
         tok,
         topic=topic,
         angle=req.angle,
         target_minutes=max(1, min(10, int(req.target_minutes or 2))),
         platform=req.platform,
-        visual_mode=req.visual_mode,
+        visual_mode=chosen_engine,
         voice=req.voice,
         steps=_initial_steps(),
     )
@@ -355,7 +359,8 @@ def start_background_job(token: str, req: AutomateJobReq) -> dict:
         "angle": req.angle,
         "target_minutes": job["target_minutes"],
         "platform": req.platform,
-        "visual_mode": req.visual_mode,
+        "render_engine": chosen_engine,
+        "visual_mode": chosen_engine,
         "voice": req.voice,
     }
     t = threading.Thread(target=_run_pipeline_job, args=(job["id"], tok, req_data), daemon=True)

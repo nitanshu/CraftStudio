@@ -355,3 +355,90 @@ def test_video_analyzer_upload_and_history():
     assert len(items) >= 1 and items[0]["slug"] == body["slug"]
     assert items[0]["telemetry"]["width"] == 1280
     assert "analysis" in items[0]
+
+
+def test_parallel_render_engines_contract():
+    from engines import CANONICAL_RENDER_ENGINES, build_scene_payload, normalize_render_engine, plan_to_engine_scene
+
+    assert set(CANONICAL_RENDER_ENGINES) == {"three_webgl", "hyperframes", "revideo"}
+    assert normalize_render_engine(None) == "three_webgl"
+    assert normalize_render_engine("threejs_3d") == "three_webgl"
+    assert normalize_render_engine("hyperframes") == "hyperframes"
+    assert normalize_render_engine("revideo") == "revideo"
+
+    # Generic topic with zero domain hardcoding
+    plan = {
+        "topic": "Modular Metrics Collector",
+        "context": "Observability",
+        "scenes": [{
+            "id": 1,
+            "scene_title": "Collection Pipeline",
+            "key_points": ["Agent Poll", "Batch Buffer", "Time Series Sink"],
+            "narration": "Collectors poll metrics, batch records safely, and write to storage.",
+            "clip": "1.mp4",
+        }],
+    }
+    spec_16 = plan_to_engine_scene(plan, aspect_ratio="16:9", scene_index=0, durations=[6.0], fps=30)
+    spec_9 = plan_to_engine_scene(plan, aspect_ratio="9:16", scene_index=0, durations=[6.0], fps=30)
+    assert (spec_16["width"], spec_16["height"]) == (1920, 1080)
+    assert (spec_9["width"], spec_9["height"]) == (1080, 1920)
+    labels = [n["label"] for n in spec_16["scenes"][0]["nodes"]]
+    assert labels == ["Agent Poll", "Batch Buffer", "Time Series Sink"]
+    serialized = str(spec_16).lower()
+    assert "redis" not in serialized and "kafka" not in serialized
+
+    # Verify Diagnostics reports all 3 parallel render engines ready
+    client = TestClient(app)
+    hc = client.get("/api/settings/health-check", headers={"X-User-Token": "default"})
+    assert hc.status_code == 200
+    ids = {c["id"]: c["ready"] for c in hc.json()["checks"]}
+    assert ids.get("hyperframes") is True
+    assert ids.get("revideo") is True
+    assert "threejs" in ids
+
+
+def test_renderer_direct_without_step4():
+    import json
+    import shutil
+    from core.config import PROJECTS_DIR
+
+    client = TestClient(app)
+    slug = f"direct_render_{uuid.uuid4().hex[:6]}"
+    pdir = os.path.join(PROJECTS_DIR, slug)
+    os.makedirs(os.path.join(pdir, "audio"), exist_ok=True)
+    try:
+        # Synthesize a valid 3s narration mp3 without needing external network TTS
+        seg0 = os.path.join(pdir, "audio", "seg_0.mp3")
+        subprocess.run(
+            ["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=3", "-c:a", "libmp3lame", seg0],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        with open(os.path.join(pdir, "plan.json"), "w") as f:
+            json.dump({
+                "slug": slug,
+                "topic": "Direct Render Flow",
+                "context": "Pipeline Verification",
+                "scenes": [{
+                    "id": 1,
+                    "scene_title": "Single Stage Flow",
+                    "key_points": ["Source", "Processor", "Destination"],
+                    "narration": "Direct rendering from script and voiceover without step four.",
+                    "clip": "1.mp4",
+                }],
+            }, f)
+
+        # No clips/1.mp4 exists yet: /api/module6/render should render cleanly via revideo
+        r = client.post("/api/module6/render", json={
+            "slug": slug,
+            "renderEngine": "revideo",
+            "master_audio": True,
+            "use_bgm": False,
+            "magic_shorts": False,
+        })
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert data["renderEngine"] == "revideo"
+        assert os.path.exists(os.path.join(pdir, f"{slug}_youtube_16x9.mp4"))
+        assert os.path.exists(os.path.join(pdir, f"{slug}_reels_9x16.mp4"))
+    finally:
+        shutil.rmtree(pdir, ignore_errors=True)

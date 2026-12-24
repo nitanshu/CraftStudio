@@ -1,0 +1,157 @@
+# CraftStudio — Intelligence Hub Alignment & Future Roadmap
+# Generated: 2026-12-24
+# Reference: AI-Content-Studio Intelligence Hub (/studio/agent & server/routers/intelligence.py)
+
+project: CraftStudio
+reference_source: AI-Content-Studio (Intelligence Hub v3.0)
+
+already_in_craftstudio:
+  - feature: 5-Persona Retention Simulator & Auto-Fixer
+    craftstudio_ui: Retention Lab (#view-retention) & Script & Prompts (#view-3)
+    craftstudio_module: modules/module_retention.py
+    routes:
+      - POST /api/retention/simulate
+      - POST /api/retention/autofix
+  - feature: Trends & Content Gaps (YouTube + Google News RSS + LLM Gaps)
+    craftstudio_ui: Trends & Content Gaps (#view-1)
+    craftstudio_module: modules/module1_trends.py, modules/module2_gaps.py
+    routes:
+      - POST /api/module1/trends
+      - POST /api/module2/gaps
+  - feature: Single-URL / GitHub Repo Grounding
+    craftstudio_ui: Script & Prompts (#view-3, URL Ingest)
+    craftstudio_module: modules/module3_script.py
+    routes:
+      - POST /api/module3/ingest
+  - feature: Packaging Lab, SEO Suggester & 3x Thumbnail Studio
+    craftstudio_ui: Title & SEO Suggester (#view-seo), Thumbnail Studio 3x (#view-thumbs), Publish & Memory (#view-8)
+    craftstudio_module: modules/module8_package.py, modules/module_packaging_ai.py, modules/module_thumbnail.py
+    routes:
+      - POST /api/module8/packaging-lab
+      - POST /api/module9/suggest_metadata
+      - POST /api/module10/thumbnails
+  - feature: Motion Graphics Cards & 3D Scene Overlays
+    craftstudio_ui: Render 16:9 / 9:16 (#view-6)
+    craftstudio_module: modules/module6_render.py, core/director_fx.py, threejs_renderer.py
+  - feature: End-to-End Background Autopilot Pipeline (8 Stages)
+    craftstudio_ui: Pipeline Runs (#view-jobs)
+    craftstudio_module: modules/module_jobs.py
+    routes:
+      - POST /api/jobs/automate
+  - feature: Engine Health Diagnostics, Local-First & Usage Telemetry
+    craftstudio_ui: Settings & APIs (#view-settings)
+    craftstudio_module: modules/settings.py, core/llm.py, core/media_accel.py
+    routes:
+      - GET /api/settings/health-check
+      - GET /api/settings
+
+todo:
+  - id: TODO-1
+    priority: P0
+    impact: high
+    effort: medium
+    title: Closed-Loop Channel Performance Brain
+    reference: AI-Content-Studio LearningAgent (/api/intelligence/brain, /api/intelligence/brain/snapshot)
+    status: pending
+    why_missing: >
+      CraftStudio displays live YouTube and Instagram OAuth metrics on the Dashboard
+      (modules/module_social.py) and tracks covered topics in data/history.json solely
+      to prevent topic repetition, but it does not synthesize winning performance rules
+      or feed them back into script generation.
+    expected_impact: >
+      Automatically learns from your top-performing videos (views, likes, retention scores)
+      and injects winning hook styles, pacing, and topic patterns into future scripts
+      and content-gap suggestions.
+    target_files:
+      - modules/module_social.py
+      - core/db.py
+      - modules/module3_script.py
+      - modules/module2_gaps.py
+
+  - id: TODO-2
+    priority: P0
+    impact: high
+    effort: low-medium
+    title: Multi-Source Cited Fact Research Ledger
+    reference: AI-Content-Studio ResearchAgent (POST /api/intelligence/research, web_grounding.py)
+    status: pending
+    why_missing: >
+      CraftStudio only extracts context from a single user-pasted URL or GitHub repo
+      (POST /api/module3/ingest). It does not auto-search Wikipedia, Google News, or
+      HackerNews to build a verified, confidence-scored facts ledger.
+    expected_impact: >
+      Prevents LLM hallucinations on technical benchmarks, numbers, and architecture claims
+      in System Design scripts while giving clickable source citations before rendering.
+    target_files:
+      - modules/module3_script.py
+      - static/index.html
+
+  - id: TODO-3
+    priority: P1
+    impact: medium-high
+    effort: low
+    title: Omnichannel 1-to-10 Content Repurposer
+    reference: AI-Content-Studio PackagingAgent.repurpose_omnichannel (POST /api/intelligence/repurpose)
+    status: pending
+    why_missing: >
+      CraftStudio Publish & Memory (modules/module8_package.py) focuses strictly on
+      YouTube 16:9 metadata, chapters, SRT, and one Instagram caption.
+    expected_impact: >
+      Turns every rendered video script (plan.json) into an X/Twitter thread, LinkedIn
+      architecture post, newsletter digest, and 3-second short hook variants in one click
+      at near-zero cost. Also surface POST /api/module8/packaging-lab directly in #view-8.
+    target_files:
+      - modules/module8_package.py
+      - static/index.html
+
+  - id: TODO-4
+    priority: P1
+    impact: medium
+    effort: low
+    title: HackerNews & Viral Outlier Velocity Radar
+    reference: AI-Content-Studio TrendDiscoveryAgent & discover_viral_outliers (GET /api/intelligence/outliers)
+    status: pending
+    why_missing: >
+      CraftStudio Module 1 (modules/module1_trends.py) only queries YouTube Search (yt-dlp)
+      and Google News RSS without engagement velocity multipliers or developer forum signals.
+    expected_impact: >
+      Surfaces surging HackerNews engineering discussions and breakout outlier multipliers
+      before competing YouTube channels publish videos on those topics.
+    target_files:
+      - modules/module1_trends.py
+      - static/index.html
+
+  - id: TODO-5
+    priority: P2
+    impact: medium
+    effort: medium
+    title: MCP Server & External Bot Bridge
+    reference: AI-Content-Studio server/mcp_server.py & GET /api/intelligence/bot-bridge
+    status: pending
+    why_missing: >
+      CraftStudio was built as a human-operated token-scoped web app rather than an
+      external JSON-RPC MCP tool server for Antigravity, Claude Desktop, or ChatGPT Actions.
+    expected_impact: >
+      Allows external AI assistants to trigger CraftStudio's 8-stage pipeline
+      (POST /api/jobs/automate), run Retention Lab, and check job status directly from chat.
+    target_files:
+      - mcp_server.py
+      - modules/module_jobs.py
+
+  - id: TODO-6
+    priority: P2
+    impact: low-medium
+    effort: low
+    title: Wire Video Reverse-Engineer Analyzer into Sidebar UI
+    reference: CraftStudio modules/module_analyzer.py (already registered in app.py)
+    status: pending
+    why_missing: >
+      Backend endpoints (/api/analyzer/url, /api/analyzer/upload, /api/analyzer/history)
+      are implemented and mounted in app.py, but no navigation tab/view is exposed in
+      static/index.html yet.
+    expected_impact: >
+      Unlocks 1-click analysis of reference YouTube/Instagram Reels (keyframes, WPM,
+      scene cuts, and recreation prompts) right inside the CraftStudio UI.
+    target_files:
+      - static/index.html
+      - modules/module_analyzer.py
