@@ -1,0 +1,32 @@
+{
+  "name": "craftstudio-video-engine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deterministic Remotion + Three.js 3D isometric video engine for CraftStudio",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render:16x9": "remotion render src/index.ts FullVideo16x9 output/full_video_16x9.mp4 --props=src/sample/scene.json --gl=swangle --concurrency=2",
+    "render:9x16": "remotion render src/index.ts ReelShort9x16 output/reel_short_9x16.mp4 --props=src/sample/scene.json --gl=swangle --concurrency=2",
+    "render:all": "node scripts/render_all.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@react-three/drei": "^9.114.3",
+    "@react-three/fiber": "^8.17.10",
+    "@react-three/postprocessing": "^2.16.3",
+    "@remotion/cli": "^4.0.220",
+    "@remotion/three": "^4.0.220",
+    "postprocessing": "^6.36.3",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.220",
+    "three": "^0.169.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/three": "^0.169.0",
+    "typescript": "^5.6.3"
+  }
+}

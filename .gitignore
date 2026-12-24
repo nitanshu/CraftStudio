@@ -1,0 +1,51 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python caches, virtualenvs & test artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node.js & Remotion 3D engine builds/outputs
+video_engine/node_modules/
+video_engine/.remotion/
+video_engine/dist/
+video_engine/build/
+video_engine/output/*.mp4
+video_engine/output/*.wav
+video_engine/output/*.json
+*.log
+npm-debug.log*
+
+# Runtime database, local API keys & generated media projects
+data/
+projects/
+*.db
+*.sqlite
+*.sqlite3
+
+# Generated media files outside projects/
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.tmp
+*.bak
+/projects

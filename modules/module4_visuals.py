@@ -1,0 +1,387 @@
+"""Module 4: Scene Visuals Generator (Three.js 3D, Gemini Veo, fal.ai, 2.5D Fallback, Upload)."""
+import json
+import math
+import os
+import shutil
+import subprocess
+import time
+import urllib.parse
+import urllib.request
+from typing import List, Optional
+
+from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
+from PIL import Image, ImageDraw, ImageFont
+
+from core.config import PROJECTS_DIR, ffprobe_duration
+from core.db import get_user_keys, log_activity, upsert_project_state
+from core.schemas import GenerateVisualsReq
+from threejs_renderer import render_threejs_scene_clip
+
+router = APIRouter(tags=["module4"])
+
+
+def _draw_iso_cube(d: ImageDraw.Draw, cx: int, cy: int, rx: int, ry: int, h: int,
+                   top_col, left_col, right_col, edge_col, glow_col=None):
+    """Draw a 3D isometric server block centered at (cx, cy) with glowing edges."""
+    top = [(cx, cy - ry), (cx + rx, cy), (cx, cy + ry), (cx - rx, cy)]
+    left = [(cx - rx, cy), (cx, cy + ry), (cx, cy + ry + h), (cx - rx, cy + h)]
+    right = [(cx + rx, cy), (cx, cy + ry), (cx, cy + ry + h), (cx + rx, cy + h)]
+    if glow_col:
+        d.ellipse([cx - rx - 14, cy + h - 8, cx + rx + 14, cy + ry + h + 18], outline=glow_col, width=3)
+    d.polygon(left, fill=left_col, outline=edge_col)
+    d.polygon(right, fill=right_col, outline=edge_col)
+    d.polygon(top, fill=top_col, outline=edge_col)
+    for k in range(2):
+        dy = int(h * (0.32 + k * 0.34))
+        d.line([(cx - rx + 10, cy + dy + 4), (cx - 10, cy + ry + dy - 4)], fill=edge_col, width=2)
+        d.line([(cx + 10, cy + ry + dy - 4), (cx + rx - 10, cy + dy + 4)], fill=edge_col, width=2)
+
+
+def _render_inhouse_scene_clip(scene: dict, topic: str, out_mp4: str, dur_s: float = 10.0):
+    """Render a full-screen 1280x720 24fps 2.5D isometric 3D-cube & glowing packet flow animation."""
+    W, H, FPS = 1280, 720, 24
+    total_frames = max(48, int(round(dur_s * FPS)))
+    tmp_dir = out_mp4 + "_frames"
+    os.makedirs(tmp_dir, exist_ok=True)
+    f_hud = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 22)
+    f_lbl = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 17)
+    f_sub = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 14)
+
+    sid = scene.get("id", 1)
+    stitle = (scene.get("scene_title") or f"{topic} — Scene {sid}").upper()[:42]
+    pts = scene.get("key_points") or []
+    sub_hud = "  •  ".join(str(x) for x in pts[:2])[:68]
+
+    low = stitle.lower()
+    if any(k in low for k in ("fail", "fault", "resilien", "recover", "quorum")):
+        layout = "failover"
+    elif any(k in low for k in ("scal", "perf", "load", "traffic", "shard", "partition")):
+        layout = "sharding"
+    elif any(k in low for k in ("secur", "priv", "auth", "lock", "guard")):
+        layout = "shield"
+    elif any(k in low for k in ("component", "module", "break", "rout")):
+        layout = "pipeline"
+    else:
+        layout = ["sharding", "pipeline", "mesh", "failover"][(sid - 1) % 4]
+
+    if layout == "sharding":
+        nodes = [
+            (640, 210, "Cluster Client", "Zero Proxy", "cyan"),
+            (280, 445, "Node 1", "Shard A", "cyan"),
+            (640, 495, "Node 2", "Shard B", "emerald"),
+            (1000, 445, "Node 3", "Shard C", "cyan"),
+        ]
+        edges = [(0, 1), (0, 2), (0, 3), (1, 2), (2, 3)]
+    elif layout == "pipeline":
+        nodes = [
+            (210, 385, "Client", "Requests", "cyan"),
+            (490, 315, "Gateway", "Auth & Route", "emerald"),
+            (780, 425, "Service", "Core Logic", "cyan"),
+            (1060, 345, "Storage", "State / DB", "amber"),
+        ]
+        edges = [(0, 1), (1, 2), (2, 3), (1, 3)]
+    elif layout == "failover":
+        nodes = [
+            (240, 370, "Client", "Auto-Reroute", "cyan"),
+            (620, 240, "Primary", "Failing Node", "red"),
+            (620, 495, "Replica", "Promoted", "emerald"),
+            (1010, 370, "Quorum", "2/3 Confirm", "cyan"),
+        ]
+        edges = [(0, 1), (0, 2), (1, 3), (2, 3), (1, 2)]
+    elif layout == "shield":
+        nodes = [
+            (230, 380, "External", "Untrusted", "amber"),
+            (640, 360, "Zero-Trust", "TLS + Policy", "emerald"),
+            (1030, 260, "Data Vault", "Encrypted", "cyan"),
+            (1030, 475, "Audit Log", "Verified", "cyan"),
+        ]
+        edges = [(0, 1), (1, 2), (1, 3), (2, 3)]
+    else:
+        nodes = [
+            (640, 200, "Ingress", "Edge", "cyan"),
+            (320, 380, "Module A", "Worker", "emerald"),
+            (960, 380, "Module B", "Worker", "emerald"),
+            (640, 535, "Consensus", "Sync Bus", "cyan"),
+        ]
+        edges = [(0, 1), (0, 2), (1, 3), (2, 3), (1, 2)]
+
+    PAL = {
+        "cyan": ((28, 86, 110), (14, 42, 60), (20, 58, 80), (102, 252, 241), (102, 252, 241)),
+        "emerald": ((22, 92, 74), (12, 48, 40), (16, 66, 54), (16, 185, 129), (16, 185, 129)),
+        "amber": ((110, 74, 22), (56, 36, 12), (76, 50, 16), (245, 158, 11), (245, 158, 11)),
+        "red": ((120, 28, 46), (60, 14, 24), (82, 20, 34), (244, 63, 94), (244, 63, 94)),
+    }
+
+    for i in range(total_frames):
+        p = i / total_frames
+        t = i / FPS
+        img = Image.new("RGB", (W, H), (6, 8, 13))
+        d = ImageDraw.Draw(img)
+
+        for gx in range(-640, W + 640, 110):
+            d.line([(gx, H), (gx + 520, 140)], fill=(13, 21, 34), width=1)
+            d.line([(gx, 140), (gx + 520, H)], fill=(13, 21, 34), width=1)
+
+        for e_idx, (a_i, b_i) in enumerate(edges):
+            ax, ay = nodes[a_i][0], nodes[a_i][1] + 24
+            bx, by = nodes[b_i][0], nodes[b_i][1] + 24
+            is_fail_edge = (layout == "failover" and (a_i == 1 or b_i == 1) and p > 0.45)
+            lane_col = (140, 35, 55) if is_fail_edge else (28, 78, 96)
+            d.line([(ax, ay), (bx, by)], fill=lane_col, width=5)
+
+            if not is_fail_edge:
+                for k in range(2):
+                    frac = (t * 0.65 + e_idx * 0.21 + k * 0.5) % 1.0
+                    px = ax + (bx - ax) * frac
+                    py = ay + (by - ay) * frac
+                    tx = ax + (bx - ax) * max(0.0, frac - 0.12)
+                    ty = ay + (by - ay) * max(0.0, frac - 0.12)
+                    pkt_col = (16, 185, 129) if (layout == "failover" and (a_i == 2 or b_i == 2)) else (102, 252, 241)
+                    d.line([(tx, ty), (px, py)], fill=pkt_col, width=6)
+                    d.ellipse([px - 8, py - 8, px + 8, py + 8], fill=(240, 255, 255))
+
+        for n_idx, (nx, ny, lbl, sublbl, st) in enumerate(nodes):
+            bob = int(4 * math.sin(t * 2.2 + n_idx * 1.3))
+            cur_st = st
+            if layout == "failover" and n_idx == 1 and p > 0.45:
+                cur_st = "red"
+            elif layout == "failover" and n_idx == 2 and p > 0.55:
+                cur_st = "emerald"
+            tc, lc, rc, ec, gc = PAL[cur_st]
+            _draw_iso_cube(d, nx, ny + bob, 66, 33, 52, tc, lc, rc, ec, gc)
+
+            if layout == "failover" and n_idx == 1 and p > 0.45:
+                d.line([(nx - 26, ny + bob - 18), (nx + 26, ny + bob + 34)], fill=(244, 63, 94), width=6)
+                d.line([(nx + 26, ny + bob - 18), (nx - 26, ny + bob + 34)], fill=(244, 63, 94), width=6)
+
+            lw = d.textbbox((0, 0), lbl, font=f_lbl)[2]
+            sw = d.textbbox((0, 0), sublbl, font=f_sub)[2]
+            d.text((nx - lw // 2, ny + bob + 94), lbl, font=f_lbl, fill=(240, 244, 248))
+            d.text((nx - sw // 2, ny + bob + 116), sublbl, font=f_sub, fill=ec)
+
+        hw = max(420, d.textbbox((0, 0), stitle, font=f_hud)[2] + 64)
+        hx1, hx2 = (W - hw) // 2, (W + hw) // 2
+        d.rounded_rectangle([hx1, 24, hx2, 74], radius=12, fill=(10, 18, 28), outline=(102, 252, 241), width=2)
+        tw = d.textbbox((0, 0), stitle, font=f_hud)[2]
+        d.text(((W - tw) // 2, 36), stitle, font=f_hud, fill=(240, 244, 248))
+        if sub_hud:
+            sw2 = d.textbbox((0, 0), sub_hud, font=f_sub)[2]
+            d.text(((W - sw2) // 2, 84), sub_hud, font=f_sub, fill=(102, 252, 241))
+
+        img.save(os.path.join(tmp_dir, f"f_{i:04d}.png"))
+
+    subprocess.run([
+        "ffmpeg", "-y", "-framerate", str(FPS), "-i", os.path.join(tmp_dir, "f_%04d.png"),
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", out_mp4
+    ], check=True, capture_output=True)
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def _render_fal_ai_clip(prompt: str, out_mp4: str, fal_key: str) -> None:
+    """Generate a scene clip via fal.ai REST queue API (Veo 3 / Kling)."""
+    endpoint = "https://queue.fal.run/fal-ai/veo3/fast"
+    payload = json.dumps({"prompt": prompt, "aspect_ratio": "16:9", "duration": "8s"}).encode("utf-8")
+    req = urllib.request.Request(
+        endpoint,
+        data=payload,
+        headers={"Authorization": f"Key {fal_key}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        queued = json.loads(resp.read().decode("utf-8"))
+
+    status_url = queued.get("status_url")
+    response_url = queued.get("response_url")
+    if not status_url or not response_url:
+        raise RuntimeError(f"Unexpected fal.ai response: {queued}")
+
+    for _ in range(90):
+        time.sleep(3)
+        s_req = urllib.request.Request(status_url, headers={"Authorization": f"Key {fal_key}"})
+        with urllib.request.urlopen(s_req, timeout=20) as sr:
+            st = json.loads(sr.read().decode("utf-8"))
+        if st.get("status") == "COMPLETED":
+            break
+        if st.get("status") in ("FAILED", "ERROR"):
+            raise RuntimeError(f"fal.ai job failed: {st}")
+    else:
+        raise RuntimeError("fal.ai generation timed out")
+
+    r_req = urllib.request.Request(response_url, headers={"Authorization": f"Key {fal_key}"})
+    with urllib.request.urlopen(r_req, timeout=30) as rr:
+        res_data = json.loads(rr.read().decode("utf-8"))
+    video_url = (res_data.get("video") or {}).get("url")
+    if not video_url:
+        raise RuntimeError(f"fal.ai missing video URL: {res_data}")
+    urllib.request.urlretrieve(video_url, out_mp4)
+
+
+def _render_gemini_veo_clip(prompt: str, out_mp4: str, gemini_key: str, vertex_project_id: str = "") -> None:
+    """Generate a scene clip via Google GenAI / Vertex AI Veo."""
+    from google import genai
+
+    if vertex_project_id:
+        client = genai.Client(vertexai=True, project=vertex_project_id, location="us-central1")
+        model_name = "veo-3.0-generate-001"
+    else:
+        client = genai.Client(api_key=gemini_key)
+        veo_models = [m.name.replace("models/", "") for m in client.models.list() if "veo" in m.name.lower()]
+        if not veo_models:
+            raise RuntimeError(
+                "No Veo video models are enabled on this AI Studio API key (free AI Studio keys cannot run Veo; "
+                "requires a paid Tier-1+ AI Studio billing project or Vertex AI GCP Project ID)."
+            )
+        model_name = veo_models[0]
+
+    op = client.models.generate_videos(model=model_name, prompt=prompt)
+    for _ in range(90):
+        if op.done:
+            break
+        time.sleep(4)
+        op = client.operations.get(op)
+    if not op.done or not getattr(op, "response", None):
+        raise RuntimeError("Gemini Veo generation did not complete in time")
+    vids = getattr(op.response, "generated_videos", None) or []
+    if not vids:
+        raise RuntimeError("Gemini Veo returned no videos")
+    vid = vids[0].video
+    client.files.download(file=vid)
+    vid.save(out_mp4)
+
+
+def _render_pixabay_clip(query: str, out_mp4: str, api_key: str) -> None:
+    """Fetch a 1280x720 stock clip from Pixabay Video API."""
+    q = urllib.parse.quote(" ".join(query.split()[:4]))
+    url = f"https://pixabay.com/api/videos/?key={api_key}&q={q}&per_page=3"
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "CraftStudio/2.0"}), timeout=20) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    hits = data.get("hits") or []
+    if not hits:
+        raise RuntimeError(f"Pixabay returned no videos for '{q}'")
+    vid_url = (hits[0].get("videos", {}).get("medium") or hits[0].get("videos", {}).get("small") or {}).get("url")
+    if not vid_url:
+        raise RuntimeError("Pixabay hit missing video URL")
+    urllib.request.urlretrieve(vid_url, out_mp4)
+
+
+def _render_stock_bay_clip(query: str, out_mp4: str, api_key: str) -> None:
+    """Fetch a 1280x720 stock clip from Pexels / Stock Bay Video API."""
+    q = urllib.parse.quote(" ".join(query.split()[:4]))
+    url = f"https://api.pexels.com/videos/search?query={q}&per_page=3&orientation=landscape"
+    req = urllib.request.Request(url, headers={"Authorization": api_key, "User-Agent": "CraftStudio/2.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    vids = data.get("videos") or []
+    if not vids:
+        raise RuntimeError(f"Stock Bay returned no videos for '{q}'")
+    files = vids[0].get("video_files") or []
+    hd = next((f for f in files if f.get("width", 0) >= 1280), files[0] if files else None)
+    if not hd or not hd.get("link"):
+        raise RuntimeError("Stock Bay hit missing video link")
+    urllib.request.urlretrieve(hd["link"], out_mp4)
+
+
+@router.post("/api/module4/generate")
+def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Header(default="default")):
+    """Generate all scene videos using selected engine (Three.js 3D, Pixabay, Stock Bay, Gemini Veo, or fal.ai)."""
+    pdir = os.path.join(PROJECTS_DIR, req.slug)
+    plan_path = os.path.join(pdir, "plan.json")
+    if not os.path.exists(plan_path):
+        raise HTTPException(404, "Run Module 3 first")
+    with open(plan_path) as f:
+        plan = json.load(f)
+
+    keys = get_user_keys(x_user_token)
+    mode = (req.mode or "threejs_3d").lower()
+
+    if mode == "fal_ai" and not keys.get("fal_api_key"):
+        raise HTTPException(400, "fal.ai API Key not set for this token. Add it in Settings & APIs first.")
+    if mode == "gemini_veo" and not (keys.get("google_ai_studio_key") or keys.get("vertex_project_id")):
+        raise HTTPException(400, "Google AI Studio Key or Vertex Project ID not set. Add it in Settings & APIs first.")
+    if mode == "pixabay" and not keys.get("pixabay_api_key"):
+        raise HTTPException(400, "Pixabay API Key not set for this token. Add it in Settings & APIs first.")
+    if mode == "stock_bay" and not keys.get("stock_api_key"):
+        raise HTTPException(400, "Stock Bay (Pexels) API Key not set for this token. Add it in Settings & APIs first.")
+
+    cdir = os.path.join(pdir, "clips")
+    adir = os.path.join(pdir, "audio")
+    os.makedirs(cdir, exist_ok=True)
+    os.makedirs(adir, exist_ok=True)
+
+    generated = []
+    for idx, sc in enumerate(plan["scenes"]):
+        seg_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
+        if os.path.exists(seg_mp3):
+            dur = ffprobe_duration(seg_mp3) + 0.8
+        else:
+            words = len(sc.get("narration", "").split())
+            dur = max(6.0, round(words / 2.3 + 1.0, 1))
+        out_mp4 = os.path.join(cdir, sc["clip"])
+
+        engine_used = mode
+        try:
+            if mode == "fal_ai":
+                _render_fal_ai_clip(sc.get("visual_prompt") or plan.get("topic", req.slug), out_mp4, keys["fal_api_key"])
+            elif mode == "gemini_veo":
+                _render_gemini_veo_clip(
+                    sc.get("visual_prompt") or plan.get("topic", req.slug),
+                    out_mp4,
+                    keys.get("google_ai_studio_key", ""),
+                    keys.get("vertex_project_id", ""),
+                )
+            elif mode == "pixabay":
+                _render_pixabay_clip(sc.get("scene_title") or plan.get("topic", req.slug), out_mp4, keys["pixabay_api_key"])
+            elif mode == "stock_bay":
+                _render_stock_bay_clip(sc.get("scene_title") or plan.get("topic", req.slug), out_mp4, keys["stock_api_key"])
+            elif mode == "threejs_3d":
+                try:
+                    render_threejs_scene_clip(sc, plan.get("topic", req.slug), out_mp4, dur_s=dur)
+                except Exception as exc:
+                    engine_used = f"inhouse_fallback ({exc})"
+                    _render_inhouse_scene_clip(sc, plan.get("topic", req.slug), out_mp4, dur_s=dur)
+            else:
+                engine_used = "inhouse_animated"
+                _render_inhouse_scene_clip(sc, plan.get("topic", req.slug), out_mp4, dur_s=dur)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=str(exc))
+
+        generated.append({"filename": sc["clip"], "duration": round(ffprobe_duration(out_mp4), 2), "engine": engine_used})
+
+    res = {"slug": req.slug, "mode": mode, "clips": generated}
+    log_activity(x_user_token, "module4_visuals", f"generate_{mode}", topic_or_context=plan.get("topic", req.slug), slug=req.slug, payload=res)
+    upsert_project_state(
+        x_user_token,
+        slug=req.slug,
+        title=plan.get("topic", req.slug),
+        status="working_on",
+        last_module="module4_visuals",
+        last_action=f"visuals_{mode}",
+    )
+    return res
+
+
+@router.post("/api/module4/upload")
+async def module4_upload(slug: str = Form(...), files: List[UploadFile] = File(...), x_user_token: Optional[str] = Header(default="default")):
+    cdir = os.path.join(PROJECTS_DIR, slug, "clips")
+    os.makedirs(cdir, exist_ok=True)
+    saved = []
+    for f in files:
+        dest = os.path.join(cdir, f.filename)
+        with open(dest, "wb") as out:
+            shutil.copyfileobj(f.file, out)
+        dur = 0.0
+        try:
+            dur = ffprobe_duration(dest)
+        except Exception:
+            pass
+        saved.append({"filename": f.filename, "duration": round(dur, 2)})
+    res = {"slug": slug, "clips": saved}
+    log_activity(x_user_token, "module4_visuals", "upload_clips", topic_or_context=slug, slug=slug, payload=res)
+    upsert_project_state(
+        x_user_token,
+        slug=slug,
+        status="working_on",
+        last_module="module4_visuals",
+        last_action="clips_uploaded",
+    )
+    return res

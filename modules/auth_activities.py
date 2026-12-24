@@ -1,0 +1,312 @@
+"""Simple token entry, user activity history, PostgreSQL project states, and Dashboard endpoints."""
+import os
+from datetime import datetime
+from typing import Optional
+
+from fastapi import APIRouter, Header, HTTPException, Query
+from pydantic import BaseModel
+
+from core.config import PROJECTS_DIR
+from core.db import (
+    get_activities,
+    get_activity_by_id,
+    get_or_create_user,
+    get_project_states,
+    log_activity,
+    upsert_project_state,
+)
+
+router = APIRouter(tags=["auth_activities"])
+
+
+class TokenReq(BaseModel):
+    token: str
+    display_name: str = ""
+
+
+class ProjectStateReq(BaseModel):
+    slug: str
+    status: str  # next_to_work_on | working_on | qa_fixed | live
+    title: str = ""
+    video_url: str = ""
+    youtube_url: str = ""
+
+
+@router.post("/api/auth/token")
+def enter_with_token(req: TokenReq):
+    tok = req.token.strip()
+    if not tok:
+        raise HTTPException(400, "Token is required")
+    user = get_or_create_user(tok, req.display_name)
+    recent = get_activities(tok, limit=10)
+    return {"user": user, "recent_count": len(recent)}
+
+
+@router.post("/api/projects/state")
+def update_project_state(req: ProjectStateReq, x_user_token: Optional[str] = Header(default="default")):
+    """Promote/move a project or video state (next_to_work_on | working_on | qa_fixed | live)."""
+    allowed = {"next_to_work_on", "working_on", "qa_fixed", "live"}
+    if req.status not in allowed:
+        raise HTTPException(400, f"status must be one of {sorted(allowed)}")
+    row = upsert_project_state(
+        x_user_token,
+        slug=req.slug,
+        title=req.title,
+        status=req.status,
+        last_module="dashboard",
+        last_action=f"marked_{req.status}",
+        video_url=req.video_url,
+        youtube_url=req.youtube_url,
+    )
+    log_activity(x_user_token, "dashboard", f"state_{req.status}", topic_or_context=req.title or req.slug, slug=req.slug, payload=row)
+    return {"ok": True, "state": row}
+
+
+@router.get("/api/activities")
+def list_activities(
+    token: Optional[str] = Query(default=None),
+    module: Optional[str] = Query(default=None),
+    limit: int = Query(default=50),
+    x_user_token: Optional[str] = Header(default=None),
+):
+    tok = (x_user_token or token or "default").strip()
+    user = get_or_create_user(tok)
+    items = get_activities(tok, limit=limit, module=module)
+    return {"user": user, "count": len(items), "activities": items}
+
+
+@router.get("/api/activities/{activity_id}")
+def get_single_activity(
+    activity_id: int,
+    token: Optional[str] = Query(default=None),
+    x_user_token: Optional[str] = Header(default=None),
+):
+    tok = (x_user_token or token or "default").strip()
+    item = get_activity_by_id(tok, activity_id)
+    if not item:
+        raise HTTPException(404, "Activity not found for this token")
+    return item
+
+
+@router.get("/api/dashboard")
+def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
+    """Return token-scoped live/working/next queues, recent searches/gaps/topics, built videos & QA achievements."""
+    tok = (x_user_token or "default").strip() or "default"
+    user = get_or_create_user(tok)
+
+    # 1. Recent Searches (module1_trends)
+    seen_ctx = set()
+    recent_searches = []
+    for a in get_activities(tok, limit=40, module="module1_trends"):
+        ctx = (a.get("topic_or_context") or "").strip()
+        if not ctx or ctx.lower() in seen_ctx:
+            continue
+        seen_ctx.add(ctx.lower())
+        p = a.get("payload") or {}
+        recent_searches.append({
+            "id": a["id"],
+            "context": ctx,
+            "trends_count": len(p.get("trends") or []),
+            "videos_count": len(p.get("videos") or []),
+            "created_at": a["created_at"],
+        })
+        if len(recent_searches) >= 8:
+            break
+
+    # 2. Recent Topics / Scripts (module3_script)
+    seen_slug = set()
+    recent_topics = []
+    for a in get_activities(tok, limit=40, module="module3_script"):
+        slug = a.get("slug") or ""
+        if not slug or slug in seen_slug:
+            continue
+        seen_slug.add(slug)
+        p = a.get("payload") or {}
+        ret = p.get("retention") or {}
+        recent_topics.append({
+            "id": a["id"],
+            "topic": a.get("topic_or_context") or p.get("topic") or slug,
+            "slug": slug,
+            "scene_count": len(p.get("scenes") or []),
+            "retention_score": ret.get("overall_retention_score"),
+            "created_at": a["created_at"],
+        })
+        if len(recent_topics) >= 8:
+            break
+
+    # 3. Recent Clicked Content Gaps (module2_gaps -> select_gap)
+    seen_gap = set()
+    recent_gaps = []
+    for a in get_activities(tok, limit=40, module="module2_gaps"):
+        if a.get("action") != "select_gap":
+            continue
+        title = (a.get("topic_or_context") or "").strip()
+        if not title or title.lower() in seen_gap:
+            continue
+        seen_gap.add(title.lower())
+        p = a.get("payload") or {}
+        recent_gaps.append({
+            "id": a["id"],
+            "title": title,
+            "angle": p.get("angle", ""),
+            "context": p.get("context", ""),
+            "created_at": a["created_at"],
+        })
+        if len(recent_gaps) >= 8:
+            break
+
+    # 4. Built Videos across CraftStudio/projects/*
+    built_videos = []
+    if os.path.exists(PROJECTS_DIR):
+        for entry in sorted(os.listdir(PROJECTS_DIR)):
+            pdir = os.path.join(PROJECTS_DIR, entry)
+            if not os.path.isdir(pdir):
+                continue
+            for fname in sorted(os.listdir(pdir)):
+                if not fname.endswith(".mp4"):
+                    continue
+                if not any(tag in fname for tag in ("_youtube_16x9", "_reels_9x16", "_final", "_fixed", "avoid_single_node")):
+                    continue
+                fpath = os.path.join(pdir, fname)
+                st = os.stat(fpath)
+                kind = "9:16 Reels" if "9x16" in fname else ("Fixed QA" if "_fixed" in fname else "16:9 YouTube")
+                is_featured = fname in ("avoid_single_node_failure.mp4", "system_design_best_practices_final.mp4")
+                built_videos.append({
+                    "project": entry,
+                    "title": entry.replace("_", " ").title(),
+                    "filename": fname,
+                    "url": f"/projects/{entry}/{fname}",
+                    "kind": kind,
+                    "featured": is_featured,
+                    "size_mb": round(st.st_size / (1024 * 1024), 1),
+                    "mtime": st.st_mtime,
+                    "updated_at": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
+                })
+    built_videos.sort(key=lambda x: (not x["featured"], -x["mtime"]))
+
+    # 5. Achievements & QA Stats
+    qa_acts = get_activities(tok, limit=100, module="module7_qa")
+    audited_slugs = {}
+    fixed_slugs = {}
+    recent_fixes = []
+    for a in qa_acts:
+        slug = a.get("slug") or a.get("topic_or_context") or ""
+        p = a.get("payload") or {}
+        if a.get("action") == "critic_check":
+            icount = len(p.get("issues") or [])
+            if slug not in audited_slugs:
+                audited_slugs[slug] = icount
+        elif a.get("action") == "fixer_patch":
+            actions = p.get("actions_fixed") or ([p.get("action")] if p.get("action") else ["Audio/Video QA cleanup"])
+            icount = int(p.get("issues_fixed_count") or len(actions))
+            if slug not in fixed_slugs:
+                fixed_slugs[slug] = icount
+                recent_fixes.append({
+                    "slug": slug,
+                    "title": slug.replace("_", " ").title(),
+                    "actions_fixed": actions,
+                    "issues_count": icount,
+                    "video_url": p.get("video_url") or "",
+                    "created_at": a["created_at"],
+                })
+
+    for bv in built_videos:
+        if bv["kind"] == "Fixed QA" and bv["project"] not in fixed_slugs:
+            fixed_slugs[bv["project"]] = 1
+            recent_fixes.append({
+                "slug": bv["project"],
+                "title": bv["title"],
+                "actions_fixed": ["Normalized audio & encoded clean 1280x720 HD"],
+                "issues_count": 1,
+                "video_url": bv["url"],
+                "created_at": bv["updated_at"],
+            })
+
+    achievements = {
+        "videos_audited": len(audited_slugs),
+        "issues_found": sum(audited_slugs.values()),
+        "videos_fixed": len(fixed_slugs),
+        "issues_fixed_total": sum(fixed_slugs.values()),
+        "recent_fixes": recent_fixes[:8],
+    }
+
+    from core.config import slugify
+
+    # 6. Persisted Project States (Most recently updated first!)
+    states = get_project_states(tok, limit=50)
+    known_slugs = {s["slug"] for s in states}
+    # Backfill existing clicked Content Gaps into next_to_work_on if not yet tracked
+    for g in recent_gaps:
+        g_slug = slugify(g["title"])
+        if g_slug not in known_slugs:
+            upsert_project_state(
+                tok,
+                slug=g_slug,
+                title=g["title"],
+                status="next_to_work_on",
+                last_module="module2_gaps",
+                last_action="gap_selected",
+                meta={"angle": g.get("angle", ""), "context": g.get("context", "")},
+            )
+            known_slugs.add(g_slug)
+
+    # Bootstrap showcase project once if not yet tracked
+    if "system_design_best_practices_and_pitfalls" not in known_slugs and any(v["project"] == "system_design_best_practices_and_pitfalls" for v in built_videos):
+        best_vid = next(
+            (v for v in built_videos if v["filename"] == "avoid_single_node_failure.mp4"),
+            next((v for v in built_videos if v["project"] == "system_design_best_practices_and_pitfalls"), None),
+        )
+        if best_vid:
+            upsert_project_state(
+                tok,
+                slug="system_design_best_practices_and_pitfalls",
+                title="Avoid Single Node Failure (System Design)",
+                status="working_on",
+                last_module="module7_qa",
+                last_action="ready_for_youtube",
+                video_url=best_vid["url"],
+            )
+    states = get_project_states(tok, limit=50)
+
+    live_states = [s for s in states if s["status"] == "live"]
+    working_states = [s for s in states if s["status"] in ("working_on", "qa_fixed")]
+    next_states = [s for s in states if s["status"] == "next_to_work_on"]
+
+    # Spotlight uses persisted state order first (newest updated always on top!)
+    live_vid = None
+    if live_states and live_states[0].get("video_url"):
+        ls0 = live_states[0]
+        live_vid = {"title": ls0["title"], "url": ls0["video_url"], "filename": os.path.basename(ls0["video_url"]), "slug": ls0["slug"], "updated_at": ls0["updated_at"], "size_mb": ""}
+    if not live_vid:
+        live_vid = next((v for v in built_videos if v["filename"] == "redis_cluster_final.mp4"), None)
+
+    fixed_vid = next((v for v in built_videos if v["kind"] == "Fixed QA"), None)
+
+    working_vid = None
+    if working_states and working_states[0].get("video_url"):
+        ws0 = working_states[0]
+        working_vid = {"title": ws0["title"], "url": ws0["video_url"], "filename": os.path.basename(ws0["video_url"]), "slug": ws0["slug"], "last_action": ws0["last_action"], "updated_at": ws0["updated_at"], "size_mb": ""}
+    if not working_vid:
+        working_vid = next((v for v in built_videos if v["filename"] == "avoid_single_node_failure.mp4"), next((v for v in built_videos if v["filename"] == "system_design_best_practices_final.mp4"), None))
+
+    used_contexts = {(g.get("context") or "").strip().lower() for g in recent_gaps if (g.get("context") or "").strip()}
+    for s in recent_searches:
+        s["used"] = s["context"].strip().lower() in used_contexts
+
+    return {
+        "user": user,
+        "live_videos": live_states,
+        "working_videos": working_states,
+        "next_to_work_on": next_states,
+        "project_states": states,
+        "recent_searches": recent_searches,
+        "recent_gaps": recent_gaps,
+        "recent_topics": recent_topics,
+        "built_videos": built_videos,
+        "spotlight": {
+            "live": live_vid,
+            "fixed": fixed_vid,
+            "working": working_vid,
+        },
+        "achievements": achievements,
+    }

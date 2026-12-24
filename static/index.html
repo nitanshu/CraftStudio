@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CraftStudio — 08-Module AI Video Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      background: #09090b;
+      color: #f4f4f5;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
+    .glass-card {
+      background: #111114;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+    }
+    .glass-card-inner {
+      background: #0b0b0e;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 10px;
+    }
+    .nav-btn-active {
+      background: rgba(45, 212, 191, 0.12);
+      border-color: rgba(45, 212, 191, 0.45);
+      color: #5eead4;
+    }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row">
+  <!-- Left Studio Sidebar (AI-Content-Studio inspired) -->
+  <aside class="w-full lg:w-64 shrink-0 bg-[#0d0d10] border-b lg:border-b-0 lg:border-r border-white/10 p-4 flex flex-col justify-between gap-4">
+    <div class="space-y-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-[0.2em] text-teal-400">DistributedCraft</div>
+          <h1 class="text-lg font-extrabold tracking-tight text-white">CraftStudio <span class="text-xs font-normal text-zinc-400">v2.0</span></h1>
+        </div>
+        <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">PGSQL</span>
+      </div>
+
+      <div class="space-y-1.5">
+        <button id="navDashboardBtn" onclick="showView('dashboard')" class="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold border transition nav-btn-active">🏠 Dashboard</button>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="text-[10px] font-semibold uppercase tracking-widest text-zinc-500 px-2">08-Module Pipeline</div>
+        <nav id="navPipeline" class="grid grid-cols-2 lg:grid-cols-1 gap-1"></nav>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="text-[10px] font-semibold uppercase tracking-widest text-zinc-500 px-2">Quality &amp; Vault</div>
+        <nav id="navTools" class="grid grid-cols-3 lg:grid-cols-1 gap-1"></nav>
+      </div>
+    </div>
+
+    <div class="glass-card-inner p-3 text-[11px] space-y-1 text-zinc-400">
+      <div class="font-semibold text-zinc-200">Reference Standard</div>
+      <div class="mono text-teal-300 truncate">redis_cluster_final.mp4</div>
+      <div id="statusPill" class="text-[10px] text-zinc-500">Connecting...</div>
+    </div>
+  </aside>
+
+  <!-- Main Studio Workspace -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <!-- Top Header Bar -->
+    <header class="border-b border-white/10 bg-[#0b0b0e]/90 backdrop-blur px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <h2 id="panelTitle" class="text-base font-bold text-white">🏠 Studio Dashboard</h2>
+        <span id="activeSlugBadge" class="text-[11px] mono px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-400">No active project</span>
+      </div>
+
+      <!-- Simple Token Entry (PostgreSQL User System) -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center gap-1.5 bg-[#111114] border border-white/10 rounded-lg px-3 py-1.5">
+          <span class="text-[11px] text-zinc-400">Token</span>
+          <input id="userTokenInput" type="text" placeholder="e.g. dc_nitanshu" class="bg-transparent text-xs text-teal-300 w-28 focus:outline-none mono" />
+          <button onclick="applyToken()" class="text-[11px] px-2.5 py-0.5 rounded-md bg-teal-400 text-zinc-950 font-semibold hover:bg-teal-300">Enter</button>
+        </div>
+        <button onclick="showView('retention')" class="text-xs px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/35 text-amber-300 hover:bg-amber-500/25">⚡ Retention Lab</button>
+        <button onclick="showView('settings')" class="text-xs px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-zinc-200 hover:bg-white/10">🔑 API Keys</button>
+      </div>
+    </header>
+
+    <!-- Content + Live Log Grid -->
+    <main class="flex-1 p-5 grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <section class="xl:col-span-8 space-y-5">
+
+        <!-- VIEW: Dashboard (Default Landing View — Live, Working On & Next Queue on TOP) -->
+        <div id="view-dashboard" class="view space-y-5">
+          <!-- TOP SECTION: Live on YouTube • Working On • Fixed QA -->
+          <div class="glass-card p-4 space-y-3 border-sky-500/25">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-sky-300">🚀 Top Showcase: Live • Working On • Fixed</div>
+                <div class="text-[11px] text-zinc-400">Latest YouTube upload stays on top • Click Mark Live to promote any video</div>
+              </div>
+              <button onclick="loadDashboard()" class="text-[11px] px-2.5 py-1 rounded bg-white/5 border border-white/10 text-zinc-300 hover:bg-white/10">↻ Refresh</button>
+            </div>
+            <div id="dashVideos" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+          </div>
+
+          <!-- SECOND SECTION: What We Should Work On Next & User Action States -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="glass-card p-4 space-y-3 border-amber-500/25">
+              <div class="flex items-center justify-between">
+                <div class="text-xs font-bold uppercase tracking-wider text-amber-300">📌 What Should We Work On Next</div>
+                <button onclick="showView('1')" class="text-[11px] text-zinc-400 hover:text-amber-300">+ Find Gaps</button>
+              </div>
+              <div id="dashNextQueue" class="space-y-2 text-xs"></div>
+            </div>
+            <div class="glass-card p-4 space-y-3 border-teal-500/25">
+              <div class="flex items-center justify-between">
+                <div class="text-xs font-bold uppercase tracking-wider text-teal-300">📊 User Action States (PostgreSQL)</div>
+                <span id="dashStateCount" class="text-[11px] mono text-zinc-400">0 tracked</span>
+              </div>
+              <div id="dashProjectStates" class="space-y-2 text-xs max-h-56 overflow-y-auto"></div>
+            </div>
+          </div>
+
+          <!-- THIRD SECTION: Achievements & QA Impact -->
+          <div class="glass-card p-4 space-y-3 border-emerald-500/25">
+            <div class="flex items-center justify-between">
+              <div class="text-xs font-bold uppercase tracking-wider text-emerald-300">🏆 Achievements &amp; QA Impact</div>
+              <button onclick="showView('7')" class="text-[11px] text-zinc-400 hover:text-emerald-300">Open Critic &amp; Fixer →</button>
+            </div>
+            <div id="dashAchievementStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs"></div>
+            <div id="dashRecentFixes" class="space-y-2 text-xs"></div>
+          </div>
+
+          <!-- FOURTH SECTION: Recent Searches, Clicked Content Gaps & Recent Scripts -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="glass-card p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <div class="text-xs font-bold uppercase tracking-wider text-teal-300">Recent Searches</div>
+                <button onclick="showView('1')" class="text-[11px] text-zinc-400 hover:text-teal-300">+ Search</button>
+              </div>
+              <div id="dashSearches" class="space-y-2 text-xs"></div>
+            </div>
+            <div class="glass-card p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <div class="text-xs font-bold uppercase tracking-wider text-emerald-300">Clicked Content Gaps</div>
+                <button onclick="showView('1')" class="text-[11px] text-zinc-400 hover:text-emerald-300">+ Gaps</button>
+              </div>
+              <div id="dashGaps" class="space-y-2 text-xs"></div>
+            </div>
+            <div class="glass-card p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <div class="text-xs font-bold uppercase tracking-wider text-amber-300">Recent Topics &amp; Scripts</div>
+                <button onclick="showView('3')" class="text-[11px] text-zinc-400 hover:text-amber-300">+ Script</button>
+              </div>
+              <div id="dashTopics" class="space-y-2 text-xs"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW 1: Unified Trends Radar + Content Gaps (3 Boxes in 1 Go) -->
+        <div id="view-1" class="view hidden glass-card p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="ctxInput" type="text" value="System Design" placeholder="Enter context (e.g. System Design, Redis, Kafka, LLM)" class="flex-1 px-3.5 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-sm focus:outline-none focus:border-teal-400" />
+            <button id="btnScanAll" onclick="runBox1()" class="px-5 py-2.5 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-sm hover:bg-teal-300">🔍 Scan Trends &amp; Content Gaps</button>
+          </div>
+          <div id="trendsRecentBar" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+          <div id="gapsRecentBar" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
+            <div class="glass-card-inner p-3.5 space-y-2">
+              <div class="font-bold text-teal-300 uppercase tracking-wider text-[11px]">1. Trending Topics</div>
+              <ul id="trendsList" class="space-y-1.5 text-zinc-300 max-h-[420px] overflow-y-auto"></ul>
+            </div>
+            <div class="glass-card-inner p-3.5 space-y-2">
+              <div class="font-bold text-sky-300 uppercase tracking-wider text-[11px]">2. Trending YouTube Videos</div>
+              <ul id="videosList" class="space-y-1.5 text-zinc-300 max-h-[420px] overflow-y-auto"></ul>
+            </div>
+            <div class="glass-card-inner p-3.5 space-y-2 border-emerald-500/30">
+              <div class="font-bold text-emerald-300 uppercase tracking-wider text-[11px]">3. Missing Content &amp; Demand</div>
+              <div id="gapsList" class="space-y-2.5 text-xs max-h-[420px] overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- VIEW 3: Script & Prompts + Auto Retention Badge -->
+        <div id="view-3" class="view hidden glass-card p-5 space-y-4">
+          <div class="glass-card-inner p-3 space-y-2">
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="sourceUrlInput" type="url" placeholder="Optional: Paste GitHub repo or article URL (e.g. https://github.com/valkey-io/valkey)" class="flex-1 px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs focus:outline-none focus:border-teal-400" />
+              <button onclick="ingestUrl()" class="px-4 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-teal-300 font-semibold text-xs shrink-0">🔗 Import URL</button>
+            </div>
+            <div id="ingestStatus" class="text-[11px] text-zinc-400 hidden"></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input id="topicInput" type="text" placeholder="Topic (e.g. Redis Cluster Architecture)" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs" />
+            <input id="angleInput" type="text" placeholder="Focus angle (optional)" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs" />
+            <select id="lenSelect" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs">
+              <option value="1">~1 min (6 × 10s scenes)</option>
+              <option value="2" selected>~2 min (12 × 10s scenes)</option>
+              <option value="3">~3 min (18 × 10s scenes)</option>
+              <option value="5">~5 min (30 × 10s scenes)</option>
+            </select>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button onclick="runBox3()" class="px-4 py-2 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-xs hover:bg-teal-300">Synthesize Script + Run Retention Check</button>
+            <div id="scriptRetentionBadge" class="text-xs text-zinc-400"></div>
+          </div>
+          <div id="scriptEditor" class="space-y-3"></div>
+        </div>
+
+        <!-- VIEW 4: 3D & Stock Visuals -->
+        <div id="view-4" class="view hidden glass-card p-5 space-y-4">
+          <div class="glass-card-inner p-4 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div class="text-sm font-bold text-teal-300">Multi-Engine Visual Generator</div>
+                <p class="text-xs text-zinc-400">Render Three.js WebGL 3D ($0), fetch Pixabay / Stock Bay clips, or use Gemini Veo / fal.ai with your saved keys.</p>
+              </div>
+              <button onclick="showView('settings')" class="text-xs px-3 py-1.5 rounded-lg border border-white/10 text-zinc-300 hover:border-teal-400">🔑 Manage Keys</button>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <select id="videoEngineSelect" class="flex-1 px-3 py-2 rounded-lg bg-[#111114] border border-white/10 text-xs">
+                <option value="threejs_3d">Three.js WebGL 3D Engine ($0 Free — Default)</option>
+                <option value="pixabay">Pixabay Stock Video (Pixabay Key)</option>
+                <option value="stock_bay">Stock Bay / Pexels Video (Stock Bay Key)</option>
+                <option value="gemini_veo">Gemini / Vertex AI Veo (Google AI Studio / GCP)</option>
+                <option value="fal_ai">fal.ai Veo 3 / Kling (fal.ai Key)</option>
+                <option value="inhouse_animated">Fast 2.5D Pillow Fallback ($0 Free)</option>
+              </select>
+              <button onclick="generateInhouseClips()" class="px-4 py-2 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-xs hover:bg-teal-300">⚡ Generate All Scene Videos</button>
+            </div>
+            <div id="uploadStatus" class="text-xs text-emerald-400"></div>
+          </div>
+
+          <details class="glass-card-inner p-3 text-xs space-y-2">
+            <summary class="cursor-pointer font-semibold text-zinc-300">Optional: Upload external Gemini / Flow clips (1.mp4 .. N.mp4)</summary>
+            <div class="pt-2 flex flex-wrap items-center gap-2">
+              <input id="clipFiles" type="file" multiple accept="video/mp4" class="hidden" onchange="uploadClips()" />
+              <button onclick="document.getElementById('clipFiles').click()" class="px-3.5 py-1.5 rounded bg-zinc-700 hover:bg-zinc-600 text-white text-xs font-semibold">⬆ Upload External Clips</button>
+            </div>
+          </details>
+          <div id="promptsList" class="space-y-2 text-xs"></div>
+        </div>
+
+        <!-- VIEW 5: Voiceover Sync -->
+        <div id="view-5" class="view hidden glass-card p-5 space-y-4">
+          <div class="flex flex-wrap gap-2 items-center">
+            <select id="voiceSelect" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs">
+              <option value="en-US-ChristopherNeural">en-US-ChristopherNeural (Conversational, Recommended)</option>
+              <option value="en-US-GuyNeural">en-US-GuyNeural (Free Edge-TTS)</option>
+              <option value="en-US-AndrewMultilingualNeural">en-US-AndrewMultilingualNeural</option>
+              <option value="en-US-AriaNeural">en-US-AriaNeural</option>
+            </select>
+            <button onclick="runBox5()" class="px-4 py-2 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-xs hover:bg-teal-300">Generate &amp; Check Voiceover Sync</button>
+          </div>
+          <details class="glass-card-inner p-3 text-xs space-y-2">
+            <summary class="cursor-pointer font-semibold text-zinc-300">Spoken-Only Pronunciation Lexicon (TTS-only, captions stay unchanged)</summary>
+            <textarea id="lexiconInput" rows="4" placeholder="kubectl = kube control&#10;Nginx = engine x" class="w-full p-2 rounded bg-[#09090b] border border-white/10 text-zinc-200 mono text-[11px]"></textarea>
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] text-zinc-500">Format: <code class="text-zinc-300">term = spoken pronunciation</code> (one per line)</span>
+              <button onclick="saveLexicon()" class="px-3 py-1 rounded bg-white/10 hover:bg-white/15 text-teal-300 text-[11px]">Save Lexicon</button>
+            </div>
+          </details>
+          <div id="voiceList" class="space-y-2 text-xs"></div>
+        </div>
+
+        <!-- VIEW 6: Render -->
+        <div id="view-6" class="view hidden glass-card p-5 space-y-4">
+          <div class="glass-card-inner p-3.5 space-y-3 text-xs">
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="flex items-center gap-2 text-zinc-200 cursor-pointer">
+                <input id="masterAudioChk" type="checkbox" checked class="accent-teal-400" />
+                <span>Broadcast Mastering (<span class="mono text-teal-300">-14 LUFS</span>)</span>
+              </label>
+              <label class="flex items-center gap-2 text-zinc-200 cursor-pointer">
+                <input id="useBgmChk" type="checkbox" checked class="accent-teal-400" />
+                <span>BGM Auto-Ducking</span>
+              </label>
+              <span id="bgmStatusBadge" class="text-[11px] text-zinc-400">Checking BGM...</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="bgmFileInput" type="file" accept="audio/*" class="hidden" onchange="uploadBgm(true)" />
+              <button onclick="document.getElementById('bgmFileInput').click()" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-100 font-semibold text-xs">🎵 Upload BGM &amp; Auto-Render</button>
+              <button onclick="runBox6()" class="px-4 py-1.5 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-xs hover:bg-teal-300">Render 16:9 YouTube + 9:16 Reels</button>
+            </div>
+          </div>
+          <div id="renderPreview" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+
+        <!-- VIEW 7: Critic & Fixer (Open Quality Vault Tool) -->
+        <div id="view-7" class="view hidden glass-card p-5 space-y-4">
+          <div class="glass-card-inner p-3.5 space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-teal-300 uppercase tracking-wider">Open Video Critic (4-Level Inspection)</div>
+                <div class="text-[11px] text-zinc-400">Upload any MP4 or inspect your active project across Diagrams, Voiceover Sync, Content Accuracy, and Motion vs Voice.</div>
+              </div>
+              <span id="qaTargetSlug" class="text-[11px] mono text-zinc-400">Target: Active Project</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="qaUploadFile" type="file" accept="video/mp4" class="hidden" onchange="uploadVideoForCritic()" />
+              <button onclick="document.getElementById('qaUploadFile').click()" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-xs">⬆ Upload Video for Critic</button>
+            </div>
+            <div id="qaVideoPreview"></div>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button id="btnRunCritic" onclick="runCritic()" class="px-4 py-2 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs hover:bg-amber-300">1. Run Critic AI Check</button>
+            <button id="btnRunFixer" onclick="runFixer()" disabled class="px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-semibold text-xs opacity-40 cursor-not-allowed">2. Run Fixer Agent</button>
+            <button id="btnApproveUnlock" onclick="approveProject()" disabled class="px-4 py-2 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs opacity-40 cursor-not-allowed">3. Approve &amp; Unlock Publish</button>
+          </div>
+          <div id="criticOutput" class="space-y-3 text-xs"></div>
+        </div>
+
+        <!-- VIEW 8: Publish & Memory -->
+        <div id="view-8" class="view hidden glass-card p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-sm font-bold text-teal-300">Packaging, YouTube Feed Simulator &amp; Export Pack</div>
+              <p class="text-xs text-zinc-400">Preview mobile/desktop truncation, copy auto-chapters, and download your complete ZIP pack.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="loadPackagePreview()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-200 text-xs">↻ Load Project</button>
+              <button onclick="saveAndApprovePackage()" class="px-3.5 py-1.5 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs hover:bg-emerald-300">✅ Save &amp; Approve</button>
+              <a id="exportZipBtn" href="#" class="hidden px-3.5 py-1.5 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-xs hover:bg-teal-300">📦 Download Export Pack (.zip)</a>
+            </div>
+          </div>
+
+          <div id="packageEditor" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+            <div class="lg:col-span-7 glass-card-inner p-3.5 space-y-2.5">
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="font-semibold text-zinc-300">YouTube Title</label>
+                  <span id="titleLenBadge" class="text-[11px] mono text-zinc-400">0 chars</span>
+                </div>
+                <input id="pkgTitleInput" oninput="updateFeedSim()" type="text" class="w-full px-3 py-2 rounded bg-[#09090b] border border-white/10 text-zinc-100" />
+              </div>
+              <div>
+                <label class="block font-semibold text-zinc-300 mb-1">Description</label>
+                <textarea id="pkgDescInput" rows="3" class="w-full p-2.5 rounded bg-[#09090b] border border-white/10 text-zinc-100"></textarea>
+              </div>
+              <div>
+                <label class="block font-semibold text-zinc-300 mb-1">Tags</label>
+                <input id="pkgTagsInput" type="text" class="w-full px-3 py-2 rounded bg-[#09090b] border border-white/10 text-zinc-100" />
+              </div>
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="font-semibold text-zinc-300">Auto-Generated Chapters (chapters.txt)</label>
+                  <button onclick="copyChapters()" class="text-[11px] text-teal-300 hover:underline">📋 Copy Chapters</button>
+                </div>
+                <textarea id="pkgChaptersInput" readonly rows="4" class="w-full p-2.5 rounded bg-[#09090b] border border-white/10 text-teal-300 mono text-[11px]"></textarea>
+              </div>
+            </div>
+
+            <div class="lg:col-span-5 glass-card-inner p-3.5 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-teal-300 uppercase text-[11px]">YouTube Feed Simulator</span>
+                <div class="flex gap-1 text-[11px]">
+                  <button id="simModeDesktop" onclick="setFeedSim('desktop', null)" class="px-2 py-0.5 rounded bg-teal-400/20 text-teal-300 border border-teal-400/40">Desktop</button>
+                  <button id="simModeMobile" onclick="setFeedSim('mobile', null)" class="px-2 py-0.5 rounded bg-white/5 text-zinc-400 border border-white/10">Mobile</button>
+                  <button id="simThemeToggle" onclick="setFeedSim(null, 'toggle')" class="px-2 py-0.5 rounded bg-white/5 text-zinc-300 border border-white/10">☀/🌙</button>
+                </div>
+              </div>
+              <div id="feedSimCard" class="rounded-xl p-3 bg-[#0f0f0f] text-white border border-white/10 space-y-2 transition-all">
+                <div class="aspect-video rounded-lg bg-gradient-to-br from-[#07080c] via-[#0e222a] to-[#07080c] border border-teal-400/30 flex flex-col items-center justify-center p-3 text-center relative overflow-hidden">
+                  <div id="feedSimThumbBadge" class="text-[10px] mono uppercase tracking-widest text-teal-300 mb-1">DISTRIBUTEDCRAFT</div>
+                  <div id="feedSimThumbTitle" class="text-sm font-extrabold text-white leading-tight line-clamp-2">System Design</div>
+                  <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[10px] mono text-white">02:00</span>
+                </div>
+                <div class="flex gap-2.5 items-start">
+                  <div class="w-8 h-8 rounded-full bg-teal-400/20 border border-teal-400/50 flex items-center justify-center text-xs font-bold text-teal-300 shrink-0">DC</div>
+                  <div class="min-w-0">
+                    <div id="feedSimTitle" class="font-semibold text-xs leading-snug break-words">Your YouTube Title</div>
+                    <div id="feedSimMeta" class="text-[11px] opacity-65 mt-0.5">DistributedCraft • 12K views • 2 hours ago</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="packageOutput" class="space-y-3 text-xs"></div>
+          <div class="glass-card-inner p-3.5 space-y-2 text-xs">
+            <div class="font-bold text-teal-300 uppercase text-[11px]">Channel Memory (Published / Approved)</div>
+            <ul id="historyList" class="space-y-1 text-zinc-300"></ul>
+          </div>
+        </div>
+
+        <!-- VIEW: Title, Description & SEO Suggester -->
+        <div id="view-seo" class="view hidden glass-card p-5 space-y-4">
+          <div class="glass-card-inner p-3.5 space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-teal-300 uppercase tracking-wider">Video Review → Title, Description &amp; SEO Suggester</div>
+                <div class="text-[11px] text-zinc-400">Upload any video (or use your active Critic/Studio video) — AI reviews the content and suggests topic names, YouTube titles, descriptions &amp; tags.</div>
+              </div>
+              <span id="seoTargetSlug" class="text-[11px] mono text-zinc-400">Target: Active Video</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="seoUploadFile" type="file" accept="video/mp4" class="hidden" onchange="uploadForSeo()" />
+              <button onclick="document.getElementById('seoUploadFile').click()" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-xs">⬆ Upload Video to Review</button>
+              <button id="btnRunSeo" onclick="runSeoSuggest()" class="px-4 py-1.5 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-xs hover:bg-teal-300">💡 Suggest Topic, Title &amp; Description</button>
+            </div>
+            <div id="seoVideoPreview"></div>
+          </div>
+          <div id="seoOutput" class="space-y-3 text-xs"></div>
+        </div>
+
+        <!-- VIEW: 3-Option Thumbnail Studio -->
+        <div id="view-thumbs" class="view hidden glass-card p-5 space-y-4">
+          <div class="glass-card-inner p-3.5 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-amber-300 uppercase tracking-wider">Thumbnail Studio (AI + Web Stock — Fresh 3 Options Every Click)</div>
+                <div class="text-[11px] text-zinc-400">Uses AI image agents (Pollinations Flux / Gemini Image / Pixabay / Stock Bay) with fresh seeds every click + crisp YouTube typography.</div>
+              </div>
+              <span id="thumbTargetSlug" class="text-[11px] mono text-zinc-400">Target: Active Video</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input id="thumbHeadlineInput" type="text" placeholder="Thumbnail headline (e.g. Redis Cluster Failover)" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs" />
+              <input id="thumbSubInput" type="text" value="SYSTEM DESIGN" placeholder="Badge text (e.g. SYSTEM DESIGN)" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs" />
+              <select id="thumbSourceSelect" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs">
+                <option value="auto">Smart AI Cascade (Gemini / Pollinations / Stock)</option>
+                <option value="pollinations">Pollinations AI Agent (Free Unlimited)</option>
+                <option value="gemini_image">Google AI Studio Image (Paid Quota)</option>
+                <option value="pixabay">Pixabay Internet Stock (API Key)</option>
+                <option value="stock_bay">Stock Bay / Pexels (API Key)</option>
+                <option value="video_frames">Local Video Keyframes Only</option>
+              </select>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="thumbUploadFile" type="file" accept="video/mp4" class="hidden" onchange="uploadForThumbs()" />
+              <button onclick="document.getElementById('thumbUploadFile').click()" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-xs">⬆ Upload Video</button>
+              <button onclick="runThumbnailStudio()" class="px-4 py-1.5 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs hover:bg-amber-300">✨ Generate New Set of 3 Thumbnails</button>
+            </div>
+          </div>
+          <div id="thumbsOutput" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs"></div>
+        </div>
+
+        <!-- VIEW: Retention Lab -->
+        <div id="view-retention" class="view hidden glass-card p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="text-sm font-bold text-amber-300">5-Persona Retention Simulator</div>
+              <p class="text-xs text-zinc-400">Predicts 3s hook hold, drop-off timestamps, and auto-rewrites weak openings before rendering.</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="runRetentionSim()" class="px-3.5 py-2 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs">Simulate Retention</button>
+              <button onclick="runRetentionAutofix()" class="px-3.5 py-2 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs">✨ 1-Click Auto-Fix</button>
+            </div>
+          </div>
+          <textarea id="retentionScriptInput" rows="5" placeholder="Paste any draft script here (or leave blank to evaluate your active Module 3 project)..." class="w-full p-3 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100"></textarea>
+          <div id="retentionOutput" class="space-y-3 text-xs"></div>
+        </div>
+
+        <!-- VIEW: Activity Vault (PostgreSQL) -->
+        <div id="view-activities" class="view hidden glass-card p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-sm font-bold text-sky-300">Activity Vault (PostgreSQL)</div>
+              <div id="activitiesMeta" class="text-xs text-zinc-400 mt-0.5">Loading...</div>
+            </div>
+            <button onclick="loadActivities()" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs text-sky-300 hover:bg-white/10">↻ Refresh</button>
+          </div>
+          <div id="activitiesList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs"></div>
+        </div>
+
+        <!-- VIEW: Settings & API Keys (PostgreSQL per-token) -->
+        <div id="view-settings" class="view hidden glass-card p-5 space-y-4 text-xs">
+          <div>
+            <div class="text-sm font-bold text-teal-300">Multi-Provider API Keys (Stored in PostgreSQL per Token)</div>
+            <div id="settingsStatus" class="text-zinc-400 mt-1">Checking saved keys...</div>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-zinc-300 mb-1 font-medium">Google AI Studio API Key</label>
+              <input id="googleKeyInput" type="password" placeholder="AIza..." class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs" />
+            </div>
+            <div>
+              <label class="block text-zinc-300 mb-1 font-medium">Pixabay API Key</label>
+              <input id="pixabayKeyInput" type="password" placeholder="Pixabay key..." class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs" />
+            </div>
+            <div>
+              <label class="block text-zinc-300 mb-1 font-medium">Stock Bay (Pexels) API Key</label>
+              <input id="stockKeyInput" type="password" placeholder="Pexels / Stock key..." class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs" />
+            </div>
+            <div>
+              <label class="block text-zinc-300 mb-1 font-medium">fal.ai API Key (Veo 3 / Kling)</label>
+              <input id="falKeyInput" type="password" placeholder="fal_..." class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs" />
+            </div>
+            <div class="md:col-span-2">
+              <label class="block text-zinc-300 mb-1 font-medium">Vertex AI GCP Project ID (optional)</label>
+              <input id="vertexProjectInput" type="text" placeholder="my-gcp-project" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs" />
+            </div>
+          </div>
+          <button onclick="saveSettings()" class="px-5 py-2 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-xs hover:bg-teal-300">Save Keys to PostgreSQL</button>
+        </div>
+
+      </section>
+
+      <!-- Right 4 cols: Live Agent Log -->
+      <aside class="xl:col-span-4 glass-card p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="text-xs font-bold uppercase tracking-wider text-teal-300">Live Agent Activity</div>
+          <span class="text-[10px] mono text-zinc-500">real-time</span>
+        </div>
+        <div id="agentLog" class="text-xs mono space-y-1.5 max-h-[560px] overflow-y-auto text-zinc-300"></div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const PIPELINE_MODS = [
+      { id: "1", label: "1. Trends & Content Gaps" },
+      { id: "3", label: "2. Script & Prompts" },
+      { id: "4", label: "3. 3D & Stock Visuals" },
+      { id: "5", label: "4. Voiceover Sync" },
+      { id: "6", label: "5. Render 16:9 / 9:16" },
+      { id: "7", label: "6. Critic & Fixer" },
+      { id: "8", label: "7. Publish & Memory" }
+    ];
+    const TOOL_MODS = [
+      { id: "retention", label: "⚡ Retention Lab" },
+      { id: "7", label: "🧪 Critic & Fixer" },
+      { id: "seo", label: "💡 Title & SEO Suggester" },
+      { id: "thumbs", label: "🖼 Thumbnail Studio (3×)" },
+      { id: "activities", label: "📜 Activity Vault" },
+      { id: "settings", label: "🔑 API Keys" }
+    ];
+
+    let currentView = "dashboard";
+    let state = { context: "System Design", trends: [], videos: [], gaps: [], usedGapTitles: new Set(), usedSearchContexts: new Set(), plan: null, issues: [], plannedFixes: [], qaSlug: "", sourceUrl: "", sourceNotes: "", feedSimMode: "desktop", feedSimTheme: "dark" };
+
+    function getToken() {
+      return (localStorage.getItem("craft_token") || "default").trim() || "default";
+    }
+
+    function log(msg) {
+      const el = document.getElementById("agentLog");
+      el.innerHTML = `<div class="p-2 rounded-lg bg-[#09090b] border border-white/5">[${new Date().toLocaleTimeString()}] ${msg}</div>` + el.innerHTML;
+    }
+
+    function showView(id) {
+      currentView = String(id);
+      document.querySelectorAll(".view").forEach(v => v.classList.toggle("hidden", v.id !== `view-${currentView}`));
+      const found = [{ id: "dashboard", label: "🏠 Studio Dashboard" }, ...PIPELINE_MODS, ...TOOL_MODS].find(m => m.id === currentView);
+      document.getElementById("panelTitle").textContent = found ? found.label : "CraftStudio";
+      renderNav();
+      if (currentView === "dashboard") loadDashboard();
+      if (currentView === "activities") loadActivities();
+      if (currentView === "settings") loadSettings();
+    }
+
+    function renderNav() {
+      const dBtn = document.getElementById("navDashboardBtn");
+      if (dBtn) dBtn.className = `w-full text-left px-3 py-2 rounded-lg text-xs font-semibold border transition ${currentView === "dashboard" ? "nav-btn-active" : "bg-transparent border-transparent text-zinc-400 hover:bg-white/5 hover:text-zinc-100"}`;
+      const mkBtn = m => `<button onclick="showView('${m.id}')" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium border transition ${m.id === currentView ? "nav-btn-active" : "bg-transparent border-transparent text-zinc-400 hover:bg-white/5 hover:text-zinc-100"}">${m.label}</button>`;
+      document.getElementById("navPipeline").innerHTML = PIPELINE_MODS.map(mkBtn).join("");
+      document.getElementById("navTools").innerHTML = TOOL_MODS.map(mkBtn).join("");
+    }
+
+    async function api(path, body) {
+      const res = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-User-Token": getToken() },
+        body: JSON.stringify(body)
+      });
+      const txt = await res.text();
+      let data;
+      try { data = JSON.parse(txt); } catch { throw new Error(txt || `HTTP ${res.status}`); }
+      if (!res.ok) throw new Error(data.detail || "Request failed");
+      loadDashboard();
+      loadActivities();
+      return data;
+    }
+
+    async function uploadApi(path, fd) {
+      const res = await fetch(path, {
+        method: "POST",
+        headers: { "X-User-Token": getToken() },
+        body: fd
+      });
+      const txt = await res.text();
+      let data;
+      try { data = JSON.parse(txt); } catch { throw new Error(txt || `HTTP ${res.status}`); }
+      if (!res.ok) throw new Error(data.detail || "Upload failed");
+      loadDashboard();
+      loadActivities();
+      return data;
+    }
+
+    function renderGapsCards(gaps) {
+      state.gaps = gaps || [];
+      document.getElementById("gapsList").innerHTML = state.gaps.map(g => {
+        const isUsed = state.usedGapTitles.has((g.title || "").toLowerCase());
+        return `
+        <div class="p-3 rounded-lg border space-y-1.5 ${isUsed ? "bg-emerald-950/35 border-emerald-400/60" : "bg-[#111114] border-white/10"}">
+          <div class="flex justify-between items-center gap-1">
+            <span class="font-bold text-teal-300">Demand: ${g.demand_score}/100</span>
+            <span class="text-[10px] px-2 py-0.5 rounded ${isUsed ? "bg-emerald-400/20 text-emerald-300 font-bold" : "bg-white/5 text-zinc-300"}">${isUsed ? "✓ USED TOPIC" : g.recommended_length}</span>
+          </div>
+          <div class="font-semibold text-white">${g.title}</div>
+          <div class="text-zinc-400 text-[11px]">${g.angle}</div>
+          <button onclick='pickGap(${JSON.stringify(g.title)}, ${JSON.stringify(g.angle)})' class="px-3 py-1 rounded font-semibold ${isUsed ? "bg-emerald-400 text-zinc-950" : "bg-teal-400 text-zinc-950 hover:bg-teal-300"}">${isUsed ? "✓ Open in Script →" : "Use This Topic →"}</button>
+        </div>`;
+      }).join("") || `<div class="text-zinc-500">Click Scan Trends &amp; Content Gaps above.</div>`;
+    }
+
+    async function runBox1() {
+      const btn = document.getElementById("btnScanAll");
+      state.context = document.getElementById("ctxInput").value.trim();
+      btn.disabled = true; btn.textContent = "⏳ Scanning Trends & Gaps...";
+      log(`Scanning trends, videos & content gaps for "${state.context}"...`);
+      try {
+        const data = await api("/api/module1/trends", { context: state.context });
+        state.trends = data.trends;
+        state.videos = data.videos;
+        document.getElementById("trendsList").innerHTML = data.trends.map(t => `<li class="p-2 rounded bg-[#111114] border border-white/5">🔥 ${t.topic}</li>`).join("") || "<li>No trends found</li>";
+        document.getElementById("videosList").innerHTML = data.videos.map(v => `<li class="p-2 rounded bg-[#111114] border border-white/5">▶ <strong>${v.title}</strong><br><span class="text-zinc-400">${v.channel}</span></li>`).join("") || "<li>No videos found</li>";
+        document.getElementById("gapsList").innerHTML = `<div class="text-emerald-300 animate-pulse">⏳ Finding missing content &amp; demand gaps...</div>`;
+        const gData = await api("/api/module2/gaps", { context: state.context, trends: state.trends, videos: state.videos });
+        renderGapsCards(gData.gaps || []);
+        log(`Done: ${data.trends.length} trends, ${data.videos.length} videos, ${(gData.gaps || []).length} content gaps.`);
+      } finally {
+        btn.disabled = false; btn.textContent = "🔍 Scan Trends & Content Gaps";
+      }
+    }
+
+    async function pickGap(title, angle) {
+      document.getElementById("topicInput").value = title;
+      document.getElementById("angleInput").value = angle;
+      state.usedGapTitles.add((title || "").toLowerCase());
+      state.usedSearchContexts.add((state.context || "").toLowerCase());
+      renderGapsCards(state.gaps);
+      try {
+        await api("/api/module2/select", { context: state.context, title, angle });
+      } catch (e) {}
+      showView("3");
+    }
+
+    async function ingestUrl() {
+      const url = document.getElementById("sourceUrlInput").value.trim();
+      if (!url) return alert("Enter a GitHub repo or article URL first");
+      const st = document.getElementById("ingestStatus");
+      st.classList.remove("hidden");
+      st.textContent = "Fetching & extracting grounded notes...";
+      try {
+        const res = await api("/api/module3/ingest", { url });
+        state.sourceUrl = res.url;
+        state.sourceNotes = res.summary_text || "";
+        if (!document.getElementById("topicInput").value.trim()) {
+          document.getElementById("topicInput").value = res.suggested_topic || "";
+        }
+        if (!document.getElementById("angleInput").value.trim()) {
+          document.getElementById("angleInput").value = res.suggested_angle || "";
+        }
+        st.innerHTML = `<span class="text-emerald-400">✓ Grounded from ${res.source_type === "github_repo" ? "GitHub Repo" : "Article"}:</span> <strong class="text-zinc-200">${res.title}</strong> (${(res.summary_text || "").length} chars)`;
+        log(`Module 3 ingested ${res.source_type}: ${res.title}`);
+      } catch (e) {
+        st.innerHTML = `<span class="text-rose-400">Failed to ingest URL</span>`;
+      }
+    }
+
+    async function runBox3() {
+      const topic = document.getElementById("topicInput").value.trim() || state.context;
+      const gap_angle = document.getElementById("angleInput").value.trim();
+      const target_minutes = parseInt(document.getElementById("lenSelect").value, 10);
+      const source_url = document.getElementById("sourceUrlInput")?.value.trim() || state.sourceUrl || "";
+      log(`Module 3 synthesizing ${target_minutes}m script & running Retention check...`);
+      const plan = await api("/api/module3/script", { context: state.context, topic, gap_angle, target_minutes, source_url, source_notes: state.sourceNotes || "" });
+      state.plan = plan;
+      document.getElementById("activeSlugBadge").textContent = plan.slug;
+      if (plan.retention) {
+        document.getElementById("scriptRetentionBadge").innerHTML = `Retention: <strong class="text-amber-300">${plan.retention.overall_retention_score}/100</strong> • 3s Hold: <strong class="text-teal-300">${plan.retention.predicted_3s_hold_pct}%</strong>`;
+        renderRetentionUI(plan.retention);
+      }
+      renderScenes();
+      log(`Module 3 created ${plan.scenes.length} scenes.`);
+    }
+
+    function copyPrompt(idx) {
+      navigator.clipboard.writeText(state.plan?.scenes?.[idx]?.visual_prompt || "");
+      log(`Copied 10s prompt for Scene ${idx + 1}.`);
+    }
+
+    function copyAllPrompts() {
+      const scenes = state.plan?.scenes || [];
+      navigator.clipboard.writeText(scenes.map((s, i) => `=== SCENE ${i + 1} (${s.clip} • 10s) ===\n${s.visual_prompt}`).join("\n\n"));
+      log(`Copied all ${scenes.length} prompts!`);
+    }
+
+    function renderScenes() {
+      const scenes = state.plan?.scenes || [];
+      document.getElementById("scriptEditor").innerHTML = scenes.map((s, i) => `
+        <div class="glass-card-inner p-3 space-y-1.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-teal-300">Scene ${i + 1}: ${s.scene_title || s.clip} (~10s)</span>
+            <button onclick="copyPrompt(${i})" class="px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-teal-300 text-[11px]">📋 Copy 10s Prompt</button>
+          </div>
+          <textarea onchange="state.plan.scenes[${i}].narration=this.value" class="w-full p-2 rounded bg-[#09090b] border border-white/10 text-zinc-100" rows="2">${s.narration}</textarea>
+        </div>`).join("");
+      document.getElementById("promptsList").innerHTML = (scenes.length ? `
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs text-zinc-400">${scenes.length} × 10s scene prompts</span>
+          <button onclick="copyAllPrompts()" class="px-3 py-1 rounded bg-teal-500/15 border border-teal-500/40 text-teal-300 text-xs">📋 Copy All ${scenes.length} Prompts</button>
+        </div>` : "") + scenes.map((s, i) => `
+        <div class="glass-card-inner p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-teal-300">Scene ${i + 1} (${s.clip}) — ${s.scene_title || ""}</span>
+            <button onclick="copyPrompt(${i})" class="px-2.5 py-1 rounded bg-teal-400 text-zinc-950 font-semibold text-[11px]">📋 Copy</button>
+          </div>
+          <pre class="whitespace-pre-wrap text-zinc-300 text-xs leading-relaxed bg-[#09090b] p-2.5 rounded border border-white/5">${s.visual_prompt}</pre>
+        </div>`).join("");
+    }
+
+    async function generateInhouseClips() {
+      if (!state.plan) return alert("Run Module 3 first");
+      const mode = document.getElementById("videoEngineSelect").value;
+      const statusEl = document.getElementById("uploadStatus");
+      statusEl.className = "text-xs text-teal-300";
+      statusEl.textContent = `Generating ${state.plan.scenes.length} clips using ${mode}...`;
+      try {
+        const data = await api("/api/module4/generate", { slug: state.plan.slug, mode });
+        statusEl.className = "text-xs text-emerald-400";
+        statusEl.textContent = `Generated (${mode}): ` + data.clips.map(c => `${c.filename} (${c.duration}s)`).join(", ");
+        log(`Module 4 finished ${data.clips.length} clips (${mode}).`);
+      } catch (err) {
+        statusEl.className = "text-xs text-rose-400";
+        statusEl.textContent = `Error: ${err.message}`;
+        log(`Module 4 error: ${err.message}`);
+      }
+    }
+
+    async function uploadClips() {
+      if (!state.plan) return alert("Run Module 3 first");
+      const input = document.getElementById("clipFiles");
+      const files = input.files;
+      if (!files.length) return;
+      const fd = new FormData();
+      fd.append("slug", state.plan.slug);
+      for (const f of files) fd.append("files", f);
+      const res = await uploadApi("/api/module4/upload", fd);
+      input.value = "";
+      document.getElementById("uploadStatus").textContent = "Uploaded: " + res.clips.map(c => `${c.filename} (${c.duration}s)`).join(", ");
+    }
+
+    async function loadLexicon() {
+      try {
+        const res = await fetch("/api/module5/lexicon").then(r => r.json());
+        const el = document.getElementById("lexiconInput");
+        if (el) el.value = res.lexicon_text || "";
+      } catch {}
+    }
+
+    async function saveLexicon() {
+      const lexicon_text = document.getElementById("lexiconInput").value;
+      await api("/api/module5/lexicon", { lexicon_text });
+      log("Saved spoken-only pronunciation lexicon.");
+    }
+
+    async function runBox5() {
+      if (!state.plan) return alert("Run Module 3 first");
+      const voice = document.getElementById("voiceSelect").value;
+      const lexicon_text = document.getElementById("lexiconInput")?.value;
+      log(`Module 5 generating Edge-TTS (${voice})...`);
+      const res = await api("/api/module5/voiceover", { slug: state.plan.slug, voice, scenes: state.plan.scenes, lexicon_text });
+      document.getElementById("voiceList").innerHTML = res.segments.map(s => `
+        <div class="glass-card-inner p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div><strong>${s.clip}</strong> • Audio: ${s.audio_duration}s / Clip: ${s.clip_duration}s ${s.fits_window ? '<span class="text-emerald-400">✓ Synced</span>' : '<span class="text-amber-400">⚠ Will atempo-fit</span>'}</div>
+          <audio controls src="${s.audio_url}" class="h-8"></audio>
+        </div>`).join("");
+    }
+
+    async function loadBgmStatus() {
+      try {
+        const slug = state.plan?.slug || "";
+        const res = await fetch(`/api/module6/bgm?slug=${encodeURIComponent(slug)}`).then(r => r.json());
+        const el = document.getElementById("bgmStatusBadge");
+        if (el) el.textContent = res.has_bgm ? `🎵 BGM Ready: ${res.bgm_name}` : "No BGM uploaded (will still apply -14 LUFS mastering)";
+      } catch {}
+    }
+
+    async function uploadBgm(autoRender = false) {
+      const input = document.getElementById("bgmFileInput");
+      const file = input.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      const slug = state.plan?.slug || "";
+      const res = await uploadApi(`/api/module6/bgm?slug=${encodeURIComponent(slug)}`, fd);
+      input.value = "";
+      if (document.getElementById("useBgmChk")) document.getElementById("useBgmChk").checked = true;
+      log(`Uploaded BGM track: ${res.bgm_name}`);
+      await loadBgmStatus();
+      if (autoRender && state.plan?.slug) {
+        await runBox6();
+      }
+    }
+
+    async function runBox6() {
+      if (!state.plan) return alert("Run Module 3 first");
+      const master_audio = document.getElementById("masterAudioChk")?.checked ?? true;
+      const use_bgm = document.getElementById("useBgmChk")?.checked ?? true;
+      log("Module 6 rendering 16:9 + 9:16...");
+      const res = await api("/api/module6/render", { slug: state.plan.slug, master_audio, use_bgm });
+      const audioBadge = res.audio_mastered
+        ? `<div class="md:col-span-2 text-xs text-emerald-300">✓ Broadcast Audio Mastered (-14 LUFS${res.bgm_ducked ? " + BGM Auto-Ducked" : ""})</div>`
+        : "";
+      document.getElementById("renderPreview").innerHTML = audioBadge + `
+        <div class="glass-card-inner p-3 space-y-2"><div class="text-xs font-bold text-teal-300">16:9 YouTube</div><video controls class="w-full rounded" src="${res.video_16x9}"></video></div>
+        <div class="glass-card-inner p-3 space-y-2"><div class="text-xs font-bold text-teal-300">9:16 Reels</div><video controls class="w-full max-h-[380px] rounded" src="${res.video_9x16}"></video></div>`;
+    }
+
+    function setQaButtons(criticEnabled, fixerEnabled, approveEnabled) {
+      const cBtn = document.getElementById("btnRunCritic");
+      const fBtn = document.getElementById("btnRunFixer");
+      const aBtn = document.getElementById("btnApproveUnlock");
+      cBtn.disabled = !criticEnabled;
+      cBtn.className = `px-4 py-2 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs ${criticEnabled ? "hover:bg-amber-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
+      fBtn.disabled = !fixerEnabled;
+      fBtn.className = `px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-semibold text-xs ${fixerEnabled ? "hover:bg-sky-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
+      aBtn.disabled = !approveEnabled;
+      aBtn.className = `px-4 py-2 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs ${approveEnabled ? "hover:bg-emerald-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
+    }
+
+    async function uploadVideoForCritic() {
+      const input = document.getElementById("qaUploadFile");
+      const file = input.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      document.getElementById("qaTargetSlug").textContent = `Uploading ${file.name}...`;
+      log(`Uploading "${file.name}" for 4-level Critic inspection...`);
+      const res = await uploadApi("/api/module7/upload", fd);
+      input.value = "";
+      state.qaSlug = res.slug;
+      state.qaOriginalUrl = res.video_url;
+      state.issues = [];
+      state.plannedFixes = [];
+      setQaButtons(true, false, false);
+      document.getElementById("qaTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
+      document.getElementById("qaVideoPreview").innerHTML = `<video controls class="w-full max-h-52 rounded-lg bg-black mt-2" src="${res.video_url}"></video>`;
+      document.getElementById("criticOutput").innerHTML = `<div class="glass-card-inner p-3 text-teal-300">Video uploaded. Click <strong>1. Run Critic AI Check</strong> to inspect Diagrams, Voiceover Sync, Content, and Motion.</div>`;
+      loadActivities();
+    }
+
+    async function runCritic() {
+      const targetSlug = state.qaSlug || state.plan?.slug;
+      if (!targetSlug) return alert("Upload a video above or render a project in Module 6 first.");
+      setQaButtons(false, false, false);
+      log(`Running 4-level Critic on "${targetSlug}"...`);
+      document.getElementById("criticOutput").innerHTML = `<div class="glass-card-inner p-3 text-amber-300">⏳ Running 4-level inspection (Diagrams → Voiceover Sync → Content → Motion)...</div>`;
+      const res = await api("/api/module7/critic", { slug: targetSlug });
+      state.issues = res.issues || [];
+      state.plannedFixes = res.planned_fixes || [];
+      if (!state.qaOriginalUrl && res.video_url) state.qaOriginalUrl = res.video_url;
+
+      const levelsHtml = (res.levels || []).map(lv => `
+        <div class="glass-card-inner p-3 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-white">${lv.name}</span>
+            <span class="text-[11px] px-2 py-0.5 rounded ${lv.passed ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}">${lv.passed ? "✓ Passed" : `⚠ ${lv.issues.length} Issue(s)`}</span>
+          </div>
+          ${lv.issues.map(i => `<div class="text-amber-300">• ${i.detail}</div>`).join("") || `<div class="text-zinc-500">No issues found at this level.</div>`}
+        </div>`).join("");
+
+      const planHtml = state.plannedFixes.length ? `
+        <div class="glass-card-inner p-3 border-sky-500/40 space-y-2">
+          <div class="font-bold text-sky-300">Fixer Agent Plan (${state.plannedFixes.length} step(s) — will run one by one):</div>
+          <div id="fixStepsList" class="space-y-1.5">
+            ${state.plannedFixes.map((f, idx) => `
+              <div id="fixStep-${idx}" class="flex items-center justify-between gap-2 p-2 rounded bg-[#09090b] border border-white/5">
+                <span class="text-zinc-300">${idx + 1}. ${f}</span>
+                <span id="fixBadge-${idx}" class="text-[11px] mono text-zinc-500 shrink-0">Pending</span>
+              </div>`).join("")}
+          </div>
+        </div>` : `<div class="glass-card-inner p-3 text-emerald-400 font-bold">✅ All 4 Critic levels passed! Publish is unlocked.</div>`;
+
+      document.getElementById("criticOutput").innerHTML = levelsHtml + planHtml;
+      setQaButtons(true, !res.passed, res.passed || Boolean(state.plan));
+      log(`Critic finished: ${state.issues.length} issue(s) across 4 levels.`);
+    }
+
+    async function runFixer() {
+      const targetSlug = state.qaSlug || state.plan?.slug;
+      if (!targetSlug) return alert("Run Critic first");
+      const steps = state.plannedFixes.length ? state.plannedFixes : ["Normalize audio, trim dead-air gaps, and standardize 1280x720."];
+      if (!confirm(`Do you want to apply these ${steps.length} fix(es) one by one?\n\n• ${steps.join("\n• ")}`)) return;
+
+      // Disable both Critic AI Check & Fixer Agent while fixes are running
+      setQaButtons(false, false, false);
+      log(`Fixer Agent started (${steps.length} step(s))...`);
+
+      let fixedUrl = null;
+      try {
+        for (let i = 0; i < steps.length; i++) {
+          const badge = document.getElementById(`fixBadge-${i}`);
+          const row = document.getElementById(`fixStep-${i}`);
+          if (badge) badge.innerHTML = `<span class="text-amber-300 animate-pulse">⏳ Fixing...</span>`;
+          if (row) row.classList.add("border-amber-400/50");
+          log(`Fixer [${i + 1}/${steps.length}]: ${steps[i]}`);
+
+          const res = await api("/api/module7/fixer_step", {
+            slug: targetSlug,
+            action: steps[i],
+            issues: state.issues,
+            planned_fixes: i === steps.length - 1 ? steps : [],
+            is_last: i === steps.length - 1
+          });
+          if (res.video_url) fixedUrl = res.video_url;
+
+          if (badge) badge.innerHTML = `<span class="text-emerald-400">✅ Fixed</span>`;
+          if (row) { row.classList.remove("border-amber-400/50"); row.classList.add("border-emerald-500/40"); }
+        }
+
+        if (fixedUrl) {
+          const origUrl = state.qaOriginalUrl || fixedUrl;
+          document.getElementById("qaVideoPreview").innerHTML = `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+              <div class="glass-card-inner p-2.5 space-y-1.5">
+                <div class="text-[11px] font-bold text-zinc-400 uppercase">Previous Video (Before Fix)</div>
+                <video controls class="w-full max-h-52 rounded bg-black" src="${origUrl}"></video>
+              </div>
+              <div class="glass-card-inner p-2.5 border-emerald-500/40 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold text-emerald-300 uppercase">Fixed Video (After Fix)</span>
+                  <a href="${fixedUrl}" download="${targetSlug}_fixed.mp4" class="px-2.5 py-1 rounded bg-emerald-400 text-zinc-950 font-semibold text-[11px] hover:bg-emerald-300">⬇ Download Fixed</a>
+                </div>
+                <video controls class="w-full max-h-52 rounded bg-black" src="${fixedUrl}?t=${Date.now()}"></video>
+              </div>
+            </div>`;
+        }
+        log("All Fixer steps complete! Compare Before vs After above.");
+      } finally {
+        setQaButtons(true, false, Boolean(state.plan));
+      }
+    }
+
+    function _populatePackageUI(res) {
+      document.getElementById("packageEditor").classList.remove("hidden");
+      document.getElementById("pkgTitleInput").value = res.youtube_title || "";
+      document.getElementById("pkgDescInput").value = res.youtube_description || "";
+      document.getElementById("pkgTagsInput").value = res.youtube_tags || "";
+      document.getElementById("pkgChaptersInput").value = res.chapters_txt || "";
+      const zipBtn = document.getElementById("exportZipBtn");
+      if (res.export_zip_url) {
+        zipBtn.href = res.export_zip_url;
+        zipBtn.classList.remove("hidden");
+      }
+      document.getElementById("historyList").innerHTML = (res.history || []).map(h => `<li>✅ <strong>${h.topic}</strong> (${h.approved_at})</li>`).join("");
+      updateFeedSim();
+    }
+
+    async function loadPackagePreview() {
+      if (!state.plan) return alert("Load or create a project in Module 3 first.");
+      const res = await api("/api/module8/package", { slug: state.plan.slug, approve: false });
+      _populatePackageUI(res);
+      log("Loaded packaging & auto-chapters.");
+    }
+
+    async function saveAndApprovePackage() {
+      if (!state.plan) return alert("Load or create a project in Module 3 first.");
+      const res = await api("/api/module8/package", {
+        slug: state.plan.slug,
+        approve: true,
+        youtube_title: document.getElementById("pkgTitleInput").value,
+        youtube_description: document.getElementById("pkgDescInput").value,
+        youtube_tags: document.getElementById("pkgTagsInput").value,
+      });
+      _populatePackageUI(res);
+      log(`Saved & approved "${state.plan.slug}". Export Pack ZIP ready.`);
+    }
+
+    function copyChapters() {
+      navigator.clipboard.writeText(document.getElementById("pkgChaptersInput").value || "");
+      log("Copied chapters.txt to clipboard.");
+    }
+
+    function setFeedSim(mode, theme) {
+      if (mode) state.feedSimMode = mode;
+      if (theme === "toggle") state.feedSimTheme = state.feedSimTheme === "dark" ? "light" : "dark";
+      document.getElementById("simModeDesktop").className = `px-2 py-0.5 rounded border ${state.feedSimMode === "desktop" ? "bg-teal-400/20 text-teal-300 border-teal-400/40" : "bg-white/5 text-zinc-400 border-white/10"}`;
+      document.getElementById("simModeMobile").className = `px-2 py-0.5 rounded border ${state.feedSimMode === "mobile" ? "bg-teal-400/20 text-teal-300 border-teal-400/40" : "bg-white/5 text-zinc-400 border-white/10"}`;
+      updateFeedSim();
+    }
+
+    function updateFeedSim() {
+      const rawTitle = document.getElementById("pkgTitleInput")?.value || state.plan?.youtube_title || "Your YouTube Title";
+      const len = rawTitle.length;
+      const badge = document.getElementById("titleLenBadge");
+      if (badge) {
+        badge.textContent = len > 60 ? `${len} chars (truncates on mobile >60)` : `${len} chars (mobile-safe)`;
+        badge.className = `text-[11px] mono ${len > 60 ? "text-amber-300" : "text-emerald-300"}`;
+      }
+      const card = document.getElementById("feedSimCard");
+      if (card) {
+        const isDark = state.feedSimTheme === "dark";
+        card.className = `rounded-xl p-3 border space-y-2 transition-all ${isDark ? "bg-[#0f0f0f] text-white border-white/10" : "bg-white text-zinc-900 border-zinc-300"} ${state.feedSimMode === "mobile" ? "max-w-[300px] mx-auto" : "w-full"}`;
+      }
+      const dispTitle = state.feedSimMode === "mobile" && rawTitle.length > 60 ? rawTitle.slice(0, 57) + "..." : rawTitle;
+      document.getElementById("feedSimTitle").textContent = dispTitle;
+      document.getElementById("feedSimThumbTitle").textContent = state.plan?.header_title || rawTitle.slice(0, 28);
+      document.getElementById("feedSimThumbBadge").textContent = state.plan?.header_badge || "DISTRIBUTEDCRAFT";
+    }
+
+    async function approveProject() {
+      if (!state.plan) return alert("Approve & Publish applies to a CraftStudio project (generate in Module 3 first).");
+      const res = await api("/api/module8/package", { slug: state.plan.slug, approve: true });
+      _populatePackageUI(res);
+      showView("8");
+    }
+
+    function renderRetentionUI(r) {
+      const pts = (r.retention_curve || []).map((p, idx) => `${idx * 52},${100 - p.retention_pct}`).join(" ");
+      document.getElementById("retentionOutput").innerHTML = `
+        <div class="grid grid-cols-3 gap-3">
+          <div class="glass-card-inner p-3"><div class="text-zinc-400">Overall Score</div><div class="text-xl font-extrabold text-amber-300">${r.overall_retention_score}/100</div></div>
+          <div class="glass-card-inner p-3"><div class="text-zinc-400">3s Hook Hold</div><div class="text-xl font-extrabold text-teal-300">${r.predicted_3s_hold_pct}%</div></div>
+          <div class="glass-card-inner p-3"><div class="text-zinc-400">Avg View %</div><div class="text-xl font-extrabold text-emerald-300">${r.predicted_avg_view_pct}%</div></div>
+        </div>
+        <div class="glass-card-inner p-3 space-y-2">
+          <div class="font-bold text-teal-300">Retention Curve • ${r.viral_verdict}</div>
+          <svg viewBox="0 0 320 105" class="w-full h-24"><polyline fill="none" stroke="#2dd4bf" stroke-width="3" points="${pts}" /></svg>
+          <div class="text-zinc-300"><strong>Optimized Hook:</strong> ${r.optimized_hook}</div>
+        </div>
+        <div class="space-y-2">${(r.persona_verdicts || []).map(p => `<div class="glass-card-inner p-3"><div class="font-bold text-white">${p.persona_name} <span class="text-teal-300">(Hook ${p.hook_score}%)</span></div><div class="text-zinc-400 mt-1">${p.drop_off_reason}</div><div class="text-emerald-300 mt-1">Fix: ${p.exact_fix}</div></div>`).join("")}</div>`;
+    }
+
+    async function runRetentionSim() {
+      const topic = state.plan?.topic || document.getElementById("topicInput").value.trim() || state.context;
+      const script_text = document.getElementById("retentionScriptInput").value.trim();
+      const res = await api("/api/retention/simulate", { topic, script_text, slug: state.plan?.slug || "" });
+      renderRetentionUI(res);
+      log(`Retention score: ${res.overall_retention_score}/100 (3s hold ${res.predicted_3s_hold_pct}%).`);
+    }
+
+    async function runRetentionAutofix() {
+      const topic = state.plan?.topic || document.getElementById("topicInput").value.trim() || state.context;
+      const script_text = document.getElementById("retentionScriptInput").value.trim();
+      const res = await api("/api/retention/autofix", { topic, script_text, slug: state.plan?.slug || "" });
+      document.getElementById("retentionScriptInput").value = res.rewritten_script;
+      renderRetentionUI(res.after);
+      log(`Auto-fix boosted retention: ${res.before.overall_retention_score} → ${res.after.overall_retention_score}!`);
+    }
+
+    async function applyToken() {
+      const tok = document.getElementById("userTokenInput").value.trim() || "default";
+      localStorage.setItem("craft_token", tok);
+      const data = await fetch("/api/auth/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok }) }).then(r => r.json());
+      log(`Token "${data.user.token}" active in PostgreSQL (${data.recent_count} activities).`);
+      loadDashboard();
+      loadActivities();
+      loadSettings();
+    }
+
+    async function loadActivities() {
+      const data = await fetch("/api/activities?limit=30", { headers: { "X-User-Token": getToken() } }).then(r => r.json());
+      document.getElementById("activitiesMeta").textContent = `Token: ${data.user.token} • Rows in PostgreSQL: ${data.count}`;
+      document.getElementById("activitiesList").innerHTML = (data.activities || []).map(a => `
+        <div class="glass-card-inner p-3 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-bold text-sky-300 truncate">${a.module} • ${a.action}</div>
+            <div class="text-zinc-300 truncate">${a.topic_or_context || a.slug || "-"}</div>
+            <div class="text-[10px] text-zinc-500">${a.created_at}</div>
+          </div>
+          ${(a.module === "module1_trends" || a.module === "module3_script") ? `<button onclick="restoreActivity(${a.id})" class="px-2.5 py-1 rounded bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[11px] shrink-0">Load</button>` : ""}
+        </div>`).join("") || `<div class="text-zinc-400">No activities recorded yet.</div>`;
+    }
+
+    async function restoreActivity(id) {
+      const a = await fetch(`/api/activities/${id}`, { headers: { "X-User-Token": getToken() } }).then(r => r.json());
+      if (a.module === "module1_trends" && a.payload) {
+        state.context = a.payload.context || a.topic_or_context;
+        state.trends = a.payload.trends || [];
+        state.videos = a.payload.videos || [];
+        document.getElementById("ctxInput").value = state.context;
+        document.getElementById("trendsList").innerHTML = state.trends.map(t => `<li class="p-2 rounded bg-[#111114] border border-white/5">🔥 ${t.topic}</li>`).join("") || "<li>No trends found</li>";
+        document.getElementById("videosList").innerHTML = state.videos.map(v => `<li class="p-2 rounded bg-[#111114] border border-white/5">▶ <strong>${v.title}</strong><br><span class="text-zinc-400">${v.channel}</span></li>`).join("") || "<li>No videos found</li>";
+        showView("1");
+        document.getElementById("gapsList").innerHTML = `<div class="text-emerald-300 animate-pulse">⏳ Loading missing content gaps...</div>`;
+        const gData = await api("/api/module2/gaps", { context: state.context, trends: state.trends, videos: state.videos });
+        renderGapsCards(gData.gaps || []);
+      } else if (a.module === "module3_script" && a.payload) {
+        state.plan = a.payload;
+        document.getElementById("activeSlugBadge").textContent = a.payload.slug || a.slug;
+        renderScenes();
+        showView("3");
+      }
+    }
+
+    async function loadSettings() {
+      const s = await fetch("/api/settings", { headers: { "X-User-Token": getToken() } }).then(r => r.json());
+      document.getElementById("vertexProjectInput").value = s.vertex_project_id || "";
+      document.getElementById("settingsStatus").textContent =
+        `Token "${s.token}" • Google AI Studio: ${s.has_google_ai_studio_key ? s.google_masked : "Not set"} • Pixabay: ${s.has_pixabay_key ? s.pixabay_masked : "Not set"} • Stock Bay: ${s.has_stock_key ? s.stock_masked : "Not set"} • fal.ai: ${s.has_fal_key ? s.fal_masked : "Not set"}`;
+    }
+
+    async function saveSettings() {
+      const payload = {
+        google_ai_studio_key: document.getElementById("googleKeyInput").value,
+        pixabay_api_key: document.getElementById("pixabayKeyInput").value,
+        stock_api_key: document.getElementById("stockKeyInput").value,
+        fal_api_key: document.getElementById("falKeyInput").value,
+        vertex_project_id: document.getElementById("vertexProjectInput").value
+      };
+      await api("/api/settings", payload);
+      ["googleKeyInput", "pixabayKeyInput", "stockKeyInput", "falKeyInput"].forEach(id => document.getElementById(id).value = "");
+      loadSettings();
+      log("Saved API keys to PostgreSQL.");
+    }
+
+    async function markProjectState(slug, status, title = "", video_url = "") {
+      await api("/api/projects/state", { slug, status, title, video_url });
+      log(`Moved "${title || slug}" → ${status.toUpperCase()} (moved to top of Dashboard).`);
+    }
+
+    function startTopicFromState(title, angle = "") {
+      document.getElementById("topicInput").value = title;
+      document.getElementById("angleInput").value = angle;
+      showView("3");
+    }
+
+    async function loadDashboard() {
+      const d = await fetch("/api/dashboard", { headers: { "X-User-Token": getToken() } }).then(r => r.json());
+      const sp = d.spotlight || {};
+      const slots = [
+        { key: "live", badge: "🟢 LIVE ON YOUTUBE", border: "border-rose-500/50", pill: "bg-rose-500/15 text-rose-300 border-rose-500/30", vid: sp.live, empty: "No YouTube-published video yet." },
+        { key: "working", badge: "🎬 WORKING ON", border: "border-sky-500/40", pill: "bg-sky-500/15 text-sky-300 border-sky-500/30", vid: sp.working, empty: "Start a topic in Step 1–2." },
+        { key: "fixed", badge: "🔧 FIXED & QA PASSED", border: "border-emerald-500/40", pill: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30", vid: sp.fixed, empty: "Run Critic & Fixer to generate a fixed video." }
+      ];
+
+      document.getElementById("dashVideos").innerHTML = slots.map(sl => sl.vid ? `
+        <div class="glass-card-inner p-3 space-y-2 ${sl.border}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded border ${sl.pill}">${sl.badge}</span>
+            <span class="text-[10px] mono text-zinc-400">${sl.vid.size_mb ? sl.vid.size_mb + " MB" : (sl.vid.last_action || "")}</span>
+          </div>
+          <div class="font-semibold text-white text-xs truncate">${sl.vid.title}</div>
+          <video controls preload="metadata" class="w-full rounded-lg bg-black h-40" src="${sl.vid.url}"></video>
+          <div class="flex items-center justify-between gap-1.5">
+            ${sl.key !== "live" && (sl.vid.slug || sl.vid.project) ? `<button onclick='markProjectState(${JSON.stringify(sl.vid.slug || sl.vid.project)}, "live", ${JSON.stringify(sl.vid.title)}, ${JSON.stringify(sl.vid.url)})' class="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500/30">🚀 Mark Live</button>` : `<span class="text-[10px] mono text-zinc-500 truncate">${sl.vid.filename}</span>`}
+            <a href="${sl.vid.url}" download class="text-[10px] px-2 py-0.5 rounded bg-white/10 text-zinc-200 hover:bg-white/20 shrink-0">⬇ Save</a>
+          </div>
+        </div>` : `
+        <div class="glass-card-inner p-3 space-y-2 flex flex-col justify-between">
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded border w-fit ${sl.pill}">${sl.badge}</span>
+          <div class="text-xs text-zinc-500 py-10 text-center">${sl.empty}</div>
+        </div>`).join("");
+
+      const nextQ = d.next_to_work_on || [];
+      document.getElementById("dashNextQueue").innerHTML = nextQ.map(q => `
+        <div class="glass-card-inner p-2.5 border-amber-500/30 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-semibold text-white truncate">📌 ${q.title}</div>
+            <div class="text-[10px] text-zinc-400 truncate">${(q.meta && (q.meta.angle || q.meta.context)) || q.last_action}</div>
+          </div>
+          <button onclick='startTopicFromState(${JSON.stringify(q.title)}, ${JSON.stringify((q.meta && q.meta.angle) || "")})' class="px-2.5 py-1 rounded bg-amber-400 text-zinc-950 font-semibold text-[11px] shrink-0">Start Script →</button>
+        </div>`).join("") || `<div class="text-zinc-500">Click any Content Gap in Step 1 to queue it here!</div>`;
+
+      const pStates = d.project_states || [];
+      document.getElementById("dashStateCount").textContent = `${pStates.length} tracked`;
+      const stColors = {
+        live: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+        qa_fixed: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+        working_on: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+        next_to_work_on: "bg-amber-500/15 text-amber-300 border-amber-500/30"
+      };
+      document.getElementById("dashProjectStates").innerHTML = pStates.map(ps => `
+        <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-semibold text-white truncate">${ps.title}</div>
+            <div class="text-[10px] text-zinc-500 mono truncate">${ps.last_module} • ${ps.last_action} • ${ps.updated_at}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-[10px] px-2 py-0.5 rounded border ${stColors[ps.status] || stColors.working_on}">${ps.status.replaceAll("_", " ").toUpperCase()}</span>
+            ${ps.status !== "live" && ps.video_url ? `<button onclick='markProjectState(${JSON.stringify(ps.slug)}, "live", ${JSON.stringify(ps.title)}, ${JSON.stringify(ps.video_url)})' class="text-[10px] px-2 py-0.5 rounded bg-white/10 text-zinc-200 hover:bg-rose-500/30">Go Live</button>` : ""}
+          </div>
+        </div>`).join("") || `<div class="text-zinc-500">No project states yet.</div>`;
+
+      const ach = d.achievements || { videos_audited: 0, issues_found: 0, videos_fixed: 0, issues_fixed_total: 0, recent_fixes: [] };
+      document.getElementById("dashAchievementStats").innerHTML = `
+        <div class="glass-card-inner p-2.5"><div class="text-[10px] text-zinc-400">Videos Audited</div><div class="text-lg font-extrabold text-sky-300">${ach.videos_audited}</div></div>
+        <div class="glass-card-inner p-2.5"><div class="text-[10px] text-zinc-400">Issues Found</div><div class="text-lg font-extrabold text-amber-300">${ach.issues_found}</div></div>
+        <div class="glass-card-inner p-2.5"><div class="text-[10px] text-zinc-400">Videos Fixed</div><div class="text-lg font-extrabold text-emerald-300">${ach.videos_fixed}</div></div>
+        <div class="glass-card-inner p-2.5"><div class="text-[10px] text-zinc-400">Issues Fixed</div><div class="text-lg font-extrabold text-teal-300">${ach.issues_fixed_total}</div></div>`;
+
+      document.getElementById("dashRecentFixes").innerHTML = (ach.recent_fixes || []).map(fx => `
+        <div class="glass-card-inner p-2.5 border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-semibold text-white truncate">✅ Fixed: ${fx.title} <span class="text-emerald-300">(${fx.issues_count} issue(s) resolved)</span></div>
+            <div class="text-[11px] text-zinc-400 truncate">${(fx.actions_fixed || []).join(" • ")}</div>
+          </div>
+          ${fx.video_url ? `<a href="${fx.video_url}" download class="px-2.5 py-1 rounded bg-emerald-400 text-zinc-950 font-semibold text-[11px] shrink-0">⬇ Download Fixed</a>` : ""}
+        </div>`).join("") || `<div class="text-zinc-500">No fixed videos yet. Upload a video in Critic &amp; Fixer to unlock your first achievement!</div>`;
+
+      const searches = d.recent_searches || [];
+      const gaps = d.recent_gaps || [];
+      const topics = d.recent_topics || [];
+      const videos = d.built_videos || [];
+
+      gaps.forEach(g => state.usedGapTitles.add((g.title || "").toLowerCase()));
+      searches.filter(s => s.used).forEach(s => state.usedSearchContexts.add((s.context || "").toLowerCase()));
+
+      document.getElementById("dashSearches").innerHTML = searches.map(s => `
+        <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2 ${s.used ? "border-emerald-500/40" : ""}">
+          <div class="min-w-0">
+            <div class="font-semibold text-white truncate">🔍 ${s.context} ${s.used ? '<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">✓ Used</span>' : ""}</div>
+            <div class="text-[10px] text-zinc-500">${s.trends_count} trends • ${s.videos_count} videos • ${s.created_at}</div>
+          </div>
+          <button onclick="restoreActivity(${s.id})" class="px-2.5 py-1 rounded bg-teal-500/15 border border-teal-500/40 text-teal-300 text-[11px] shrink-0">Open</button>
+        </div>`).join("") || `<div class="text-zinc-500">No searches yet for token "${d.user.token}".</div>`;
+
+      document.getElementById("trendsRecentBar").innerHTML = searches.length
+        ? `<span class="text-zinc-500 mr-1">Recent searches:</span>` + searches.map(s => `<button onclick="restoreActivity(${s.id})" class="px-2.5 py-1 rounded-full border ${s.used ? "bg-emerald-500/15 border-emerald-400/50 text-emerald-300 font-semibold" : "bg-white/5 border-white/10 text-zinc-300 hover:border-teal-400 hover:text-teal-300"}">${s.used ? "✓ Used: " : "🔍 "}${s.context}</button>`).join("")
+        : "";
+
+      document.getElementById("dashGaps").innerHTML = gaps.map(g => `
+        <div class="glass-card-inner p-2.5 border-emerald-500/40 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-semibold text-white truncate">✅ ${g.title} <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Used</span></div>
+            <div class="text-[10px] text-zinc-500 truncate">${g.angle || g.context}</div>
+          </div>
+          <button onclick='pickGap(${JSON.stringify(g.title)}, ${JSON.stringify(g.angle || "")})' class="px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] shrink-0">Open</button>
+        </div>`).join("") || `<div class="text-zinc-500">No content gaps used yet.</div>`;
+
+      document.getElementById("gapsRecentBar").innerHTML = gaps.length
+        ? `<span class="text-zinc-500 mr-1">Used topics from gaps:</span>` + gaps.map(g => `<button onclick='pickGap(${JSON.stringify(g.title)}, ${JSON.stringify(g.angle || "")})' class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/50 text-emerald-300 hover:bg-emerald-500/25">✅ ${g.title}</button>`).join("")
+        : "";
+
+      document.getElementById("dashTopics").innerHTML = topics.map(t => `
+        <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-semibold text-white truncate">📝 ${t.topic}</div>
+            <div class="text-[10px] text-zinc-500">${t.scene_count} scenes ${t.retention_score != null ? `• Retention ${t.retention_score}/100` : ""} • ${t.created_at}</div>
+          </div>
+          <button onclick="restoreActivity(${t.id})" class="px-2.5 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px] shrink-0">Load</button>
+        </div>`).join("") || `<div class="text-zinc-500">No scripts generated yet for token "${d.user.token}".</div>`;
+    }
+
+    async function uploadForSeo() {
+      const input = document.getElementById("seoUploadFile");
+      const file = input.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      document.getElementById("seoTargetSlug").textContent = `Uploading ${file.name}...`;
+      const res = await uploadApi("/api/module7/upload", fd);
+      input.value = "";
+      state.qaSlug = res.slug;
+      document.getElementById("seoTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
+      document.getElementById("thumbTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
+      document.getElementById("seoVideoPreview").innerHTML = `<video controls class="w-full max-h-44 rounded-lg bg-black mt-2" src="${res.video_url}"></video>`;
+      await runSeoSuggest();
+    }
+
+    async function runSeoSuggest() {
+      const targetSlug = state.qaSlug || state.plan?.slug;
+      if (!targetSlug) return alert("Upload a video first or generate one in CraftStudio.");
+      const btn = document.getElementById("btnRunSeo");
+      btn.disabled = true; btn.textContent = "⏳ Reviewing Video...";
+      document.getElementById("seoOutput").innerHTML = `<div class="glass-card-inner p-3 text-teal-300">Reviewing video audio &amp; generating topic names, titles, descriptions &amp; tags...</div>`;
+      try {
+        const res = await api("/api/module9/suggest_metadata", { slug: targetSlug, hint_topic: state.plan?.topic || "" });
+        const bestTitle = res.titles?.[0]?.title || res.detected_topic || "";
+        document.getElementById("thumbHeadlineInput").value = res.detected_topic || bestTitle;
+        document.getElementById("seoOutput").innerHTML = `
+          <div class="glass-card-inner p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-teal-300">Detected Topic Name: <span class="text-white">${res.detected_topic}</span></span>
+              <button onclick='sendToThumbnailStudio(${JSON.stringify(res.detected_topic || bestTitle)})' class="px-3 py-1 rounded bg-amber-400 text-zinc-950 font-semibold text-[11px]">Open in Thumbnail Studio →</button>
+            </div>
+            <div class="font-bold text-zinc-300 pt-1">3 Suggested YouTube Titles:</div>
+            ${(res.titles || []).map(t => `
+              <div class="flex items-center justify-between gap-2 p-2 rounded bg-[#09090b] border border-white/5">
+                <div><span class="text-[10px] text-teal-300 uppercase mr-2">[${t.style}]</span><strong class="text-white">${t.title}</strong></div>
+                <button onclick='navigator.clipboard.writeText(${JSON.stringify(t.title)}); log("Copied title!");' class="px-2 py-0.5 rounded bg-white/10 text-zinc-200 text-[11px] shrink-0">📋 Copy</button>
+              </div>`).join("")}
+          </div>
+          <div class="glass-card-inner p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-teal-300">Suggested YouTube Description</span>
+              <button onclick='navigator.clipboard.writeText(${JSON.stringify(res.youtube_description || "")}); log("Copied description!");' class="px-2 py-0.5 rounded bg-white/10 text-zinc-200 text-[11px]">📋 Copy Description</button>
+            </div>
+            <pre class="whitespace-pre-wrap text-zinc-300 bg-[#09090b] p-2.5 rounded border border-white/5">${res.youtube_description}</pre>
+            <div class="text-zinc-400"><strong class="text-zinc-200">Tags:</strong> ${res.youtube_tags}</div>
+          </div>`;
+        log(`Title & SEO suggestions ready for "${res.detected_topic}".`);
+      } finally {
+        btn.disabled = false; btn.textContent = "💡 Suggest Topic, Title & Description";
+      }
+    }
+
+    function sendToThumbnailStudio(headline) {
+      document.getElementById("thumbHeadlineInput").value = headline;
+      showView("thumbs");
+      runThumbnailStudio();
+    }
+
+    async function uploadForThumbs() {
+      const input = document.getElementById("thumbUploadFile");
+      const file = input.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      document.getElementById("thumbTargetSlug").textContent = `Uploading ${file.name}...`;
+      const res = await uploadApi("/api/module7/upload", fd);
+      input.value = "";
+      state.qaSlug = res.slug;
+      document.getElementById("thumbTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
+      await runThumbnailStudio();
+    }
+
+    async function runThumbnailStudio() {
+      const targetSlug = state.qaSlug || state.plan?.slug || "custom_thumbnails";
+      const headline = document.getElementById("thumbHeadlineInput").value.trim() || state.plan?.topic || "System Design Architecture";
+      const subtext = document.getElementById("thumbSubInput").value.trim() || "SYSTEM DESIGN";
+      const source = document.getElementById("thumbSourceSelect")?.value || "auto";
+      document.getElementById("thumbsOutput").innerHTML = `<div class="col-span-3 glass-card-inner p-4 text-amber-300">⏳ Generating 3 fresh AI thumbnails (${source}) at 1280×720...</div>`;
+      const res = await api("/api/module10/thumbnails", { slug: targetSlug, headline, subtext, source });
+      document.getElementById("thumbsOutput").innerHTML = (res.thumbnails || []).map(th => `
+        <div class="glass-card-inner p-3 space-y-2 border-amber-500/30">
+          <div class="font-bold text-amber-300 text-xs truncate">${th.name}</div>
+          <img src="${th.url}?t=${Date.now()}" alt="${th.name}" class="w-full rounded-lg border border-white/10" />
+          <a href="${th.url}" download="${targetSlug}_thumb_${th.id}.png" class="block text-center py-1.5 rounded bg-amber-400 text-zinc-950 font-semibold text-xs hover:bg-amber-300">⬇ Download PNG</a>
+        </div>`).join("");
+      log(`Generated 3 fresh thumbnails (seed ${res.seed}) for "${res.headline}".`);
+    }
+
+    document.getElementById("userTokenInput").value = getToken();
+    fetch("/api/health").then(r => r.json()).then(d => {
+      document.getElementById("statusPill").textContent = `DB: ${d.database || "postgres"} • TTS: ${d.edge_tts ? "ON" : "OFF"}`;
+    });
+    renderNav();
+    loadDashboard();
+    loadActivities();
+    loadSettings();
+    loadLexicon();
+    loadBgmStatus();
+  </script>
+</body>
+</html>
