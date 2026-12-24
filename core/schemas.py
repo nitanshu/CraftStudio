@@ -38,6 +38,16 @@ class SettingsReq(BaseModel):
     stock_api_key: str = ""
     fal_api_key: str = ""
     vertex_project_id: Optional[str] = None
+    youtube_client_id: str = ""
+    youtube_client_secret: str = ""
+    instagram_client_id: str = ""
+    instagram_client_secret: str = ""
+    local_first_mode: Optional[bool] = None
+    enable_llm_cache: Optional[bool] = None
+    ollama_base_url: Optional[str] = None
+    ollama_model: Optional[str] = None
+    api_budget_cap_usd: Optional[float] = None
+    clear_budget_cap: bool = False
 
 
 class RetentionSimulateReq(BaseModel):

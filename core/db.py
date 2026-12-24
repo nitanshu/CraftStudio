@@ -41,8 +41,75 @@ def init_db() -> None:
                 stock_api_key TEXT DEFAULT '',
                 fal_api_key TEXT DEFAULT '',
                 vertex_project_id TEXT DEFAULT '',
+                youtube_client_id TEXT DEFAULT '',
+                youtube_client_secret TEXT DEFAULT '',
+                instagram_client_id TEXT DEFAULT '',
+                instagram_client_secret TEXT DEFAULT '',
+                local_first_mode BOOLEAN NOT NULL DEFAULT TRUE,
+                enable_llm_cache BOOLEAN NOT NULL DEFAULT TRUE,
+                ollama_base_url TEXT DEFAULT 'http://127.0.0.1:11434',
+                ollama_model TEXT DEFAULT 'qwen2.5:7b',
+                api_budget_cap_usd DOUBLE PRECISION NULL,
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
+
+            ALTER TABLE user_api_keys ADD COLUMN IF NOT EXISTS youtube_client_id TEXT DEFAULT '';
+            ALTER TABLE user_api_keys ADD COLUMN IF NOT EXISTS youtube_client_secret TEXT DEFAULT '';
+            ALTER TABLE user_api_keys ADD COLUMN IF NOT EXISTS instagram_client_id TEXT DEFAULT '';
+            ALTER TABLE user_api_keys ADD COLUMN IF NOT EXISTS instagram_client_secret TEXT DEFAULT '';
+            ALTER TABLE user_api_keys ADD COLUMN IF NOT EXISTS local_first_mode BOOLEAN NOT NULL DEFAULT TRUE;
+            ALTER TABLE user_api_keys ADD COLUMN IF NOT EXISTS enable_llm_cache BOOLEAN NOT NULL DEFAULT TRUE;
+            ALTER TABLE user_api_keys ADD COLUMN IF NOT EXISTS ollama_base_url TEXT DEFAULT 'http://127.0.0.1:11434';
+            ALTER TABLE user_api_keys ADD COLUMN IF NOT EXISTS ollama_model TEXT DEFAULT 'qwen2.5:7b';
+            ALTER TABLE user_api_keys ADD COLUMN IF NOT EXISTS api_budget_cap_usd DOUBLE PRECISION NULL;
+
+            CREATE TABLE IF NOT EXISTS llm_cache (
+                cache_key TEXT PRIMARY KEY,
+                response_text TEXT NOT NULL,
+                provider TEXT DEFAULT '',
+                saved_usd DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE TABLE IF NOT EXISTS llm_usage_logs (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                provider TEXT NOT NULL,
+                model TEXT DEFAULT '',
+                input_tokens INTEGER NOT NULL DEFAULT 0,
+                output_tokens INTEGER NOT NULL DEFAULT 0,
+                estimated_cost_usd DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+                cached BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_llm_usage_user_created
+                ON llm_usage_logs(user_id, created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS social_connections (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                platform TEXT NOT NULL,
+                account_name TEXT DEFAULT '',
+                access_token TEXT DEFAULT '',
+                refresh_token TEXT DEFAULT '',
+                expires_at TIMESTAMPTZ NULL,
+                stats_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                UNIQUE (user_id, platform)
+            );
+
+            CREATE TABLE IF NOT EXISTS oauth_states (
+                state TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                platform TEXT NOT NULL,
+                code_verifier TEXT DEFAULT '',
+                redirect_uri TEXT DEFAULT '',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+
+            ALTER TABLE oauth_states ADD COLUMN IF NOT EXISTS code_verifier TEXT DEFAULT '';
+            ALTER TABLE oauth_states ADD COLUMN IF NOT EXISTS redirect_uri TEXT DEFAULT '';
 
             CREATE TABLE IF NOT EXISTS project_states (
                 id SERIAL PRIMARY KEY,
@@ -163,6 +230,15 @@ def get_user_keys(token: Optional[str]) -> dict:
         "stock_api_key": "",
         "fal_api_key": "",
         "vertex_project_id": "",
+        "youtube_client_id": "",
+        "youtube_client_secret": "",
+        "instagram_client_id": "",
+        "instagram_client_secret": "",
+        "local_first_mode": True,
+        "enable_llm_cache": True,
+        "ollama_base_url": "http://127.0.0.1:11434",
+        "ollama_model": "qwen2.5:7b",
+        "api_budget_cap_usd": None,
     }
 
 
@@ -173,8 +249,18 @@ def save_user_keys(
     stock_api_key: str = "",
     fal_api_key: str = "",
     vertex_project_id: Optional[str] = None,
+    youtube_client_id: str = "",
+    youtube_client_secret: str = "",
+    instagram_client_id: str = "",
+    instagram_client_secret: str = "",
+    local_first_mode: Optional[bool] = None,
+    enable_llm_cache: Optional[bool] = None,
+    ollama_base_url: Optional[str] = None,
+    ollama_model: Optional[str] = None,
+    api_budget_cap_usd: Optional[float] = None,
+    clear_budget_cap: bool = False,
 ) -> dict:
-    """Persist non-empty API keys for the token in PostgreSQL."""
+    """Persist non-empty API & OAuth keys and Local-First controls for the token in PostgreSQL."""
     cur_keys = get_user_keys(token)
     user = get_or_create_user(token)
     g_key = google_ai_studio_key.strip() or cur_keys.get("google_ai_studio_key", "")
@@ -182,24 +268,137 @@ def save_user_keys(
     s_key = stock_api_key.strip() or cur_keys.get("stock_api_key", "")
     f_key = fal_api_key.strip() or cur_keys.get("fal_api_key", "")
     v_proj = vertex_project_id.strip() if vertex_project_id is not None else cur_keys.get("vertex_project_id", "")
+    yt_cid = youtube_client_id.strip() or cur_keys.get("youtube_client_id", "")
+    yt_csec = youtube_client_secret.strip() or cur_keys.get("youtube_client_secret", "")
+    ig_cid = instagram_client_id.strip() or cur_keys.get("instagram_client_id", "")
+    ig_csec = instagram_client_secret.strip() or cur_keys.get("instagram_client_secret", "")
+
+    lf_mode = bool(cur_keys.get("local_first_mode", True)) if local_first_mode is None else bool(local_first_mode)
+    cache_on = bool(cur_keys.get("enable_llm_cache", True)) if enable_llm_cache is None else bool(enable_llm_cache)
+    ol_url = (ollama_base_url.strip() if ollama_base_url is not None else (cur_keys.get("ollama_base_url") or "")).rstrip("/") or "http://127.0.0.1:11434"
+    ol_model = (ollama_model.strip() if ollama_model is not None else (cur_keys.get("ollama_model") or "")) or "qwen2.5:7b"
+    if clear_budget_cap:
+        budget_cap = None
+    elif api_budget_cap_usd is not None:
+        budget_cap = max(0.0, float(api_budget_cap_usd))
+    else:
+        budget_cap = cur_keys.get("api_budget_cap_usd")
 
     with _connect() as conn, conn.cursor() as cur:
         cur.execute(
             """
             INSERT INTO user_api_keys
-                (user_id, google_ai_studio_key, pixabay_api_key, stock_api_key, fal_api_key, vertex_project_id, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, NOW())
+                (user_id, google_ai_studio_key, pixabay_api_key, stock_api_key, fal_api_key, vertex_project_id,
+                 youtube_client_id, youtube_client_secret, instagram_client_id, instagram_client_secret,
+                 local_first_mode, enable_llm_cache, ollama_base_url, ollama_model, api_budget_cap_usd, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
             ON CONFLICT (user_id) DO UPDATE SET
                 google_ai_studio_key = EXCLUDED.google_ai_studio_key,
                 pixabay_api_key = EXCLUDED.pixabay_api_key,
                 stock_api_key = EXCLUDED.stock_api_key,
                 fal_api_key = EXCLUDED.fal_api_key,
                 vertex_project_id = EXCLUDED.vertex_project_id,
+                youtube_client_id = EXCLUDED.youtube_client_id,
+                youtube_client_secret = EXCLUDED.youtube_client_secret,
+                instagram_client_id = EXCLUDED.instagram_client_id,
+                instagram_client_secret = EXCLUDED.instagram_client_secret,
+                local_first_mode = EXCLUDED.local_first_mode,
+                enable_llm_cache = EXCLUDED.enable_llm_cache,
+                ollama_base_url = EXCLUDED.ollama_base_url,
+                ollama_model = EXCLUDED.ollama_model,
+                api_budget_cap_usd = EXCLUDED.api_budget_cap_usd,
                 updated_at = NOW()
             """,
-            (user["id"], g_key, p_key, s_key, f_key, v_proj),
+            (
+                user["id"], g_key, p_key, s_key, f_key, v_proj,
+                yt_cid, yt_csec, ig_cid, ig_csec,
+                lf_mode, cache_on, ol_url, ol_model, budget_cap,
+            ),
         )
     return get_user_keys(token)
+
+
+def save_oauth_state(
+    token: Optional[str],
+    state: str,
+    platform: str,
+    code_verifier: str = "",
+    redirect_uri: str = "",
+) -> None:
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM oauth_states WHERE created_at < NOW() - INTERVAL '30 minutes'")
+        cur.execute(
+            "INSERT INTO oauth_states (state, user_id, platform, code_verifier, redirect_uri) VALUES (%s, %s, %s, %s, %s)",
+            (state, user["id"], platform, code_verifier or "", redirect_uri or ""),
+        )
+
+
+def consume_oauth_state(state: str, platform: str) -> Optional[dict]:
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            DELETE FROM oauth_states
+            WHERE state = %s AND platform = %s AND created_at > NOW() - INTERVAL '30 minutes'
+            RETURNING user_id, platform, code_verifier, redirect_uri
+            """,
+            (state, platform),
+        )
+        row = cur.fetchone()
+        if not row:
+            return None
+        cur.execute("SELECT id, token, display_name FROM users WHERE id = %s", (row["user_id"],))
+        user_row = _fmt_row(cur.fetchone()) or {}
+        user_row["code_verifier"] = row.get("code_verifier") or ""
+        user_row["redirect_uri"] = row.get("redirect_uri") or ""
+        return user_row
+
+
+def upsert_social_connection(
+    token: Optional[str],
+    platform: str,
+    account_name: str = "",
+    access_token: str = "",
+    refresh_token: str = "",
+    expires_at: Optional[datetime] = None,
+    stats: Optional[dict] = None,
+) -> dict:
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO social_connections
+                (user_id, platform, account_name, access_token, refresh_token, expires_at, stats_json, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, NOW())
+            ON CONFLICT (user_id, platform) DO UPDATE SET
+                account_name = COALESCE(NULLIF(EXCLUDED.account_name, ''), social_connections.account_name),
+                access_token = COALESCE(NULLIF(EXCLUDED.access_token, ''), social_connections.access_token),
+                refresh_token = COALESCE(NULLIF(EXCLUDED.refresh_token, ''), social_connections.refresh_token),
+                expires_at = COALESCE(EXCLUDED.expires_at, social_connections.expires_at),
+                stats_json = EXCLUDED.stats_json,
+                updated_at = NOW()
+            RETURNING id, platform, account_name, stats_json AS stats, updated_at
+            """,
+            (user["id"], platform, account_name, access_token, refresh_token, expires_at, Json(stats or {})),
+        )
+        return _fmt_row(cur.fetchone()) or {}
+
+
+def get_social_connections(token: Optional[str], include_secrets: bool = False) -> dict:
+    user = get_or_create_user(token)
+    cols = "platform, account_name, stats_json AS stats, updated_at"
+    if include_secrets:
+        cols = "platform, account_name, access_token, refresh_token, expires_at, stats_json AS stats, updated_at"
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(f"SELECT {cols} FROM social_connections WHERE user_id = %s", (user["id"],))
+        rows = cur.fetchall()
+    return {r["platform"]: _fmt_row(r) for r in rows}
+
+
+def delete_social_connection(token: Optional[str], platform: str) -> None:
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM social_connections WHERE user_id = %s AND platform = %s", (user["id"], platform))
 
 
 def upsert_project_state(
@@ -346,3 +545,91 @@ def get_activity_by_id(token: Optional[str], activity_id: int) -> Optional[dict]
         )
         row = cur.fetchone()
     return _fmt_row(row)
+
+
+def check_db_connection() -> bool:
+    """Verify PostgreSQL connectivity for Engine Health Diagnostics."""
+    try:
+        with _connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT 1")
+        return True
+    except Exception:
+        return False
+
+
+def get_cached_llm_response(cache_key: str, ttl_hours: int = 24) -> Optional[str]:
+    """Return cached LLM response if fresh within ttl_hours."""
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT response_text FROM llm_cache
+            WHERE cache_key = %s AND created_at > NOW() - (%s || ' hours')::interval
+            """,
+            (cache_key, int(ttl_hours)),
+        )
+        row = cur.fetchone()
+    return str(row["response_text"]) if row else None
+
+
+def set_cached_llm_response(cache_key: str, response_text: str, provider: str = "", saved_usd: float = 0.0) -> None:
+    """Persist LLM response in PostgreSQL cache for zero-cost repeat hits."""
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO llm_cache (cache_key, response_text, provider, saved_usd, created_at)
+            VALUES (%s, %s, %s, %s, NOW())
+            ON CONFLICT (cache_key) DO UPDATE SET
+                response_text = EXCLUDED.response_text,
+                provider = EXCLUDED.provider,
+                saved_usd = EXCLUDED.saved_usd,
+                created_at = NOW()
+            """,
+            (cache_key, response_text, provider, float(saved_usd)),
+        )
+
+
+def record_llm_usage(
+    token: Optional[str],
+    provider: str,
+    model: str,
+    input_tokens: int,
+    output_tokens: int,
+    estimated_cost_usd: float,
+    cached: bool = False,
+) -> None:
+    """Log an LLM call (or cache hit) for Credit Guard budgeting and telemetry."""
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO llm_usage_logs
+                (user_id, provider, model, input_tokens, output_tokens, estimated_cost_usd, cached)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """,
+            (user["id"], provider, model, int(input_tokens), int(output_tokens), float(estimated_cost_usd), bool(cached)),
+        )
+
+
+def get_llm_usage_summary(token: Optional[str]) -> dict:
+    """Return per-user LLM spend, call count, and cache savings."""
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                COUNT(*) AS total_calls,
+                COUNT(*) FILTER (WHERE cached) AS cache_hits,
+                COALESCE(SUM(CASE WHEN NOT cached AND provider NOT IN ('ollama', 'cache') THEN estimated_cost_usd ELSE 0 END), 0.0) AS total_cost_usd,
+                COALESCE(SUM(CASE WHEN cached OR provider = 'ollama' THEN estimated_cost_usd ELSE 0 END), 0.0) AS estimated_savings_usd
+            FROM llm_usage_logs
+            WHERE user_id = %s
+            """,
+            (user["id"],),
+        )
+        row = cur.fetchone() or {}
+    return {
+        "total_calls": int(row.get("total_calls") or 0),
+        "cache_hits": int(row.get("cache_hits") or 0),
+        "total_cost_usd": round(float(row.get("total_cost_usd") or 0.0), 6),
+        "estimated_savings_usd": round(float(row.get("estimated_savings_usd") or 0.0), 6),
+    }

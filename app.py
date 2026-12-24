@@ -20,13 +20,15 @@ from modules import (
     module8_package,
     module_packaging_ai,
     module_retention,
+    module_social,
     module_thumbnail,
+    module_tools,
     settings,
 )
 
 init_db()
 
-app = FastAPI(title="CraftStudio — 8-Module AI Video Studio", version="2.0.0")
+app = FastAPI(title="CraftStudio — AI Video Production Studio", version="2.2.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.mount("/projects", StaticFiles(directory=PROJECTS_DIR), name="projects")
@@ -44,7 +46,9 @@ for mod in (
     module7_qa,
     module8_package,
     module_packaging_ai,
+    module_social,
     module_thumbnail,
+    module_tools,
 ):
     app.include_router(mod.router)
 

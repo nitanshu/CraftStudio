@@ -1,31 +1,36 @@
 # CraftStudio
 
-**CraftStudio** is a modular, free-first 8-step AI video production studio built with **FastAPI**, **Tailwind CSS**, **Three.js (WebGL)**, **Edge-TTS**, and **FFmpeg**, modeled after the `DistributedCraft` visual standard (`redis_cluster_final.mp4`).
+**CraftStudio** is a self-hosted, free-first **AI Video Production Studio** built with **FastAPI**, **PostgreSQL**, **Tailwind CSS**, **Three.js / Remotion (3D WebGL)**, **Edge-TTS**, and **FFmpeg**. It manages the full workflow from trend discovery and retention scoring to rendering 16:9 YouTube explainers, 9:16 Reels/Shorts, QA critic/fixer verification, and packaging/thumbnails.
 
 ---
 
-## What It Does (8-Module Pipeline)
+## Core Features
 
-1. **Module 1 — Trend & Video Radar (`modules/module1_trends.py`)**
-   - Scans trending topics via Google News RSS and trending YouTube videos via `yt-dlp` for any given context (e.g., `System Design`, `LLM`).
-2. **Module 2 — Content Gap & Demand Agent (`modules/module2_gaps.py`)**
-   - Analyzes trends against your channel history (`data/history.json`) to surface high-demand missing angles.
-3. **Module 3 — Dynamic Script & Prompt Synthesizer (`modules/module3_script.py`)**
-   - Generates a dynamic-length script (`1–10` minutes) broken into **~10-second scenes** (`22–26` spoken words per scene) with copy-paste-ready timecoded **10s Gemini Video Prompts** (`0-3s`, `3-7s`, `7-10s`).
-4. **Module 4 — Scene Visuals Generator (`modules/module4_visuals.py` + `threejs_renderer.py`)**
-   - **`threejs_3d` (Default, \$0 Free):** Renders `1280x720` `24fps` dark-obsidian 3D WebGL scenes (glass server cubes, curved data beams, camera orbit) locally via headless Chrome + FFmpeg.
-   - **`gemini_veo` (Paid API):** Uses a billing-enabled Gemini AI Studio key or Vertex AI GCP Project ID.
-   - **`fal_ai` (Paid API):** Uses a `fal.ai` API key (Veo 3 / Kling).
-   - **`inhouse_animated` (\$0 Free):** Fast 2.5D Pillow isometric fallback.
-   - **Manual Upload:** Upload custom `.mp4` clips (`1.mp4` .. `N.mp4`) generated externally (e.g., from Gemini web).
-5. **Module 5 — Voiceover & Sync Studio (`modules/module5_voiceover.py`)**
-   - Generates free neural voiceovers per scene using `edge-tts` and checks whether each narration fits its clip window.
-6. **Module 6 — 1-Click Render (`modules/module6_render.py`)**
-   - Crossfades all clips (`xfade`), syncs and overlays narration (`pydub` + `atempo` fit), applies the circular `DistributedCraft` watermark, and exports both **16:9 YouTube** (`*_youtube_16x9.mp4`) and **9:16 Reels/Shorts** (`*_reels_9x16.mp4`).
-7. **Module 7 — Critic & Fixer QA Loop (`modules/module7_qa.py`)**
-   - Runs FFmpeg `silencedetect` (`>2.5s` gaps), duration checks, and LLM technical accuracy review, then auto-patches and re-renders.
-8. **Module 8 — Packaging & Channel Memory (`modules/module8_package.py`)**
-   - Outputs YouTube title, description, tags, Instagram caption, and saves approved topics to `data/history.json`.
+### 1. Token-Based Workspace & PostgreSQL State Tracking
+- Lightweight **token access** (`POST /api/auth/token`, `X-User-Token` header) backed by **PostgreSQL** (`users`, `user_api_keys`, `project_states`, `activities` in `core/db.py`).
+- **Project Lifecycle Tracking:** Every action automatically updates project state (`next_to_work_on` → `working_on` → `qa_fixed` → `live`) or lets you promote projects via `POST /api/projects/state`.
+- **Priority Dashboard:** Surfaces **Live on YouTube**, **Working On**, and **QA Fixed** videos at the top (`GET /api/dashboard`), followed by **What to Work On Next**, user action history, and QA achievement stats.
+- **Multi-Provider API Keys (`modules/settings.py`):** Per-token key storage for Google AI Studio (`gemini`), Pixabay, Stock media, fal.ai, and Vertex AI project IDs.
+
+### 2. Modular Video Pipeline (`modules/`)
+1. **Trend & Video Radar (`module1_trends.py`)** — Scans trending topics (Google News RSS) and trending YouTube videos (`yt-dlp`) for a target niche/context.
+2. **Content Gap & Demand Agent (`module2_gaps.py`)** — Identifies high-demand uncovered topics and queues selected gaps as `next_to_work_on`.
+3. **Dynamic Script & Prompt Synthesizer (`module3_script.py`)** — Generates 1–10 minute scripts split into ~10-second beats with scene prompts.
+4. **Retention Simulator (`module_retention.py`)** — Scores script hooks and retention drops (`0–100`) before rendering.
+5. **Scene Visuals Generator (`module4_visuals.py` + `threejs_renderer.py`)** — Supports free local dark-obsidian **Three.js WebGL (`threejs_3d`)** rendering via headless Chrome + FFmpeg, 2.5D Pillow fallback (`inhouse_animated`), manual `.mp4` clip uploads, or optional paid APIs (`gemini_veo`, `fal_ai`).
+6. **Voiceover & Sync Studio (`module5_voiceover.py`)** — Generates neural narration per scene via `edge-tts` with customizable pronunciation lexicon (`data/lexicon.json`) and clip-duration sync checks.
+7. **1-Click Render (`module6_render.py`)** — Applies `xfade` transitions, audio loudness/pacing alignment, BGM mixing, and exports **16:9 YouTube** and **9:16 Reels/Shorts** MP4s.
+8. **Critic & Fixer QA Loop (`module7_qa.py`)** — Checks audio silence/gaps (`silencedetect`), duration/sync, and technical content, then runs automated fixes and comparison outputs (`qa_fixed`).
+9. **Packaging, Thumbnail Lab & Memory (`module8_package.py`, `module_packaging_ai.py`, `module_thumbnail.py`)** — Generates YouTube SEO titles/descriptions/tags, Instagram captions, multi-option thumbnails, ZIP bundle exports, and marks approved releases as `live`.
+10. **Rapid Media Tools (`module_tools.py`)** — Standalone **Auto-Captioner** (`whisper` + `pysubs2` animated `.ass` subtitles in Obsidian/Hormozi/Podcast styles), **Ratio Converter** (`9:16`, `16:9`, `1:1` with blurred backdrop/obsidian pad/crop fill), and **AI Voice Studio** (free `edge-tts` voices with pronunciation lexicon + Gemini TTS).
+
+### 3. Local Remotion + Three.js 3D Engine (`video_engine/` & `pipeline/`)
+- **Deterministic 3D Compositions (`video_engine/`):** Dual-aspect Remotion compositions (`FullVideo16x9` at `1920x1080` @ 30fps and `ReelShort9x16` at `1080x1920` @ 30fps) driven by Zod-validated `scene.json` (`video_engine/src/schema.ts`).
+- **Reusable Dark-Obsidian 3D Kit (`video_engine/src/components/`):** `PerspectiveGrid`, `GlassServerNode`, `DatabaseCylinder`, `PacketBeam`, `FailoverX`, `ShieldRing`, `HudBanner`, and `CaptionBar`.
+- **Standalone Local CLI Adapters (`pipeline/`):**
+  - `pipeline/scene_generator.py` — Converts `inputs/*.md` notes into `scene.json` via Gemini (`gemini-2.5-flash`) or local Ollama (`qwen2.5:7b`).
+  - `pipeline/kokoro_tts.py` — Offline Kokoro v1.0 `.wav` voiceover adapter.
+  - `pipeline/whisperx_align.py` — Offline `faster-whisper` word-level `timestamps.json` generator.
 
 ---
 
@@ -33,61 +38,107 @@
 
 ```text
 CraftStudio/
-├── app.py                     # FastAPI entrypoint, static mounts, router wiring
-├── start.sh                   # Launches uvicorn on 127.0.0.1:8090
-├── threejs_renderer.py        # Headless Chrome + Three.js WebGL 3D video renderer
+├── app.py                        # FastAPI entrypoint, static mounts & router registration
+├── start.sh                      # Launches uvicorn on 127.0.0.1:8090
+├── threejs_renderer.py           # Headless Chrome + Three.js WebGL scene renderer
+├── .env.example                  # Sample config for pipeline/ (LLM_BACKEND, Kokoro, WhisperX)
+├── .agents/skills/
+│   └── remotion_3d_style.md      # Internal visual contract & 3D render guardrails for AI agents
 ├── core/
-│   ├── config.py              # Paths, settings/history helpers, ffprobe_duration
-│   ├── llm.py                 # Free-first LLM cascade (Ollama qwen2.5:7b -> Gemini API)
-│   └── schemas.py             # Pydantic request models
+│   ├── config.py                 # Workspace paths, media helpers & ffprobe duration
+│   ├── db.py                     # PostgreSQL schema & user/key/project_state/activity queries
+│   ├── director_fx.py            # Visual effects & director helpers
+│   ├── llm.py                    # Free-first LLM cascade (Ollama -> Gemini API)
+│   ├── media_accel.py            # Media/FFmpeg acceleration utilities
+│   └── schemas.py                # Pydantic request models
 ├── modules/
-│   ├── settings.py            # GET/POST /api/settings (API keys & Vertex project)
-│   ├── module1_trends.py      # Step 1
-│   ├── module2_gaps.py        # Step 2
-│   ├── module3_script.py      # Step 3
-│   ├── module4_visuals.py     # Step 4
-│   ├── module5_voiceover.py   # Step 5
-│   ├── module6_render.py      # Step 6
-│   ├── module7_qa.py          # Step 7
-│   └── module8_package.py     # Step 8 & /api/history
-├── static/
-│   ├── index.html             # 8-module dark-obsidian dashboard UI
-│   └── vendor/three.min.js    # Local offline Three.js bundle
-├── data/                      # Runtime settings.json & history.json
-└── projects/                  # Per-project clips, audio, plan.json, and renders
+│   ├── auth_activities.py        # Token auth, /api/dashboard & /api/projects/state
+│   ├── settings.py               # GET/POST /api/settings (PostgreSQL per-token API keys)
+│   ├── module1_trends.py         # Trend & Video Radar
+│   ├── module2_gaps.py           # Content Gap & Demand Agent
+│   ├── module3_script.py         # Script & Prompt Synthesizer
+│   ├── module4_visuals.py        # Visual Generator & Clip Upload
+│   ├── module5_voiceover.py      # Voiceover & Sync Studio
+│   ├── module6_render.py         # 16:9 / 9:16 Render & BGM Mix
+│   ├── module7_qa.py             # Critic & Fixer QA Loop
+│   ├── module8_package.py        # Packaging, Export & History
+│   ├── module_retention.py       # Retention Simulator
+│   ├── module_packaging_ai.py    # AI Title/SEO Suggestions
+│   ├── module_thumbnail.py       # Thumbnail Generator
+│   └── module_tools.py           # Auto-Captioner, Ratio Converter & AI Voice Studio
+├── pipeline/                     # Standalone CLI adapters (scene_generator, kokoro_tts, whisperx_align)
+├── video_engine/                 # Remotion + Three.js TypeScript 3D video engine
+├── inputs/                       # Technical notes (e.g. redis_cluster_notes.md) for scene_generator.py
+├── static/                       # Web dashboard UI (index.html) & local assets
+├── tests/
+│   └── test_studio_e2e.py        # FastAPI TestClient + PostgreSQL E2E tests
+├── data/                         # Runtime lexicon/BGM cache (gitignored)
+└── projects/                     # Per-project generated clips, audio & renders (gitignored)
 ```
 
 ---
 
 ## Prerequisites
 
-- **Python 3.12 virtualenv** at `../AI-Content-Studio/.venv` containing:
-  - `fastapi`, `uvicorn`, `pydantic`, `pillow`, `pydub`, `edge-tts`, `yt-dlp`, `playwright`, `google-genai`
-- **System tools:**
-  - `ffmpeg` and `ffprobe` on `PATH`
-  - **Google Chrome** (used by Playwright with SwiftShader WebGL for `threejs_3d` rendering)
-- **Optional AI backends:**
-  - **Local Ollama (`http://127.0.0.1:11434`)** with `qwen2.5:7b` for \$0 script/gap/QA LLM calls
-  - **Optional Paid Keys** (configurable in UI via **⚙ API Keys & Providers**, stored in `data/settings.json`):
-    - `gemini_api_key` / `vertex_project_id` (requires billing-enabled AI Studio or Vertex AI for Veo)
-    - `fal_api_key` (for `fal.ai` video generation)
+- **Python 3.12** virtualenv (default in `start.sh`: `../AI-Content-Studio/.venv`) with FastAPI, Uvicorn, `psycopg2`, `pydantic`, `pillow`, `pydub`, `edge-tts`, `yt-dlp`, `playwright`, `google-genai`, and `pytest`.
+- **PostgreSQL** running locally:
+  - Uses `DATABASE_URL` if set, otherwise defaults to `dbname=craftstudio user=nitanshu`.
+  - Tables (`users`, `user_api_keys`, `project_states`, `activities`) are created automatically on startup via `init_db()`.
+- **System Tools:** `ffmpeg` and `ffprobe` on `PATH`, plus **Google Chrome** for Three.js WebGL rendering.
+- **Node.js & npm** (only required for `video_engine/` Remotion rendering).
+- **Optional Local AI / TTS:**
+  - **Ollama** (`http://127.0.0.1:11434`, e.g. `qwen2.5:7b`) for free local LLM calls.
+  - For `pipeline/` local audio/alignment: `kokoro`, `soundfile`, and `faster-whisper`.
 
 ---
 
-## How to Start the Server
+## Getting Started
 
+### 1. Configure Environment (Optional for `pipeline/`)
+```bash
+cd /home/nitanshu/workspace/YoutubeChannels/CraftStudio
+cp .env.example .env
+# Edit .env to set LLM_BACKEND=ollama or your GEMINI_API_KEY
+```
+
+### 2. Start the Web Studio (`http://127.0.0.1:8090`)
 ```bash
 cd /home/nitanshu/workspace/YoutubeChannels/CraftStudio
 ./start.sh
 ```
-
-Or run `uvicorn` directly:
-
+Or launch Uvicorn directly:
 ```bash
 /home/nitanshu/workspace/YoutubeChannels/AI-Content-Studio/.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8090
 ```
 
-Once running:
+Endpoints once running:
 - **Dashboard UI:** `http://127.0.0.1:8090/`
 - **Health Check:** `http://127.0.0.1:8090/api/health`
-- **API Docs (Swagger):** `http://127.0.0.1:8090/docs`
+- **Swagger API Docs:** `http://127.0.0.1:8090/docs`
+
+### 3. Run the Remotion 3D Engine (`video_engine/`)
+```bash
+cd /home/nitanshu/workspace/YoutubeChannels/CraftStudio/video_engine
+npm install
+npm run typecheck      # Verify TypeScript types
+npm run studio         # Open Remotion Studio preview
+npm run render:all     # Render output/full_video_16x9.mp4 & output/reel_short_9x16.mp4 sequentially
+```
+*(Or render individually with `npm run render:16x9` / `npm run render:9x16`.)*
+
+### 4. Run Standalone CLI Scene Generator (`pipeline/`)
+```bash
+cd /home/nitanshu/workspace/YoutubeChannels/CraftStudio
+/home/nitanshu/workspace/YoutubeChannels/AI-Content-Studio/.venv/bin/python pipeline/scene_generator.py inputs/redis_cluster_notes.md video_engine/src/sample/scene.json
+```
+
+---
+
+## Verification & Tests
+
+Run the E2E test suite (verifies PostgreSQL health, token auth, multi-provider keys, project state transitions, dashboard priority ordering, and retention scoring):
+
+```bash
+cd /home/nitanshu/workspace/YoutubeChannels/CraftStudio
+/home/nitanshu/workspace/YoutubeChannels/AI-Content-Studio/.venv/bin/pytest -v tests/test_studio_e2e.py
+```

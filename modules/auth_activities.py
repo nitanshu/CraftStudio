@@ -274,9 +274,19 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
 
     # Spotlight uses persisted state order first (newest updated always on top!)
     live_vid = None
-    if live_states and live_states[0].get("video_url"):
+    if live_states and (live_states[0].get("youtube_url") or live_states[0].get("video_url")):
         ls0 = live_states[0]
-        live_vid = {"title": ls0["title"], "url": ls0["video_url"], "filename": os.path.basename(ls0["video_url"]), "slug": ls0["slug"], "updated_at": ls0["updated_at"], "size_mb": ""}
+        v_url = ls0.get("video_url") or ""
+        yt_url = ls0.get("youtube_url") or ""
+        live_vid = {
+            "title": ls0["title"],
+            "url": v_url,
+            "youtube_url": yt_url,
+            "filename": os.path.basename(v_url) if v_url else "YouTube Live",
+            "slug": ls0["slug"],
+            "updated_at": ls0["updated_at"],
+            "size_mb": "",
+        }
     if not live_vid:
         live_vid = next((v for v in built_videos if v["filename"] == "redis_cluster_final.mp4"), None)
 
@@ -293,6 +303,44 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
     for s in recent_searches:
         s["used"] = s["context"].strip().lower() in used_contexts
 
+    # 7. Trending Videos (latest scanned videos) + Activity Chart Series (for Highcharts)
+    trending_videos = []
+    trend_acts = get_activities(tok, limit=10, module="module1_trends")
+    for ta in trend_acts:
+        vids = (ta.get("payload") or {}).get("videos") or []
+        for tv in vids:
+            if tv.get("title"):
+                trending_videos.append(tv)
+        if len(trending_videos) >= 6:
+            break
+
+    all_acts = get_activities(tok, limit=150)
+    buckets = {}
+    for act in reversed(all_acts):
+        day = (act.get("created_at") or "")[:10] or "today"
+        b = buckets.setdefault(day, {"searches": 0, "gaps": 0, "scripts": 0, "fixes": 0})
+        m = act.get("module") or ""
+        if m == "module1_trends":
+            b["searches"] += 1
+        elif m == "module2_gaps":
+            b["gaps"] += 1
+        elif m == "module3_script":
+            b["scripts"] += 1
+        elif m == "module7_qa" and act.get("action") == "fixer_patch":
+            b["fixes"] += 1
+
+    days_sorted = sorted(buckets.keys())[-7:]
+    chart_series = {
+        "categories": days_sorted or ["Today"],
+        "searches": [buckets[k]["searches"] for k in days_sorted] if days_sorted else [len(recent_searches)],
+        "gaps": [buckets[k]["gaps"] for k in days_sorted] if days_sorted else [len(recent_gaps)],
+        "scripts": [buckets[k]["scripts"] for k in days_sorted] if days_sorted else [len(recent_topics)],
+        "fixes": [buckets[k]["fixes"] for k in days_sorted] if days_sorted else [achievements["videos_fixed"]],
+    }
+
+    from modules.module_social import get_formatted_social_status
+    social_stats = get_formatted_social_status(tok)
+
     return {
         "user": user,
         "live_videos": live_states,
@@ -303,6 +351,9 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
         "recent_gaps": recent_gaps,
         "recent_topics": recent_topics,
         "built_videos": built_videos,
+        "trending_videos": trending_videos[:6],
+        "chart_series": chart_series,
+        "social_stats": social_stats,
         "spotlight": {
             "live": live_vid,
             "fixed": fixed_vid,
