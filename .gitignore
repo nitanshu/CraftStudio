@@ -18,12 +18,12 @@ htmlcov/
 
 # Node.js, Remotion, HyperFrames & Revideo engine dependencies/builds/outputs
 **/node_modules/
-video_engine/.remotion/
-video_engine/dist/
-video_engine/build/
-video_engine/output/*.mp4
-video_engine/output/*.wav
-video_engine/output/*.json
+engines/remotion/.remotion/
+engines/remotion/dist/
+engines/remotion/build/
+engines/remotion/output/*.mp4
+engines/remotion/output/*.wav
+engines/remotion/output/*.json
 engines/*/node_modules/
 engines/*/public/
 engines/*/dist/
@@ -39,6 +39,7 @@ npm-debug.log*
 # HyperFrames external installed skills & lockfile (installed locally via npx skills add)
 skills-lock.json
 .agents/skills/agent-wrapped/
+.agents/skills/explainroo/
 .agents/skills/figma/
 .agents/skills/hyperframes/
 .agents/skills/hyperframes-cli/

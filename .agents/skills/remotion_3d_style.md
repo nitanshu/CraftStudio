@@ -18,8 +18,8 @@
 - **Single-Header Anti-Overlap Rule:** `hudStages` intervals `[startSec, endSec)` MUST NOT overlap. `HudBanner` renders at most **one** active header at any frame.
 
 ## 3. `scene.json` Contract & Reusable Components
-Agents should generate `scene.json` (validated by `SceneConfigSchema` in `video_engine/src/schema.ts`) instead of writing raw shaders from scratch.
-- **Reusable Components (`video_engine/src/components/`):**
+Agents should generate `scene.json` (validated by `SceneConfigSchema` in `engines/remotion/src/schema.ts`) instead of writing raw shaders from scratch.
+- **Reusable Components (`engines/remotion/src/components/`):**
   1. `PerspectiveGrid` — dark subtle 3D floor grid
   2. `GlassServerNode` — frosted glass cube (`MeshPhysicalMaterial`) + rim + `<Html>` label
   3. `DatabaseCylinder` — 3D database cylinder with glowing platter rings

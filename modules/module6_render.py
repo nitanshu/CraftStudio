@@ -426,7 +426,7 @@ def preview_across_engines(req: PreviewEnginesReq, x_user_token: Optional[str] =
                 spec = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=sidx, durations=durs, audio_path=audio_src, fps=30)
                 render_with_engine(eng, spec, out_path, aspect_ratio=ar, fps=30, audio_path=audio_src)
             else:
-                from threejs_renderer import render_threejs_scene_clip
+                from engines.three_webgl import render_threejs_scene_clip
 
                 raw_vid = os.path.join(pdir, f"_tmp_3d_prev_{ar_tag}.mp4")
                 render_threejs_scene_clip(sc, plan.get("topic", req.slug), raw_vid, dur_s=dur)

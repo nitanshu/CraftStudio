@@ -9,7 +9,8 @@ import os
 import subprocess
 from typing import Optional
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+from core.config import BASE_DIR
+
 THREE_JS_PATH = os.path.join(BASE_DIR, "static", "vendor", "three.min.js")
 
 
@@ -355,3 +356,50 @@ def render_threejs_scene_clip(scene: dict, topic: str, out_mp4: str, dur_s: floa
         _, stderr = proc.communicate()
         if proc.returncode != 0:
             raise RuntimeError(f"FFmpeg encode failed: {stderr.decode('utf-8', errors='ignore')[-400:]}")
+
+
+
+def render_threejs_video(
+    scene_spec: dict,
+    out_mp4: str,
+    aspect_ratio: str = "16:9",
+    fps: int = 24,
+    audio_path: str = "",
+) -> dict:
+    """Uniform engine-router wrapper matching HyperFrames & Revideo adapters."""
+    from engines.scene_schema import build_scene_payload
+
+    normalized = build_scene_payload(scene_spec, aspect_ratio=aspect_ratio, fps=fps, audio_path=audio_path)
+    out_abs = os.path.abspath(out_mp4)
+    os.makedirs(os.path.dirname(out_abs), exist_ok=True)
+    scenes = normalized.get("scenes") or [{}]
+    first_sc = scenes[0]
+    dur_s = float(normalized.get("durationSeconds") or first_sc.get("durationSeconds") or 8.0)
+    raw_mp4 = out_abs if (aspect_ratio != "9:16" and not audio_path) else out_abs + "._raw3d.mp4"
+    render_threejs_scene_clip(
+        {
+            "visual_prompt": first_sc.get("prompt") or first_sc.get("title") or "",
+            "narration": first_sc.get("caption") or normalized.get("subtitle") or "",
+        },
+        normalized.get("topic") or "System Design",
+        raw_mp4,
+        dur_s=dur_s,
+        fps=int(fps or 24),
+    )
+    if raw_mp4 != out_abs:
+        vf = "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=#07080c" if aspect_ratio == "9:16" else "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=#07080c"
+        cmd = ["ffmpeg", "-y", "-i", raw_mp4]
+        if audio_path and os.path.exists(audio_path):
+            cmd += ["-i", audio_path, "-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", out_abs]
+        else:
+            cmd += ["-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", out_abs]
+        subprocess.run(cmd, check=True, capture_output=True)
+        if os.path.exists(raw_mp4):
+            os.remove(raw_mp4)
+    return {
+        "engine": "three_webgl",
+        "out_mp4": out_abs,
+        "aspect_ratio": aspect_ratio,
+        "width": 1080 if aspect_ratio == "9:16" else 1920,
+        "height": 1920 if aspect_ratio == "9:16" else 1080,
+    }

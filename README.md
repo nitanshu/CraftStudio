@@ -17,16 +17,16 @@
 2. **Content Gap & Demand Agent (`module2_gaps.py`)** — Identifies high-demand uncovered topics and queues selected gaps as `next_to_work_on`.
 3. **Dynamic Script & Prompt Synthesizer (`module3_script.py`)** — Generates 1–10 minute scripts split into ~10-second beats with scene prompts.
 4. **Retention Simulator (`module_retention.py`)** — Scores script hooks and retention drops (`0–100`) before rendering.
-5. **Scene Visuals Generator (`module4_visuals.py` + `threejs_renderer.py`)** — Supports free local dark-obsidian **Three.js WebGL (`threejs_3d`)** rendering via headless Chrome + FFmpeg, 2.5D Pillow fallback (`inhouse_animated`), manual `.mp4` clip uploads, or optional paid APIs (`gemini_veo`, `fal_ai`).
+5. **Scene Visuals Generator (`module4_visuals.py` + `engines/three_webgl/`)** — Supports free local dark-obsidian **Three.js WebGL (`three_webgl`)** rendering via headless Chrome + FFmpeg, 2.5D Pillow fallback (`inhouse_animated`), manual `.mp4` clip uploads, or optional paid APIs (`gemini_veo`, `fal_ai`).
 6. **Voiceover & Sync Studio (`module5_voiceover.py`)** — Generates neural narration per scene via `edge-tts` with customizable pronunciation lexicon (`data/lexicon.json`) and clip-duration sync checks.
 7. **1-Click Render (`module6_render.py`)** — Applies `xfade` transitions, audio loudness/pacing alignment, BGM mixing, and exports **16:9 YouTube** and **9:16 Reels/Shorts** MP4s.
 8. **Critic & Fixer QA Loop (`module7_qa.py`)** — Checks audio silence/gaps (`silencedetect`), duration/sync, and technical content, then runs automated fixes and comparison outputs (`qa_fixed`).
 9. **Packaging, Thumbnail Lab & Memory (`module8_package.py`, `module_packaging_ai.py`, `module_thumbnail.py`)** — Generates YouTube SEO titles/descriptions/tags, Instagram captions, multi-option thumbnails, ZIP bundle exports, and marks approved releases as `live`.
 10. **Rapid Media Tools (`module_tools.py`)** — Standalone **Auto-Captioner** (`whisper` + `pysubs2` animated `.ass` subtitles in Obsidian/Hormozi/Podcast styles), **Ratio Converter** (`9:16`, `16:9`, `1:1` with blurred backdrop/obsidian pad/crop fill), and **AI Voice Studio** (free `edge-tts` voices with pronunciation lexicon + Gemini TTS).
 
-### 3. Local Remotion + Three.js 3D Engine (`video_engine/` & `pipeline/`)
-- **Deterministic 3D Compositions (`video_engine/`):** Dual-aspect Remotion compositions (`FullVideo16x9` at `1920x1080` @ 30fps and `ReelShort9x16` at `1080x1920` @ 30fps) driven by Zod-validated `scene.json` (`video_engine/src/schema.ts`).
-- **Reusable Dark-Obsidian 3D Kit (`video_engine/src/components/`):** `PerspectiveGrid`, `GlassServerNode`, `DatabaseCylinder`, `PacketBeam`, `FailoverX`, `ShieldRing`, `HudBanner`, and `CaptionBar`.
+### 3. Local Remotion + Three.js 3D Engine (`engines/remotion/` & `pipeline/`)
+- **Deterministic 3D Compositions (`engines/remotion/`):** Dual-aspect Remotion compositions (`FullVideo16x9` at `1920x1080` @ 30fps and `ReelShort9x16` at `1080x1920` @ 30fps) driven by Zod-validated `scene.json` (`engines/remotion/src/schema.ts`).
+- **Reusable Dark-Obsidian 3D Kit (`engines/remotion/src/components/`):** `PerspectiveGrid`, `GlassServerNode`, `DatabaseCylinder`, `PacketBeam`, `FailoverX`, `ShieldRing`, `HudBanner`, and `CaptionBar`.
 - **Standalone Local CLI Adapters (`pipeline/`):**
   - `pipeline/scene_generator.py` — Converts `inputs/*.md` notes into `scene.json` via Gemini (`gemini-2.5-flash`) or local Ollama (`qwen2.5:7b`).
   - `pipeline/kokoro_tts.py` — Offline Kokoro v1.0 `.wav` voiceover adapter.
@@ -40,7 +40,7 @@
 CraftStudio/
 ├── app.py                        # FastAPI entrypoint, static mounts & router registration
 ├── start.sh                      # Launches uvicorn on 127.0.0.1:8090
-├── threejs_renderer.py           # Headless Chrome + Three.js WebGL scene renderer
+├── engines/                      # Parallel video engine adapters (three_webgl, remotion, hyperframes, revideo, explainroo)
 ├── .env.example                  # Sample config for pipeline/ (LLM_BACKEND, Kokoro, WhisperX)
 ├── .agents/skills/
 │   └── remotion_3d_style.md      # Internal visual contract & 3D render guardrails for AI agents
@@ -67,7 +67,6 @@ CraftStudio/
 │   ├── module_thumbnail.py       # Thumbnail Generator
 │   └── module_tools.py           # Auto-Captioner, Ratio Converter & AI Voice Studio
 ├── pipeline/                     # Standalone CLI adapters (scene_generator, kokoro_tts, whisperx_align)
-├── video_engine/                 # Remotion + Three.js TypeScript 3D video engine
 ├── inputs/                       # Technical notes (e.g. redis_cluster_notes.md) for scene_generator.py
 ├── static/                       # Web dashboard UI (index.html) & local assets
 ├── tests/
@@ -85,7 +84,7 @@ CraftStudio/
   - Uses `DATABASE_URL` if set, otherwise defaults to `dbname=craftstudio user=nitanshu`.
   - Tables (`users`, `user_api_keys`, `project_states`, `activities`) are created automatically on startup via `init_db()`.
 - **System Tools:** `ffmpeg` and `ffprobe` on `PATH`, plus **Google Chrome** for Three.js WebGL rendering.
-- **Node.js & npm** (only required for `video_engine/` Remotion rendering).
+- **Node.js & npm** (for `engines/remotion/`, `engines/hyperframes/`, and `engines/revideo/` rendering).
 - **Optional Local AI / TTS:**
   - **Ollama** (`http://127.0.0.1:11434`, e.g. `qwen2.5:7b`) for free local LLM calls.
   - For `pipeline/` local audio/alignment: `kokoro`, `soundfile`, and `faster-whisper`.
@@ -116,9 +115,9 @@ Endpoints once running:
 - **Health Check:** `http://127.0.0.1:8090/api/health`
 - **Swagger API Docs:** `http://127.0.0.1:8090/docs`
 
-### 3. Run the Remotion 3D Engine (`video_engine/`)
+### 3. Run the Remotion 3D Engine (`engines/remotion/`)
 ```bash
-cd /home/nitanshu/workspace/YoutubeChannels/CraftStudio/video_engine
+cd /home/nitanshu/workspace/YoutubeChannels/CraftStudio/engines/remotion
 npm install
 npm run typecheck      # Verify TypeScript types
 npm run studio         # Open Remotion Studio preview
@@ -129,7 +128,7 @@ npm run render:all     # Render output/full_video_16x9.mp4 & output/reel_short_9
 ### 4. Run Standalone CLI Scene Generator (`pipeline/`)
 ```bash
 cd /home/nitanshu/workspace/YoutubeChannels/CraftStudio
-/home/nitanshu/workspace/YoutubeChannels/AI-Content-Studio/.venv/bin/python pipeline/scene_generator.py inputs/redis_cluster_notes.md video_engine/src/sample/scene.json
+/home/nitanshu/workspace/YoutubeChannels/AI-Content-Studio/.venv/bin/python pipeline/scene_generator.py inputs/redis_cluster_notes.md engines/remotion/src/sample/scene.json
 ```
 
 ---

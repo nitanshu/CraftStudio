@@ -542,3 +542,53 @@ def test_saved_scripts_and_voiceover_persistence():
         assert len(det2["engine_renders"]) == 2
     finally:
         shutil.rmtree(pdir, ignore_errors=True)
+
+
+def test_simple_video_explainroo_preview_and_author():
+    from engines.explainroo import build_explainroo_files
+
+    h = {"X-User-Token": "e2e_test_tok_1"}
+    hc = client.get("/api/settings/health-check", headers=h)
+    assert hc.status_code == 200, hc.text
+    checks = hc.json().get("checks", [])
+    assert any(c.get("id") == "explainroo" and c.get("ready") for c in checks)
+
+    opts = client.get("/api/simple-video/options", headers=h)
+    assert opts.status_code == 200, opts.text
+    odata = opts.json()
+    assert odata["ready"] is True
+    assert odata["default_theme"] == "studio"
+    assert odata["default_aspect"] == "16:9"
+    assert "studio" in odata["looks"]
+
+    built = build_explainroo_files(
+        topic="Consistent Hashing Ring Explained",
+        content="Nodes sit on a hash ring from 0 to 2^32 - 1. Virtual nodes balance load and limit key movement to K/N keys.",
+        angle="Zero-downtime distributed caching",
+        target_seconds=45,
+    )
+    assert "[#" in built["script_md"]
+    assert "./format.js" in built["scenes_js"]
+
+    prev = client.post("/api/simple-video/preview-script", headers=h, json={
+        "topic": "Explainroo Test Preview",
+        "content": "Cache aside pattern reduces database load while keeping latency under 5ms.",
+        "target_seconds": 45,
+    })
+    assert prev.status_code == 200, prev.text
+    pdata = prev.json()
+    assert "[#" in pdata["script_md"]
+    assert "export default" in pdata["scenes_js"]
+
+    index_html = client.get("/").text
+    assert 'id="view-simple"' in index_html
+    assert 'value="explainroo"' in index_html
+    assert 'id="simpleLivePanel"' in index_html
+    assert 'requestRenderConfirm(' not in index_html
+
+    hist = client.get("/api/simple-video/history", headers=h)
+    assert hist.status_code == 200, hist.text
+    hdata = hist.json()
+    assert isinstance(hdata.get("items"), list)
+    assert len(hdata.get("samples") or []) >= 1
+

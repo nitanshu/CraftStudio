@@ -18,7 +18,7 @@ const jobs = [
 
 // Sequential render keeps 6 GB VRAM / 16 GB RAM safe from OOM
 for (const job of jobs) {
-  console.log(`\n[video_engine] Rendering ${job.comp} -> ${job.out}`);
+  console.log(`\n[engines/remotion] Rendering ${job.comp} -> ${job.out}`);
   execFileSync(
     "npx",
     [
@@ -35,5 +35,5 @@ for (const job of jobs) {
   );
 }
 
-console.log("\n[video_engine] Done! Outputs:");
+console.log("\n[engines/remotion] Done! Outputs:");
 for (const job of jobs) console.log(" -", job.out);

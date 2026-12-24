@@ -913,6 +913,153 @@
           <div id="analyzerResult" class="hidden space-y-4"></div>
         </div>
 
+        <!-- VIEW: Simple YouTube Video (Explainroo Engine) -->
+        <div id="view-simple" class="view hidden space-y-5 text-xs pb-8">
+          <div class="glass-card p-5 space-y-4 border-teal-500/25">
+            <div class="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-3">
+              <div>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/25 text-[10px] font-bold uppercase tracking-wider mb-1.5">
+                  🎬 Explainroo Local Engine • Kokoro 82M + Whisper + Rough.js Canvas
+                </div>
+                <h2 class="text-lg font-extrabold text-white">Simple YouTube Video</h2>
+                <p class="text-[11px] text-zinc-400 mt-0.5">Paste a topic and raw notes or script content below — generates synced narration, procedural hand-drawn diagrams, subtitles, chapters, and music completely locally (\$0 API cost).</p>
+              </div>
+              <button onclick="importCurrentScriptToSimple()" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold text-[11px]">
+                📥 Import Current Script / Notes
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <div>
+                <label class="block font-semibold text-zinc-300 mb-1">Video Topic / Title</label>
+                <input id="simpleTopicInput" type="text" placeholder="e.g. How Consistent Hashing Works" class="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400" />
+              </div>
+              <div>
+                <label class="block font-semibold text-zinc-300 mb-1">Hook Angle / Focus (Optional)</label>
+                <input id="simpleAngleInput" type="text" placeholder="e.g. Visual first-principles breakdown for engineers" class="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block font-semibold text-zinc-300 mb-1">Raw Content, Facts &amp; Key Points</label>
+              <textarea id="simpleContentInput" rows="5" placeholder="Paste rough notes, architecture facts, bullet points, or a full explanation. Explainroo will pace the script, match visuals to cues, generate voiceover, and render an explainer video right away..." class="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400"></textarea>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+              <div>
+                <label class="block font-semibold text-zinc-300 mb-1">Visual Look</label>
+                <select id="simpleThemeSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100">
+                  <option value="studio" selected>Studio (Dark Slate)</option>
+                  <option value="paper">Paper (Warm Sketch)</option>
+                  <option value="clean">Clean (Crisp White)</option>
+                  <option value="chalk">Chalkboard</option>
+                  <option value="blueprint">Blueprint</option>
+                  <option value="midnight">Midnight</option>
+                  <option value="editorial">Editorial</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-semibold text-zinc-300 mb-1">Aspect Ratio</label>
+                <select id="simpleAspectSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100">
+                  <option value="16:9" selected>YouTube 16:9 (1080p)</option>
+                  <option value="9:16">Shorts / Reel 9:16</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-semibold text-zinc-300 mb-1">Kokoro Voice</label>
+                <select id="simpleVoiceSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100">
+                  <option value="af_heart" selected>Heart (Warm Female)</option>
+                  <option value="am_michael">Michael (Clear Male)</option>
+                  <option value="am_fenrir">Fenrir (Deep Male)</option>
+                  <option value="bf_emma">Emma (British Female)</option>
+                  <option value="bm_george">George (British Male)</option>
+                  <option value="af_bella">Bella (Crisp Female)</option>
+                  <option value="af_nova">Nova (Energetic Female)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-semibold text-zinc-300 mb-1">Target Length</label>
+                <select id="simpleDurationSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100">
+                  <option value="45">~45 sec (Crisp)</option>
+                  <option value="60" selected>~60 sec (Standard)</option>
+                  <option value="90">~90 sec (Detailed)</option>
+                  <option value="120">~120 sec (Deep Dive)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-semibold text-zinc-300 mb-1">Render Quality</label>
+                <select id="simpleQualitySelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100">
+                  <option value="fast" selected>Fast (Quick Preview)</option>
+                  <option value="final">Final (Max Crispness)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <button id="simpleDraftBtn" onclick="previewSimpleScript()" class="busy-lock px-4 py-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-xs">
+                ✍️ Draft script.md &amp; scenes.js
+              </button>
+              <button id="simpleRenderBtn" onclick="generateSimpleVideoNow()" class="busy-lock px-5 py-2.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold text-xs shadow-lg shadow-teal-500/20">
+                ⚡ Generate Simple Video Now
+              </button>
+              <label class="inline-flex items-center gap-2 text-[11px] text-zinc-300 cursor-pointer ml-auto">
+                <input id="simpleUseEditedFiles" type="checkbox" class="rounded bg-[#09090b] border-white/20 text-teal-400" />
+                <span>Use edited script.md &amp; scenes.js below</span>
+              </label>
+            </div>
+
+            <div id="simpleStatusBox" class="hidden p-3 rounded-lg bg-[#09090b] border border-teal-500/30 text-teal-200 mono text-[11px]"></div>
+
+            <div id="simpleLivePanel" class="hidden glass-card-inner p-3.5 space-y-2.5 border border-teal-500/30">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span id="simpleLiveSpinner" class="inline-block w-3 h-3 rounded-full border-2 border-teal-400 border-t-transparent animate-spin"></span>
+                  <span id="simpleLiveStage" class="font-bold text-teal-300 text-xs">Starting Explainroo...</span>
+                </div>
+                <span id="simpleLivePct" class="mono text-[11px] text-zinc-300 font-bold">5%</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div id="simpleLiveBar" class="h-full bg-teal-400 transition-all duration-300" style="width:5%"></div>
+              </div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Live Render Execution Logs</div>
+              <pre id="simpleLiveLogs" class="mono text-[11px] text-zinc-300 bg-[#09090b] border border-white/10 rounded-lg p-2.5 max-h-44 overflow-y-auto whitespace-pre-wrap leading-relaxed"></pre>
+            </div>
+
+            <details id="simpleFilesPanel" class="glass-card-inner p-3">
+              <summary class="cursor-pointer font-bold text-zinc-300 select-none">📝 Inspect / Edit Explainroo Source Files (script.md &amp; scenes.js)</summary>
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 mt-3">
+                <div>
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">script.md (Voiceover + [#cue] markers)</div>
+                  <textarea id="simpleScriptMd" rows="12" placeholder="Click 'Draft script.md &amp; scenes.js' to inspect or edit narration cues..." class="w-full p-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-200 mono text-[11px] focus:outline-none focus:border-teal-400"></textarea>
+                </div>
+                <div>
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">scenes.js (Canvas Cue Handlers)</div>
+                  <textarea id="simpleScenesJs" rows="12" placeholder="Click 'Draft script.md &amp; scenes.js' to inspect or edit scene choreography..." class="w-full p-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-200 mono text-[11px] focus:outline-none focus:border-teal-400"></textarea>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <div id="simpleResultBox" class="hidden glass-card p-5 space-y-4 border-emerald-500/30"></div>
+
+          <div class="glass-card p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-sm font-bold text-white">📚 Saved &amp; Sample Simple Videos (Explainroo)</h3>
+                <p class="text-[11px] text-zinc-400 mt-0.5">Preview/download your generated videos or load an Explainroo starter sample straight into the studio.</p>
+              </div>
+              <button onclick="loadSimpleHistory()" class="px-2.5 py-1 rounded bg-white/5 hover:bg-white/10 text-[11px] text-zinc-300">↻ Refresh</button>
+            </div>
+            <div id="simpleHistoryList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-[11px] text-zinc-400">
+              Loading saved videos...
+            </div>
+            <div id="simpleSamplesWrap" class="hidden pt-3 border-t border-white/10 space-y-2">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-teal-300">🧪 Explainroo Starter Samples (Load &amp; Render in 1 Click)</div>
+              <div id="simpleSamplesList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-[11px] text-zinc-400"></div>
+            </div>
+          </div>
+        </div>
+
         <!-- VIEW: Platform Settings & APIs -->
         <div id="view-settings" class="view hidden space-y-5 text-xs pb-8">
           <!-- Page Header -->
@@ -1180,11 +1327,16 @@
           <label class="block font-semibold text-zinc-300 mb-1">Niche / Focus Angle</label>
           <input id="qlAngleInput" type="text" placeholder="e.g. System Design • Visual architecture walkthrough" class="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400" />
         </div>
+        <div id="qlContentWrap">
+          <label class="block font-semibold text-zinc-300 mb-1">Key Notes / Content (Optional)</label>
+          <textarea id="qlContentInput" rows="3" placeholder="Optional raw bullets or facts for Explainroo automation..." class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400"></textarea>
+        </div>
         <div id="qlVideoOpts" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label class="block font-semibold text-zinc-300 mb-1">Render Engine</label>
             <select id="qlEngineSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10">
-              <option value="three_webgl" selected>three_webgl (Three.js 3D)</option>
+              <option value="explainroo" selected>explainroo (Simple YouTube Video — Default)</option>
+              <option value="three_webgl">three_webgl (Three.js 3D)</option>
               <option value="hyperframes">hyperframes (HTML + GSAP)</option>
               <option value="revideo">revideo (TS Scene2D)</option>
             </select>
@@ -1192,9 +1344,9 @@
           <div>
             <label class="block font-semibold text-zinc-300 mb-1">Platform Output</label>
             <select id="qlPlatformSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10">
-              <option value="both">YouTube (16:9) + Reel (9:16)</option>
-              <option value="youtube">YouTube Video (16:9)</option>
+              <option value="youtube" selected>YouTube Video (16:9)</option>
               <option value="reel">Instagram Reel / Short (9:16)</option>
+              <option value="both">YouTube (16:9) + Reel (9:16)</option>
             </select>
           </div>
           <div>
@@ -1203,6 +1355,20 @@
               <option value="1">~1 min (Shorts / Reels)</option>
               <option value="2" selected>~2 min (Explainer)</option>
               <option value="3">~3 min (Deep Dive)</option>
+            </select>
+          </div>
+        </div>
+        <div id="qlThemeWrap" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-zinc-300 mb-1">Explainroo Visual Look</label>
+            <select id="qlThemeSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10">
+              <option value="studio" selected>studio (Dark Slate)</option>
+              <option value="paper">paper (Warm Sketch)</option>
+              <option value="clean">clean (Crisp White)</option>
+              <option value="chalk">chalk (Chalkboard)</option>
+              <option value="blueprint">blueprint (Engineering)</option>
+              <option value="midnight">midnight (Dark Violet)</option>
+              <option value="editorial">editorial (Serif Print)</option>
             </select>
           </div>
         </div>
@@ -1245,6 +1411,7 @@
     ];
     const TOOL_MODS = [
       { id: "jobs", label: "⚡ Pipeline Runs" },
+      { id: "simple", label: "🎬 Simple YouTube Video" },
       { id: "analyzer", label: "🔍 Video Analyzer" },
       { id: "tools", label: "🧰 Auto-Caption, Ratio & Voice" },
       { id: "retention", label: "⚡ Retention Lab" },
@@ -1272,7 +1439,7 @@
       if (String(id) === "4") id = "6"; // Legacy view-4 redirects directly into unified Render Studio (view-6)
       currentView = String(id);
       document.querySelectorAll(".view").forEach(v => v.classList.toggle("hidden", v.id !== `view-${currentView}`));
-      const isFull = currentView === "dashboard" || currentView === "jobs" || currentView === "analyzer";
+      const isFull = currentView === "dashboard" || currentView === "jobs" || currentView === "analyzer" || currentView === "simple";
       const mainSec = document.getElementById("mainSection");
       const aside = document.getElementById("agentLogAside");
       if (mainSec) {
@@ -1286,6 +1453,7 @@
       updatePipelineFlowBar();
       if (currentView === "dashboard") loadDashboard();
       if (currentView === "jobs") loadJobs();
+      if (currentView === "simple") loadSimpleHistory();
       if (currentView === "analyzer") loadAnalyzerHistory();
       if (currentView === "activities") loadActivities();
       if (["3", "5", "6"].includes(currentView)) {
@@ -3020,6 +3188,8 @@
       const sub = document.getElementById("qlSubtitle");
       const nameLbl = document.getElementById("qlNameLabel");
       const vOpts = document.getElementById("qlVideoOpts");
+      const cWrap = document.getElementById("qlContentWrap");
+      const tWrap = document.getElementById("qlThemeWrap");
       const pBox = document.getElementById("qlProgressBox");
       const btn = document.getElementById("qlSubmitBtn");
       pBox.classList.add("hidden");
@@ -3032,13 +3202,19 @@
         nameLbl.textContent = "Project / Flavor Name";
         document.getElementById("qlNameInput").placeholder = "e.g. System Design Flavors";
         vOpts.classList.add("hidden");
+        if (cWrap) cWrap.classList.add("hidden");
+        if (tWrap) tWrap.classList.add("hidden");
         btn.textContent = "Create Project & Open Radar →";
       } else if (mode === "automate") {
         title.textContent = "⚡ Automate YouTube Video / Reel";
-        sub.textContent = "Runs Script → Visuals → Voiceover → Render → Critic QA → Fixer → Title & SEO → 3× Thumbnails in background.";
+        sub.textContent = "Defaults to Explainroo (Kokoro TTS + Whisper timings + Rough.js Canvas) → Critic QA → Fixer → Title & SEO → 3× Thumbnails.";
         nameLbl.textContent = "Video Topic";
         document.getElementById("qlNameInput").placeholder = "e.g. How Kafka Handles 1M Events/Sec";
         vOpts.classList.remove("hidden");
+        if (cWrap) cWrap.classList.remove("hidden");
+        if (tWrap) tWrap.classList.remove("hidden");
+        document.getElementById("qlEngineSelect").value = "explainroo";
+        document.getElementById("qlPlatformSelect").value = "youtube";
         btn.textContent = "⚡ Run Full Automation";
       } else {
         title.textContent = "🎬 Create YouTube Video / Reel";
@@ -3046,6 +3222,10 @@
         nameLbl.textContent = "Video Topic";
         document.getElementById("qlNameInput").placeholder = "e.g. Redis Cluster Sharding Explained";
         vOpts.classList.remove("hidden");
+        if (cWrap) cWrap.classList.add("hidden");
+        if (tWrap) tWrap.classList.add("hidden");
+        document.getElementById("qlEngineSelect").value = "three_webgl";
+        document.getElementById("qlPlatformSelect").value = "both";
         btn.textContent = "🎬 Synthesize Script →";
       }
       modal.classList.remove("hidden");
@@ -3084,21 +3264,26 @@
       }
 
       // Queue background Automate YouTube Video / Reel job immediately
-      const platform = document.getElementById("qlPlatformSelect")?.value || "both";
-      const renderEngine = document.getElementById("qlEngineSelect")?.value || "three_webgl";
+      const platform = document.getElementById("qlPlatformSelect")?.value || "youtube";
+      const renderEngine = document.getElementById("qlEngineSelect")?.value || "explainroo";
+      const content = document.getElementById("qlContentInput")?.value?.trim() || "";
+      const theme = document.getElementById("qlThemeSelect")?.value || "studio";
       btn.disabled = true;
       btn.textContent = "⏳ Queuing...";
       try {
         const res = await api("/api/jobs/automate", {
           topic: name,
           angle,
+          content,
+          theme,
           target_minutes: mins,
           platform,
           renderEngine,
           visual_mode: renderEngine,
-          voice: "en-US-AndrewNeural"
+          voice: renderEngine === "explainroo" ? "af_heart" : "en-US-AndrewNeural"
         });
         document.getElementById("qlNameInput").value = "";
+        if (document.getElementById("qlContentInput")) document.getElementById("qlContentInput").value = "";
         selectedJobId = res.job.id;
         selectedJobStepFilter = "all";
         closeCreateModal();
@@ -3701,6 +3886,356 @@
         showView("3");
       }
       log(`Loaded analyzed blueprint into ${mode === "automate" ? "Full Automation" : "Script & Prompts"}: ${topic}`);
+    }
+
+    // ---------- Simple YouTube Video (Explainroo Engine) ----------
+    function setSimpleStatus(show, msg) {
+      const box = document.getElementById("simpleStatusBox");
+      if (!box) return;
+      box.classList.toggle("hidden", !show);
+      if (msg !== undefined) box.textContent = msg;
+    }
+
+    function importCurrentScriptToSimple() {
+      const topic = document.getElementById("topicInput")?.value?.trim() || state.plan?.topic || "";
+      const angle = document.getElementById("angleInput")?.value?.trim() || state.plan?.angle || "";
+      let notes = state.sourceNotes || "";
+      if (!notes && state.plan?.scenes?.length) {
+        notes = state.plan.scenes.map((s, idx) => `Scene ${idx + 1} (${s.title || ""}): ${s.narration || ""}`).join("\n");
+      }
+      if (topic && !document.getElementById("simpleTopicInput").value.trim()) {
+        document.getElementById("simpleTopicInput").value = topic;
+      }
+      if (angle && !document.getElementById("simpleAngleInput").value.trim()) {
+        document.getElementById("simpleAngleInput").value = angle;
+      }
+      if (notes) {
+        document.getElementById("simpleContentInput").value = notes;
+        setSimpleStatus(true, "✅ Imported current topic & script notes into Simple YouTube Video.");
+      } else {
+        setSimpleStatus(true, "ℹ️ No active script notes loaded yet — enter your topic and notes directly above.");
+      }
+    }
+
+    async function previewSimpleScript() {
+      const topic = document.getElementById("simpleTopicInput").value.trim();
+      if (!topic) return alert("Enter a Video Topic / Title first.");
+      const content = document.getElementById("simpleContentInput").value.trim();
+      const angle = document.getElementById("simpleAngleInput").value.trim();
+      const target_seconds = parseInt(document.getElementById("simpleDurationSelect").value, 10) || 60;
+
+      await runWithBusyLock("simpleDraftBtn", "⏳ Drafting Explainroo scenes...", `Drafting script.md & scenes.js for "${topic}"...`, async () => {
+        setSimpleStatus(true, `⏳ Drafting storyboard, narration [#cue] markers, and Rough.js/Lucide scenes.js for "${topic}"...`);
+        try {
+          const data = await api("/api/simple-video/preview-script", { topic, content, angle, target_seconds });
+          document.getElementById("simpleScriptMd").value = data.script_md || "";
+          document.getElementById("simpleScenesJs").value = data.scenes_js || "";
+          document.getElementById("simpleFilesPanel").open = true;
+          document.getElementById("simpleUseEditedFiles").checked = true;
+          setSimpleStatus(true, `✅ Drafted script.md & scenes.js for "${data.topic}" (${data.slug}). Review or edit below, then click ⚡ Generate Simple Video Now.`);
+          log(`Drafted Explainroo files for "${topic}" (${data.slug})`);
+        } catch (e) {
+          setSimpleStatus(true, `⚠️ Failed to draft files: ${e.message}`);
+        }
+      });
+    }
+
+    function renderSimpleResult(res) {
+      const box = document.getElementById("simpleResultBox");
+      if (!box) return;
+      const v = res.verify || {};
+      const verifyOk = v.ok !== false && !(v.issues || []).length;
+      const stillsHtml = (res.stills || []).slice(0, 6).map((u, i) => `
+        <a href="${escHtml(u)}" target="_blank" class="block rounded-lg overflow-hidden border border-white/10 hover:border-teal-400">
+          <img src="${escHtml(u)}" alt="Still ${i + 1}" class="w-full h-24 object-cover bg-black" />
+        </a>
+      `).join("");
+      box.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+          <div>
+            <div class="text-sm font-extrabold text-emerald-300">✅ Simple YouTube Video Ready — ${escHtml(res.topic || res.slug)}</div>
+            <div class="text-[11px] text-zinc-400 mt-0.5">
+              Engine: <span class="text-teal-300 font-semibold">explainroo</span> · Look: ${escHtml(res.theme || "studio")} · Aspect: ${escHtml(res.aspectRatio || "16:9")} (${res.width || 1920}×${res.height || 1080}) · Voice: ${escHtml(res.voice || "af_heart")} · Duration: ${res.duration || 0}s
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${verifyOk ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" : "bg-amber-500/15 text-amber-300 border border-amber-500/30"}">
+              ${verifyOk ? "✓ Verify Passed" : `⚠ ${(v.issues || []).length} Check Note(s)`}
+            </span>
+            <a href="${escHtml(res.video_url)}" download class="px-3.5 py-1.5 rounded-lg bg-teal-400 text-zinc-950 font-extrabold text-[11px] hover:bg-teal-300">⬇ Download MP4</a>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div class="lg:col-span-8 space-y-3">
+            <video src="${escHtml(res.video_url)}?t=${Date.now()}" controls class="w-full max-h-[460px] rounded-xl bg-black border border-white/10"></video>
+            ${stillsHtml ? `<div class="space-y-1.5"><div class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Cue Still Captures</div><div class="grid grid-cols-3 sm:grid-cols-6 gap-2">${stillsHtml}</div></div>` : ""}
+          </div>
+          <div class="lg:col-span-4 space-y-3">
+            ${res.cover_url ? `
+              <div class="glass-card-inner p-2.5 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Auto Cover Frame</span>
+                  <a href="${escHtml(res.cover_url)}" download class="text-[10px] text-teal-300 hover:underline">Download JPG</a>
+                </div>
+                <img src="${escHtml(res.cover_url)}?t=${Date.now()}" class="w-full rounded-lg border border-white/10" alt="Cover frame" />
+              </div>
+            ` : ""}
+            <div class="glass-card-inner p-3 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">YouTube Chapters</span>
+                ${res.chapters_url ? `<a href="${escHtml(res.chapters_url)}" download class="text-[10px] text-teal-300 hover:underline">.txt</a>` : ""}
+              </div>
+              <pre class="mono text-[10px] text-zinc-300 whitespace-pre-wrap max-h-36 overflow-y-auto">${escHtml(res.chapters_text || "0:00 Intro")}</pre>
+            </div>
+            <div class="glass-card-inner p-3 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Word-Synced Subtitles (Whisper)</span>
+                ${res.srt_url ? `<a href="${escHtml(res.srt_url)}" download class="text-[10px] text-teal-300 hover:underline">Download .srt</a>` : ""}
+              </div>
+              <pre class="mono text-[10px] text-zinc-400 whitespace-pre-wrap max-h-36 overflow-y-auto">${escHtml((res.srt_text || "").slice(0, 800))}${(res.srt_text || "").length > 800 ? "\n..." : ""}</pre>
+            </div>
+          </div>
+        </div>
+      `;
+      box.classList.remove("hidden");
+    }
+
+    let _simplePollTimer = null;
+    let _simpleHistoryCache = [];
+    let _simpleSamplesCache = [];
+
+    function _setSimpleBusy(busy, label = "⏳ Generating Simple Video...") {
+      const rBtn = document.getElementById("simpleRenderBtn");
+      const dBtn = document.getElementById("simpleDraftBtn");
+      if (rBtn) {
+        if (!rBtn.dataset.origHtml) rBtn.dataset.origHtml = rBtn.innerHTML;
+        rBtn.disabled = busy;
+        rBtn.classList.toggle("opacity-60", busy);
+        rBtn.classList.toggle("cursor-not-allowed", busy);
+        rBtn.innerHTML = busy
+          ? `<span class="inline-flex items-center gap-1.5"><svg class="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-opacity="0.25"></circle><path d="M22 12a10 10 0 0 1-10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path></svg>${escHtml(label)}</span>`
+          : rBtn.dataset.origHtml;
+      }
+      if (dBtn) {
+        dBtn.disabled = busy;
+        dBtn.classList.toggle("opacity-60", busy);
+        dBtn.classList.toggle("cursor-not-allowed", busy);
+      }
+    }
+
+    function _renderSimpleLiveRun(run) {
+      const panel = document.getElementById("simpleLivePanel");
+      const stageEl = document.getElementById("simpleLiveStage");
+      const pctEl = document.getElementById("simpleLivePct");
+      const barEl = document.getElementById("simpleLiveBar");
+      const logsEl = document.getElementById("simpleLiveLogs");
+      const spinEl = document.getElementById("simpleLiveSpinner");
+      if (!panel) return;
+      panel.classList.remove("hidden");
+      const pct = Math.max(0, Math.min(100, Number(run.progress_pct || 0)));
+      if (stageEl) stageEl.textContent = run.stage || "Running...";
+      if (pctEl) pctEl.textContent = `${pct}%`;
+      if (barEl) barEl.style.width = `${pct}%`;
+      if (spinEl) spinEl.classList.toggle("hidden", run.status !== "running");
+      if (logsEl) {
+        logsEl.textContent = (run.logs || []).map(l => `[${l.ts || ""}] ${l.msg || ""}`).join("\n");
+        logsEl.scrollTop = logsEl.scrollHeight;
+      }
+    }
+
+    function _pollSimpleRun(runId) {
+      if (_simplePollTimer) clearInterval(_simplePollTimer);
+      localStorage.setItem("craft_active_simple_run", runId);
+      const tick = async () => {
+        try {
+          const resp = await fetch(`/api/simple-video/run/${encodeURIComponent(runId)}`, {
+            headers: { "X-User-Token": getToken() }
+          });
+          if (!resp.ok) {
+            if (resp.status === 404) {
+              clearInterval(_simplePollTimer);
+              _simplePollTimer = null;
+              localStorage.removeItem("craft_active_simple_run");
+              _setSimpleBusy(false);
+            }
+            return;
+          }
+          const run = await resp.json();
+          _renderSimpleLiveRun(run);
+          if (run.status === "running") {
+            _setSimpleBusy(true, `⏳ Rendering ${run.progress_pct || 0}%...`);
+            setSimpleStatus(true, `⏳ ${run.stage || "Explainroo is running..."}`);
+            return;
+          }
+          clearInterval(_simplePollTimer);
+          _simplePollTimer = null;
+          localStorage.removeItem("craft_active_simple_run");
+          _setSimpleBusy(false);
+
+          if (run.status === "done" && run.result) {
+            const res = run.result;
+            if (res.script_md) document.getElementById("simpleScriptMd").value = res.script_md;
+            if (res.scenes_js) document.getElementById("simpleScenesJs").value = res.scenes_js;
+            renderSimpleResult(res);
+            setSimpleStatus(true, `✅ Rendered ${res.aspectRatio || "16:9"} Explainroo video (${res.duration || 0}s) saved to projects/${res.slug}/.`);
+            document.getElementById("simpleResultBox")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            log(`Generated Simple YouTube Video (Explainroo) for "${res.topic}" → ${res.video_url}`);
+            loadSimpleHistory();
+            loadDashboard();
+          } else {
+            setSimpleStatus(true, `⚠️ Generation failed: ${run.error || run.stage || "Unknown error"}`);
+          }
+        } catch (err) {
+          // Keep polling on transient network hiccup
+        }
+      };
+      tick();
+      _simplePollTimer = setInterval(tick, 900);
+    }
+
+    async function generateSimpleVideoNow() {
+      const topic = document.getElementById("simpleTopicInput").value.trim();
+      if (!topic) return alert("Enter a Video Topic / Title first.");
+      const content = document.getElementById("simpleContentInput").value.trim();
+      const angle = document.getElementById("simpleAngleInput").value.trim();
+      const theme = document.getElementById("simpleThemeSelect").value || "studio";
+      const aspectRatio = document.getElementById("simpleAspectSelect").value || "16:9";
+      const voice = document.getElementById("simpleVoiceSelect").value || "af_heart";
+      const target_seconds = parseInt(document.getElementById("simpleDurationSelect").value, 10) || 60;
+      const quality = document.getElementById("simpleQualitySelect").value || "fast";
+
+      const useEdited = document.getElementById("simpleUseEditedFiles").checked;
+      const custom_script_md = useEdited ? (document.getElementById("simpleScriptMd").value || "") : "";
+      const custom_scenes_js = useEdited ? (document.getElementById("simpleScenesJs").value || "") : "";
+
+      _setSimpleBusy(true, "⏳ Starting Explainroo...");
+      setSimpleStatus(true, `⏳ Launching local Explainroo pipeline for "${topic}" (${theme}, ${aspectRatio}, ${voice})...`);
+      document.getElementById("simpleResultBox")?.classList.add("hidden");
+      _renderSimpleLiveRun({
+        status: "running",
+        progress_pct: 5,
+        stage: `Queuing Explainroo render (${theme} • ${aspectRatio})...`,
+        logs: [{ ts: new Date().toLocaleTimeString(), msg: `Submitting "${topic}" to local Explainroo engine...` }],
+      });
+
+      try {
+        const startRes = await api("/api/simple-video/start", {
+          topic,
+          content,
+          angle,
+          theme,
+          aspectRatio,
+          voice,
+          target_seconds,
+          quality,
+          watermark: false,
+          custom_script_md,
+          custom_scenes_js,
+        });
+        log(`Started Simple Video run #${startRes.run_id} for "${topic}"`);
+        _pollSimpleRun(startRes.run_id);
+      } catch (e) {
+        _setSimpleBusy(false);
+        setSimpleStatus(true, `⚠️ Failed to start generation: ${e.message}`);
+        _renderSimpleLiveRun({
+          status: "error",
+          progress_pct: 0,
+          stage: `Failed: ${e.message}`,
+          logs: [{ ts: new Date().toLocaleTimeString(), msg: `❌ ${e.message}` }],
+        });
+      }
+    }
+
+    function previewSavedSimpleItem(idx) {
+      const it = _simpleHistoryCache[idx];
+      if (!it || !it.video_url) return;
+      renderSimpleResult(it);
+      document.getElementById("simpleResultBox")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function loadSimpleSampleIntoEditor(idx, autoGenerate = false) {
+      const sp = _simpleSamplesCache[idx];
+      if (!sp) return;
+      document.getElementById("simpleTopicInput").value = sp.topic || sp.id || "";
+      if (sp.theme && document.getElementById("simpleThemeSelect")) document.getElementById("simpleThemeSelect").value = sp.theme;
+      if (sp.aspectRatio && document.getElementById("simpleAspectSelect")) document.getElementById("simpleAspectSelect").value = sp.aspectRatio;
+      if (sp.voice && document.getElementById("simpleVoiceSelect")) document.getElementById("simpleVoiceSelect").value = sp.voice;
+      document.getElementById("simpleScriptMd").value = sp.script_md || "";
+      document.getElementById("simpleScenesJs").value = sp.scenes_js || "";
+      document.getElementById("simpleFilesPanel").open = true;
+      document.getElementById("simpleUseEditedFiles").checked = true;
+      if (sp.rendered && sp.video_url && !autoGenerate) {
+        renderSimpleResult(sp);
+        document.getElementById("simpleResultBox")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      setSimpleStatus(true, `✅ Loaded Explainroo sample "${sp.topic}" (${sp.theme}, ${sp.aspectRatio}) into the studio.`);
+      if (autoGenerate) generateSimpleVideoNow();
+    }
+
+    async function loadSimpleHistory() {
+      const wrap = document.getElementById("simpleHistoryList");
+      const samplesWrap = document.getElementById("simpleSamplesWrap");
+      const samplesList = document.getElementById("simpleSamplesList");
+      if (!wrap) return;
+
+      // Resume any active background Explainroo run automatically when reopening the tab
+      const activeRunId = localStorage.getItem("craft_active_simple_run");
+      if (activeRunId && !_simplePollTimer) {
+        _pollSimpleRun(activeRunId);
+      }
+
+      try {
+        const resp = await fetch("/api/simple-video/history", {
+          headers: { "X-User-Token": getToken() }
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+
+        const items = data.items || [];
+        _simpleHistoryCache = items;
+        if (!items.length) {
+          wrap.innerHTML = `<div class="col-span-full text-zinc-400">No rendered Simple Videos in this workspace yet — click <strong class="text-teal-300">⚡ Render Sample</strong> below or generate your own topic above.</div>`;
+        } else {
+          wrap.innerHTML = items.map((it, idx) => `
+            <div class="glass-card-inner p-3 space-y-2 border border-white/10">
+              <div class="flex items-start justify-between gap-2">
+                <div class="font-bold text-zinc-100 truncate">${escHtml(it.topic || it.slug)}</div>
+                <span class="px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-300 text-[10px]">${escHtml(it.theme || "studio")} · ${escHtml(it.aspectRatio || "16:9")}</span>
+              </div>
+              ${it.cover_url ? `<img src="${escHtml(it.cover_url)}" class="w-full h-28 object-cover rounded-lg border border-white/10 bg-black" alt="Cover" />` : `<video src="${escHtml(it.video_url)}" preload="metadata" class="w-full h-28 object-cover rounded-lg border border-white/10 bg-black"></video>`}
+              <div class="text-[10px] text-zinc-400">Voice: ${escHtml(it.voice || "af_heart")}${it.duration ? ` · ${it.duration}s` : ""}</div>
+              <div class="flex items-center gap-2 pt-1">
+                ${it.video_url ? `<button onclick="previewSavedSimpleItem(${idx})" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-white font-semibold text-[10px]">▶ Preview Below</button>` : ""}
+                ${it.video_url ? `<a href="${escHtml(it.video_url)}" download class="px-2.5 py-1 rounded bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 font-semibold text-[10px]">⬇ MP4</a>` : ""}
+              </div>
+            </div>
+          `).join("");
+        }
+
+        const samples = data.samples || [];
+        _simpleSamplesCache = samples;
+        if (samplesWrap && samplesList && samples.length) {
+          samplesWrap.classList.remove("hidden");
+          samplesList.innerHTML = samples.map((sp, idx) => `
+            <div class="glass-card-inner p-3 space-y-2 border border-white/10">
+              <div class="flex items-start justify-between gap-2">
+                <div class="font-bold text-zinc-100 truncate">${escHtml(sp.topic || sp.id)}</div>
+                <span class="px-1.5 py-0.5 rounded bg-white/10 text-zinc-300 text-[10px]">${escHtml(sp.theme || "paper")} · ${escHtml(sp.aspectRatio || "16:9")}</span>
+              </div>
+              ${sp.cover_url ? `<img src="${escHtml(sp.cover_url)}" class="w-full h-24 object-cover rounded-lg border border-white/10 bg-black" alt="Sample cover" />` : ""}
+              <div class="text-[10px] text-zinc-400">Starter Sample (${escHtml(sp.id)}) · Voice: ${escHtml(sp.voice || "af_heart")}</div>
+              <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                ${sp.rendered && sp.video_url ? `<button onclick="loadSimpleSampleIntoEditor(${idx}, false)" class="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 font-semibold text-[10px]">▶ Preview Sample</button>` : ""}
+                ${sp.rendered && sp.video_url ? `<a href="${escHtml(sp.video_url)}" download class="px-2 py-1 rounded bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 font-semibold text-[10px]">⬇ MP4</a>` : ""}
+                <button onclick="loadSimpleSampleIntoEditor(${idx}, false)" class="px-2 py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 font-semibold text-[10px]">📥 Load &amp; Edit</button>
+                <button onclick="loadSimpleSampleIntoEditor(${idx}, true)" class="px-2 py-1 rounded bg-teal-400/20 hover:bg-teal-400/30 text-teal-200 font-semibold text-[10px]">⚡ Render</button>
+              </div>
+            </div>
+          `).join("");
+        }
+      } catch (e) {
+        wrap.innerHTML = `<div class="col-span-full text-rose-400">Failed to load saved simple videos: ${escHtml(e.message)}</div>`;
+      }
     }
 
     document.getElementById("userTokenInput").value = getToken();

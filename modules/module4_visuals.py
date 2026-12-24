@@ -16,7 +16,7 @@ from core.config import PROJECTS_DIR, ffprobe_duration
 from core.db import emit_step_log, get_user_keys, log_activity, recover_project_plan, upsert_project_state
 from core.schemas import GenerateVisualsReq
 from engines import normalize_render_engine, plan_to_engine_scene, render_with_engine
-from threejs_renderer import render_threejs_scene_clip
+from engines.three_webgl import render_threejs_scene_clip
 
 router = APIRouter(tags=["module4"])
 

@@ -12,6 +12,7 @@ from core.config import BASE_DIR, EDGE_TTS, STATIC_DIR, YT_DLP, mask_key
 from core.db import check_db_connection, get_llm_usage_summary, get_user_keys, save_user_keys
 from core.media_accel import detect_video_encoder
 from core.schemas import SettingsReq
+from engines.explainroo.adapter import EXPLAINROO_BIN
 
 router = APIRouter(tags=["settings"])
 
@@ -178,6 +179,14 @@ def run_engine_health_check(x_user_token: Optional[str] = Header(default="defaul
             "tier_label": "FREE LOCAL",
             "ready": os.path.exists(os.path.join(BASE_DIR, "engines", "revideo", "node_modules", "@revideo", "renderer")),
             "detail": "Headless renderVideo() (telemetry disabled)" if os.path.exists(os.path.join(BASE_DIR, "engines", "revideo", "node_modules", "@revideo", "renderer")) else "Run npm install in engines/revideo",
+        },
+        {
+            "id": "explainroo",
+            "name": "Explainroo Studio (Simple Video / Automation)",
+            "tier": "free_local",
+            "tier_label": "FREE LOCAL",
+            "ready": os.path.exists(EXPLAINROO_BIN),
+            "detail": "Kokoro 82M + Whisper + Rough.js Canvas ready ($0)" if os.path.exists(EXPLAINROO_BIN) else "Explainroo repo not found",
         },
         {
             "id": "yt_dlp",
