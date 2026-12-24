@@ -1,6 +1,9 @@
 """End-to-end validation suite for CraftStudio PostgreSQL state machine, APIs, and retention."""
 import os
+import subprocess
 import sys
+import tempfile
+import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -313,3 +316,42 @@ def test_background_automation_jobs_and_render_fix(monkeypatch):
     assert ok_job["result"]["video_fixed"] == "/projects/job_test_slug/fixed.mp4"
     assert ok_job["result"]["seo"]["titles"][0]["title"] == "How Kafka Scales"
     assert len(ok_job["result"]["thumbnails"]) == 1
+
+
+def test_video_analyzer_upload_and_history():
+    client = TestClient(app)
+    token = f"qa_analyzer_{uuid.uuid4().hex[:6]}"
+    h = {"X-User-Token": token}
+
+    # Build a tiny 2-second 1280x720 dark synthetic MP4 with FFmpeg (no external network dependency)
+    with tempfile.NamedTemporaryFile(suffix=".mp4") as tmp:
+        cmd = [
+            "ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=0x07080c:s=1280x720:r=24:d=2",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+            "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", tmp.name,
+        ]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        tmp.seek(0)
+        res = client.post(
+            "/api/analyzer/upload",
+            headers=h,
+            files={"file": ("sample_3d_ref.mp4", tmp.read(), "video/mp4")},
+            data={"focus_question": "Does this use Three.js isometric diagrams?"},
+        )
+
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["telemetry"]["width"] == 1280
+    assert body["telemetry"]["height"] == 720
+    assert len(body["keyframes"]) >= 1
+    an = body["analysis"]
+    assert "visual_components" in an and len(an["visual_components"]) >= 1
+    assert "confidence_note" in an["tech_stack_estimate"]
+    assert "recreate_in_craftstudio" in an
+
+    hist = client.get("/api/analyzer/history", headers=h)
+    assert hist.status_code == 200
+    items = hist.json()["items"]
+    assert len(items) >= 1 and items[0]["slug"] == body["slug"]
+    assert items[0]["telemetry"]["width"] == 1280
+    assert "analysis" in items[0]
