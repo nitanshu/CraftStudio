@@ -22,6 +22,8 @@ def normalize_render_engine(engine: Optional[str]) -> str:
         return "hyperframes"
     if raw in ("revideo", "revideo_2d"):
         return "revideo"
+    if raw in ("comfyui_wan22", "wan22", "wan2.2", "wan2_comfyui", "comfyui"):
+        return "comfyui_wan22"
     return raw
 
 

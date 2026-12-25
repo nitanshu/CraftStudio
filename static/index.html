@@ -464,6 +464,7 @@
                   <option value="three_webgl" selected>three_webgl — Three.js WebGL 3D Engine ($0 Free)</option>
                   <option value="hyperframes">hyperframes — HyperFrames HTML/CSS + GSAP ($0 Free)</option>
                   <option value="revideo">revideo — Revideo TypeScript Scene2D ($0 Free)</option>
+                  <option value="comfyui_wan22">comfyui_wan22 — Wan 2.2 AI Video (Local ComfyUI $0)</option>
                   <option value="pixabay">pixabay — Pixabay Stock Clips</option>
                   <option value="stock_bay">stock_bay — Stock Bay / Pexels Clips</option>
                   <option value="gemini_veo">gemini_veo — Gemini / Vertex AI Veo</option>
@@ -1334,6 +1335,7 @@
               <option value="three_webgl" selected>three_webgl (Three.js 3D)</option>
               <option value="hyperframes">hyperframes (HTML + GSAP)</option>
               <option value="revideo">revideo (TS Scene2D)</option>
+              <option value="comfyui_wan22">comfyui_wan22 (Wan 2.2 ComfyUI)</option>
             </select>
           </div>
           <div>
@@ -1647,7 +1649,7 @@
         return;
       }
       sec.classList.remove("hidden");
-      const labels = { three_webgl: "Three.js WebGL 3D", hyperframes: "HyperFrames HTML+GSAP", revideo: "Revideo TS Scene2D", inhouse_animated: "Fast 2.5D CPU (In-House)" };
+      const labels = { three_webgl: "Three.js WebGL 3D", hyperframes: "HyperFrames HTML+GSAP", revideo: "Revideo TS Scene2D", comfyui_wan22: "Wan 2.2 AI (ComfyUI)", inhouse_animated: "Fast 2.5D CPU (In-House)" };
       grid.innerHTML = items.map(it => `
         <div class="p-3 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
           <div class="flex items-center justify-between gap-2">

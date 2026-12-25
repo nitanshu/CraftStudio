@@ -16,6 +16,7 @@ from core.config import PROJECTS_DIR, ffprobe_duration
 from core.db import emit_step_log, get_user_keys, log_activity, recover_project_plan, upsert_project_state
 from core.schemas import GenerateVisualsReq
 from engines import normalize_render_engine, plan_to_engine_scene, render_with_engine
+from engines.comfyui_wan22 import render_wan22_clip
 from engines.three_webgl import render_threejs_scene_clip
 
 router = APIRouter(tags=["module4"])
@@ -381,6 +382,13 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
                 _render_pixabay_clip(sc.get("scene_title") or plan.get("topic", req.slug), out_mp4, keys["pixabay_api_key"], scene_idx=idx)
             elif mode == "stock_bay":
                 _render_stock_bay_clip(sc.get("scene_title") or plan.get("topic", req.slug), out_mp4, keys["stock_api_key"], scene_idx=idx)
+            elif mode == "comfyui_wan22":
+                render_wan22_clip(
+                    prompt=sc.get("visual_prompt") or sc.get("scene_title") or plan.get("topic", req.slug),
+                    out_mp4=out_mp4,
+                    aspect_ratio=ar,
+                    dur_s=dur,
+                )
             elif mode in ("hyperframes", "revideo"):
                 scene_payload = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=idx, durations=scene_durs, fps=30)
                 render_with_engine(mode, scene_payload, out_mp4, aspect_ratio=ar, fps=30)
