@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from pydantic import BaseModel
 from pydub import AudioSegment
 
+from core.cancel_registry import TaskCancelledError, raise_if_cancelled, task_scope
 from core.config import DATA_DIR, EDGE_TTS, LOGO_CIRC, PROJECTS_DIR, ffprobe_duration
 from core.db import emit_step_log, log_activity, recover_project_plan, upsert_project_state
 from core.director_fx import extract_callout_for_scene, propose_short_windows, render_callout_png, scene_has_emphasis
@@ -72,7 +73,16 @@ def _master_audio(synced_wav: str, mastered_wav: str, total_dur: float, bgm_path
 
 
 @router.post("/api/module6/render")
-def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default="default")):
+def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default="default"), x_task_id: Optional[str] = Header(default="")):
+    with task_scope(x_user_token, x_task_id, "render"):
+        try:
+            return _run_module6_render(req, x_user_token=x_user_token)
+        except TaskCancelledError:
+            raise HTTPException(499, "Studio render stopped by user.")
+
+
+def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
+    raise_if_cancelled()
     pdir = os.path.join(PROJECTS_DIR, req.slug)
     plan_path = os.path.join(pdir, "plan.json")
     plan = recover_project_plan(req.slug, x_user_token, PROJECTS_DIR)
@@ -489,8 +499,16 @@ class PreviewEnginesReq(BaseModel):
 
 
 @router.post("/api/module6/preview_engines")
-def preview_across_engines(req: PreviewEnginesReq, x_user_token: Optional[str] = Header(default="default")):
+def preview_across_engines(req: PreviewEnginesReq, x_user_token: Optional[str] = Header(default="default"), x_task_id: Optional[str] = Header(default="")):
     """Sequentially render a single sample scene across hyperframes, revideo & 2.5D CPU for side-by-side look testing."""
+    with task_scope(x_user_token, x_task_id, "compare"):
+        try:
+            return _run_preview_across_engines(req, x_user_token=x_user_token)
+        except TaskCancelledError:
+            raise HTTPException(499, "Engine comparison stopped by user.")
+
+
+def _run_preview_across_engines(req: PreviewEnginesReq, x_user_token: Optional[str] = None):
     pdir = os.path.join(PROJECTS_DIR, req.slug)
     plan = recover_project_plan(req.slug, x_user_token, PROJECTS_DIR)
     if not plan:

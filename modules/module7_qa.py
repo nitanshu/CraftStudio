@@ -11,6 +11,7 @@ from fastapi import APIRouter, File, Header, HTTPException, UploadFile
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
 from pydantic import BaseModel
 
+from core.cancel_registry import TaskCancelledError, raise_if_cancelled, task_scope
 from core.config import LOGO_CIRC, PROJECTS_DIR, ffprobe_duration, slugify
 from core.db import log_activity, upsert_project_state
 from core.llm import call_llm, call_llm_vision
@@ -273,8 +274,17 @@ async def module7_upload(file: UploadFile = File(...), x_user_token: Optional[st
 
 
 @router.post("/api/module7/critic")
-def module7_critic(req: RenderReq, x_user_token: Optional[str] = Header(default="default")):
+def module7_critic(req: RenderReq, x_user_token: Optional[str] = Header(default="default"), x_task_id: Optional[str] = Header(default="")):
     """Run deep 4-level Critic inspection: FFmpeg signal checks + Vision AI + Senior Producer script audit."""
+    with task_scope(x_user_token, x_task_id, "critic"):
+        try:
+            return _run_module7_critic(req, x_user_token=x_user_token)
+        except TaskCancelledError:
+            raise HTTPException(499, "Critic check stopped by user.")
+
+
+def _run_module7_critic(req: RenderReq, x_user_token: Optional[str] = None):
+    raise_if_cancelled()
     pdir = os.path.join(PROJECTS_DIR, req.slug)
     vid = _find_project_video(pdir, req.slug)
     if not vid:
@@ -636,8 +646,17 @@ def _apply_studio_scene_fixes(
 
 
 @router.post("/api/module7/fixer")
-def module7_fixer(req: FixerReq, x_user_token: Optional[str] = Header(default="default")):
+def module7_fixer(req: FixerReq, x_user_token: Optional[str] = Header(default="default"), x_task_id: Optional[str] = Header(default="")):
     """Apply Critic issues and/or custom Fixer prompt (Studio plan render or FFmpeg+Branding+BGM pipeline for uploaded MP4)."""
+    with task_scope(x_user_token, x_task_id, "fixer"):
+        try:
+            return _run_module7_fixer(req, x_user_token=x_user_token)
+        except TaskCancelledError:
+            raise HTTPException(499, "Fixer stopped by user.")
+
+
+def _run_module7_fixer(req: FixerReq, x_user_token: Optional[str] = None):
+    raise_if_cancelled()
     pdir = os.path.join(PROJECTS_DIR, req.slug)
     plan_path = os.path.join(pdir, "plan.json")
     topic_label = req.slug.replace("_", " ").title()
@@ -714,8 +733,17 @@ class FixerStepReq(BaseModel):
 
 
 @router.post("/api/module7/fixer_step")
-def module7_fixer_step(req: FixerStepReq, x_user_token: Optional[str] = Header(default="default")):
+def module7_fixer_step(req: FixerStepReq, x_user_token: Optional[str] = Header(default="default"), x_task_id: Optional[str] = Header(default="")):
     """Execute a single planned fix step one-by-one for live progress UI (supports custom Fixer prompt & polish toggles)."""
+    with task_scope(x_user_token, x_task_id, "fixer"):
+        try:
+            return _run_module7_fixer_step(req, x_user_token=x_user_token)
+        except TaskCancelledError:
+            raise HTTPException(499, "Fixer step stopped by user.")
+
+
+def _run_module7_fixer_step(req: FixerStepReq, x_user_token: Optional[str] = None):
+    raise_if_cancelled()
     pdir = os.path.join(PROJECTS_DIR, req.slug)
     plan_path = os.path.join(pdir, "plan.json")
     act_low = req.action.lower()

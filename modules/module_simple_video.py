@@ -8,6 +8,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
+from core.cancel_registry import TaskCancelledError, cancel_task, clear_task, is_cancelled, register_task, set_current_task
 from core.config import SIMPLE_VIDEOS_DIR, slugify
 from core.db import get_activities, log_activity
 from engines.explainroo import (
@@ -137,9 +138,11 @@ def start_simple_video_run(req: SimpleGenerateReq, x_user_token: Optional[str] =
         }
 
     def _on_log(msg: str, pct: int) -> None:
+        if is_cancelled(f"simple:{run_id}"):
+            raise TaskCancelledError("Simple Video generation cancelled by user.")
         with _SIMPLE_LOCK:
             run = _SIMPLE_RUNS.get(run_id)
-            if not run:
+            if not run or run.get("status") == "cancelled":
                 return
             run["stage"] = msg
             run["progress_pct"] = max(run.get("progress_pct", 0), min(99, int(pct)))
@@ -148,6 +151,9 @@ def start_simple_video_run(req: SimpleGenerateReq, x_user_token: Optional[str] =
                 run["logs"] = run["logs"][-120:]
 
     def _worker() -> None:
+        tkey = f"simple:{run_id}"
+        register_task(tkey)
+        set_current_task(tkey)
         try:
             res = generate_explainroo_video(
                 slug=slug,
@@ -165,6 +171,8 @@ def start_simple_video_run(req: SimpleGenerateReq, x_user_token: Optional[str] =
                 token=tok,
                 log_cb=_on_log,
             )
+            if is_cancelled(tkey):
+                raise TaskCancelledError("Simple Video generation cancelled by user.")
             log_activity(
                 tok,
                 "module_simple_video",
@@ -175,20 +183,34 @@ def start_simple_video_run(req: SimpleGenerateReq, x_user_token: Optional[str] =
             )
             with _SIMPLE_LOCK:
                 run = _SIMPLE_RUNS.get(run_id)
-                if run:
+                if run and run.get("status") != "cancelled":
                     run["status"] = "done"
                     run["progress_pct"] = 100
                     run["stage"] = f"Ready — {res['aspectRatio']} MP4 rendered ({res.get('duration', 0)}s)"
                     run["result"] = res
                     run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": f"✅ Saved MP4 to {res['video_url']}"})
+        except TaskCancelledError:
+            with _SIMPLE_LOCK:
+                run = _SIMPLE_RUNS.get(run_id)
+                if run:
+                    run["status"] = "cancelled"
+                    run["stage"] = "Stopped by user"
+                    run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": "⏹ Generation stopped by user."})
         except Exception as exc:
             with _SIMPLE_LOCK:
                 run = _SIMPLE_RUNS.get(run_id)
                 if run:
-                    run["status"] = "error"
-                    run["stage"] = f"Failed: {exc}"
-                    run["error"] = str(exc)
-                    run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": f"❌ Error: {exc}"})
+                    if run.get("status") == "cancelled" or is_cancelled(tkey):
+                        run["status"] = "cancelled"
+                        run["stage"] = "Stopped by user"
+                    else:
+                        run["status"] = "error"
+                        run["stage"] = f"Failed: {exc}"
+                        run["error"] = str(exc)
+                        run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": f"❌ Error: {exc}"})
+        finally:
+            set_current_task(None)
+            clear_task(tkey)
 
     threading.Thread(target=_worker, daemon=True).start()
     return {"run_id": run_id, "slug": slug, "topic": topic, "status": "running"}
@@ -201,6 +223,21 @@ def get_simple_video_run(run_id: str):
         if not run:
             raise HTTPException(404, "Simple video run not found.")
         return dict(run)
+
+
+@router.post("/api/simple-video/run/{run_id}/cancel")
+def cancel_simple_video_run(run_id: str):
+    """Stop an active Explainroo Simple Video generation run and kill its subprocesses."""
+    with _SIMPLE_LOCK:
+        run = _SIMPLE_RUNS.get(run_id)
+        if not run:
+            raise HTTPException(404, "Simple video run not found.")
+        if run.get("status") == "running":
+            run["status"] = "cancelled"
+            run["stage"] = "Stopped by user"
+            run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": "⏹ Generation cancelled by user."})
+    c_res = cancel_task(f"simple:{run_id}")
+    return {"ok": True, "run_id": run_id, "status": "cancelled", **c_res}
 
 
 @router.get("/api/simple-video/history")

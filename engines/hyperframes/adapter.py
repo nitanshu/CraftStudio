@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 from typing import Any, Callable, Optional
 
+from core.cancel_registry import TaskCancelledError, run_cancellable
 from core.config import EDGE_TTS, ffprobe_duration
 from engines.scene_schema import build_scene_payload
 
@@ -196,7 +197,7 @@ def render_hyperframes_video(
             render_cmd.append("--low-memory-mode")
         render_cmd.append(proj_dir)
 
-        proc = subprocess.run(render_cmd, capture_output=True, text=True, env=env, timeout=900)
+        proc = run_cancellable(render_cmd, env=env, timeout=900)
         if proc.returncode != 0 or not os.path.exists(raw_out):
             tail = (proc.stderr or proc.stdout or "")[-500:]
             raise RuntimeError(f"HyperFrames render failed: {tail}")

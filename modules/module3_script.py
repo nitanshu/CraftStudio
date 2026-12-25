@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, Header, HTTPException
 
+from core.cancel_registry import TaskCancelledError, raise_if_cancelled, task_scope
 from core.config import PROJECTS_DIR, slugify
 from core.db import log_activity, upsert_project_state
 from core.llm import call_llm
@@ -120,7 +121,16 @@ def module3_ingest(req: UrlIngestReq):
 
 
 @router.post("/api/module3/script")
-def module3_script(req: ScriptReq, x_user_token: Optional[str] = Header(default="default")):
+def module3_script(req: ScriptReq, x_user_token: Optional[str] = Header(default="default"), x_task_id: Optional[str] = Header(default="")):
+    with task_scope(x_user_token, x_task_id, "script"):
+        try:
+            return _run_module3_script(req, x_user_token=x_user_token)
+        except TaskCancelledError:
+            raise HTTPException(499, "Script synthesis stopped by user.")
+
+
+def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
+    raise_if_cancelled()
     slug = slugify(req.topic)
     pdir = os.path.join(PROJECTS_DIR, slug)
     os.makedirs(os.path.join(pdir, "clips"), exist_ok=True)

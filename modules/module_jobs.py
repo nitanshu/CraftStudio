@@ -6,6 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
+from core.cancel_registry import TaskCancelledError, cancel_task, clear_task, raise_if_cancelled, register_task, set_current_task
 from core.config import PROJECTS_DIR, slugify
 from core.db import (
     create_automation_job,
@@ -98,11 +99,13 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
         )
 
     def _stream_log(msg: str) -> None:
+        raise_if_cancelled(f"job:{job_id}")
         i = active_idx[0]
         _log(i, msg)
         _sync(steps[i]["key"], "running")
 
     def _mark(idx: int, st: str, detail: str = "", log_line: str = "", error: str = "") -> None:
+        raise_if_cancelled(f"job:{job_id}")
         active_idx[0] = idx
         if st == "running" and not steps[idx]["started_at"]:
             steps[idx]["started_at"] = _now_iso()
@@ -118,6 +121,9 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
             _log(idx, f"ERROR: {error}")
         _sync(steps[idx]["key"], "running")
 
+    task_key = f"job:{job_id}"
+    register_task(task_key)
+    set_current_task(task_key)
     set_step_logger(_stream_log)
     try:
         from core.db import get_user_keys
@@ -366,6 +372,27 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
             result=result,
         )
         log_activity(token, "module_jobs", "automate_completed", topic_or_context=req_data["topic"], slug=slug, payload=result)
+    except TaskCancelledError:
+        stopped_idx = next((i for i, s in enumerate(steps) if s["status"] == "running"), 0)
+        stopped_key = steps[stopped_idx]["key"]
+        steps[stopped_idx]["status"] = "skipped"
+        steps[stopped_idx]["finished_at"] = _now_iso()
+        steps[stopped_idx]["detail"] = "Stopped by user"
+        _log(stopped_idx, "⏹ Run stopped by user.")
+        for j in range(stopped_idx + 1, len(steps)):
+            steps[j]["status"] = "skipped"
+            steps[j]["detail"] = "Cancelled"
+        update_automation_job(
+            job_id,
+            slug=slug,
+            status="cancelled",
+            current_step=stopped_key,
+            failed_step=stopped_key,
+            error_message="Stopped by user",
+            steps=steps,
+            result=result,
+        )
+        log_activity(token, "module_jobs", "automate_cancelled", topic_or_context=req_data["topic"], slug=slug, payload={"stopped_step": stopped_key})
     except Exception as exc:
         err_msg = getattr(exc, "detail", None) or str(exc) or "Unexpected step failure"
         err_msg = str(err_msg)[:600]
@@ -407,6 +434,8 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
         )
     finally:
         set_step_logger(None)
+        set_current_task(None)
+        clear_task(task_key)
 
 
 def start_background_job(token: str, req: AutomateJobReq) -> dict:
@@ -449,6 +478,39 @@ def queue_automate_job(req: AutomateJobReq, x_user_token: Optional[str] = Header
     return {"ok": True, "job": job}
 
 
+@router.post("/api/jobs/{job_id}/cancel")
+def cancel_job(job_id: int, x_user_token: Optional[str] = Header(default="default")):
+    """Stop a queued or running background automation job immediately."""
+    tok = x_user_token or "default"
+    job = get_automation_job(tok, job_id)
+    if not job:
+        raise HTTPException(404, "Job not found")
+    cancel_task(f"job:{job_id}")
+    if job.get("status") in ("queued", "running"):
+        steps = list(job.get("steps") or [])
+        cur_step = job.get("current_step") or "script"
+        for st in steps:
+            if st.get("status") == "running":
+                st["status"] = "skipped"
+                st["detail"] = "Stopped by user"
+                st["finished_at"] = _now_iso()
+            elif st.get("status") == "pending":
+                st["status"] = "skipped"
+                st["detail"] = "Cancelled"
+        update_automation_job(
+            job_id,
+            slug=job.get("slug") or "",
+            status="cancelled",
+            current_step=cur_step,
+            failed_step=cur_step,
+            error_message="Stopped by user",
+            steps=steps,
+            result=job.get("result") or {},
+        )
+    log_activity(tok, "module_jobs", "automate_cancelled", topic_or_context=job.get("topic") or "", slug=job.get("slug") or "", payload={"job_id": job_id})
+    return {"ok": True, "job_id": job_id, "status": "cancelled"}
+
+
 @router.get("/api/jobs")
 def get_jobs(x_user_token: Optional[str] = Header(default="default")):
     jobs = list_automation_jobs(x_user_token or "default", limit=30)
@@ -481,3 +543,36 @@ def retry_job(job_id: int, x_user_token: Optional[str] = Header(default="default
         ),
     )
     return {"ok": True, "job": job}
+
+
+@router.post("/api/jobs/{job_id}/cancel")
+def cancel_job(job_id: int, x_user_token: Optional[str] = Header(default="default")):
+    """Stop a queued or running background automation job immediately."""
+    tok = x_user_token or "default"
+    job = get_automation_job(tok, job_id)
+    if not job:
+        raise HTTPException(404, "Job not found")
+    cancel_task(f"job:{job_id}")
+    if job.get("status") in ("queued", "running"):
+        steps = list(job.get("steps") or [])
+        cur_step = job.get("current_step") or "script"
+        for st in steps:
+            if st.get("status") == "running":
+                st["status"] = "skipped"
+                st["detail"] = "Stopped by user"
+                st["finished_at"] = _now_iso()
+            elif st.get("status") == "pending":
+                st["status"] = "skipped"
+                st["detail"] = "Cancelled"
+        update_automation_job(
+            job_id,
+            slug=job.get("slug") or "",
+            status="cancelled",
+            current_step=cur_step,
+            failed_step=cur_step,
+            error_message="Stopped by user",
+            steps=steps,
+            result=job.get("result") or {},
+        )
+    log_activity(tok, "module_jobs", "automate_cancelled", topic_or_context=job.get("topic") or "", slug=job.get("slug") or "", payload={"job_id": job_id})
+    return {"ok": True, "job_id": job_id, "status": "cancelled"}

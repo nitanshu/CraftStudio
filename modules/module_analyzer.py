@@ -10,6 +10,7 @@ from typing import Optional
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
+from core.cancel_registry import TaskCancelledError, raise_if_cancelled, run_cancellable, task_scope
 from core.config import PROJECTS_DIR, YT_DLP, ffprobe_duration, slugify
 from core.db import get_activities, get_user_keys, log_activity, upsert_project_state
 
@@ -447,16 +448,20 @@ def _run_analysis(
     token: Optional[str],
 ) -> dict:
     stream = _probe_stream_details(vid_path)
+    raise_if_cancelled()
     cuts = _count_scene_cuts(vid_path)
     dur = max(0.5, float(stream["duration"] or 1.0))
     avg_cut_s = round(dur / max(1, cuts), 2) if cuts > 0 else round(dur, 1)
 
+    raise_if_cancelled()
     frame_paths, frame_urls = _extract_keyframes(vid_path, work_dir, slug, dur)
     visual_style = _inspect_visual_style(frame_paths)
+    raise_if_cancelled()
     raw_transcript = _transcribe_audio(vid_path, work_dir) if stream["has_audio"] else ""
     transcript = _clean_transcript_text(raw_transcript)
     words = len(transcript.split()) if transcript else 0
     wpm = int(round((words / dur) * 60)) if words and dur > 0 else 0
+    raise_if_cancelled()
 
     telemetry = {
         **stream,
@@ -526,8 +531,16 @@ def _run_analysis(
 
 
 @router.post("/api/analyzer/url")
-def analyze_video_url(req: AnalyzeUrlReq, x_user_token: Optional[str] = Header(default="default")):
+def analyze_video_url(req: AnalyzeUrlReq, x_user_token: Optional[str] = Header(default="default"), x_task_id: Optional[str] = Header(default="")):
     """Download & analyze a YouTube, Shorts, or Instagram Reel URL (frames + transcript + videography + 3D/JS stack)."""
+    with task_scope(x_user_token, x_task_id, "analyzer"):
+        try:
+            return _analyze_video_url_impl(req, x_user_token)
+        except TaskCancelledError:
+            raise HTTPException(499, "Video analysis stopped by user.")
+
+
+def _analyze_video_url_impl(req: AnalyzeUrlReq, x_user_token: Optional[str]):
     url = (req.url or "").strip()
     if not url or not re.match(r"^https?://", url, re.I):
         raise HTTPException(400, "Paste a valid http/https YouTube or Instagram video URL.")
@@ -540,9 +553,9 @@ def analyze_video_url(req: AnalyzeUrlReq, x_user_token: Optional[str] = Header(d
     # 1. Fetch metadata
     meta = {"url": url, "title": "Video", "uploader": "", "views": None, "likes": None, "description": ""}
     try:
-        m_res = subprocess.run(
+        m_res = run_cancellable(
             [YT_DLP, "--dump-single-json", "--no-playlist", "--no-warnings", url],
-            capture_output=True, text=True, timeout=35,
+            timeout=35,
         )
         if m_res.returncode == 0 and m_res.stdout.strip():
             mj = json.loads(m_res.stdout.strip().splitlines()[-1])
@@ -553,6 +566,8 @@ def analyze_video_url(req: AnalyzeUrlReq, x_user_token: Optional[str] = Header(d
                 "likes": mj.get("like_count"),
                 "description": (mj.get("description") or "")[:400],
             })
+    except TaskCancelledError:
+        raise
     except Exception:
         pass
 
@@ -564,7 +579,7 @@ def analyze_video_url(req: AnalyzeUrlReq, x_user_token: Optional[str] = Header(d
         "-o", vid_out,
         url,
     ]
-    dl = subprocess.run(dl_cmd, capture_output=True, text=True, timeout=120)
+    dl = run_cancellable(dl_cmd, timeout=120)
     if dl.returncode != 0 or not os.path.exists(vid_out):
         err_snip = (dl.stderr or dl.stdout or "")[-260:]
         raise HTTPException(
@@ -576,10 +591,11 @@ def analyze_video_url(req: AnalyzeUrlReq, x_user_token: Optional[str] = Header(d
 
 
 @router.post("/api/analyzer/upload")
-async def analyze_uploaded_video(
+def analyze_uploaded_video(
     file: UploadFile = File(...),
     focus_question: str = Form(""),
     x_user_token: Optional[str] = Header(default="default"),
+    x_task_id: Optional[str] = Header(default=""),
 ):
     """Analyze an uploaded MP4 (e.g. saved Instagram Reel / YouTube clip)."""
     base = slugify(os.path.splitext(file.filename or "video")[0])
@@ -596,7 +612,11 @@ async def analyze_uploaded_video(
             f.write(chunk)
 
     meta = {"url": "Uploaded MP4", "title": file.filename or slug, "uploader": "Local Upload"}
-    return _run_analysis(vid_out, wdir, slug, meta, focus_question, x_user_token)
+    with task_scope(x_user_token, x_task_id, "analyzer"):
+        try:
+            return _run_analysis(vid_out, wdir, slug, meta, focus_question, x_user_token)
+        except TaskCancelledError:
+            raise HTTPException(499, "Video analysis stopped by user.")
 
 
 @router.get("/api/analyzer/history")

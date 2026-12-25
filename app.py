@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
+from core.cancel_registry import router as cancel_router
 from core.config import EDGE_TTS, LOGO_CIRC, PROJECTS_DIR, SIMPLE_VIDEOS_DIR, STANDARD_REF, STATIC_DIR, YT_DLP
 from core.db import init_db
 from modules import (
@@ -58,6 +59,7 @@ for mod in (
     module_tools,
 ):
     app.include_router(mod.router)
+app.include_router(cancel_router)
 
 
 @app.get("/", response_class=HTMLResponse)

@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from typing import Any, Callable, Optional
 
+from core.cancel_registry import TaskCancelledError, get_current_task, is_cancelled, register_process, unregister_process
 from core.config import SIMPLE_VIDEOS_DIR
 from engines.explainroo.author import EXPLAINROO_ROOT, build_explainroo_files
 
@@ -28,8 +29,8 @@ def _run_cli(
     line_cb: Optional[Callable[[str], None]] = None,
 ) -> subprocess.CompletedProcess:
     cmd = ["node", EXPLAINROO_BIN, *args]
-    if line_cb is None:
-        return subprocess.run(cmd, cwd=EXPLAINROO_ROOT, capture_output=True, text=True, timeout=timeout)
+    if is_cancelled():
+        raise TaskCancelledError("Simple Video generation cancelled by user.")
 
     proc = subprocess.Popen(
         cmd,
@@ -38,22 +39,36 @@ def _run_cli(
         stderr=subprocess.STDOUT,
         text=True,
         bufsize=1,
+        start_new_session=True,
     )
+    tkey = get_current_task()
+    register_process(proc, tkey)
     lines: list[str] = []
     try:
         if proc.stdout is not None:
             for raw_line in iter(proc.stdout.readline, ""):
+                if is_cancelled(tkey):
+                    proc.terminate()
+                    raise TaskCancelledError("Simple Video generation cancelled by user.")
                 lines.append(raw_line)
                 clean = raw_line.strip()
-                if clean and not clean.startswith("{"):
+                if clean and line_cb is not None and not clean.startswith("{"):
                     try:
                         line_cb(clean[:220])
+                    except TaskCancelledError:
+                        proc.terminate()
+                        raise
                     except Exception:
                         pass
+        if is_cancelled(tkey):
+            proc.terminate()
+            raise TaskCancelledError("Simple Video generation cancelled by user.")
         rc = proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         proc.kill()
         raise
+    finally:
+        unregister_process(proc, tkey)
     out_text = "".join(lines)
     return subprocess.CompletedProcess(args=cmd, returncode=rc, stdout=out_text, stderr="")
 

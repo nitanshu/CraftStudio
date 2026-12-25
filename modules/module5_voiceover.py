@@ -5,9 +5,10 @@ import re
 import subprocess
 from typing import Optional
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
+from core.cancel_registry import TaskCancelledError, raise_if_cancelled, run_cancellable, task_scope
 from core.config import DATA_DIR, EDGE_TTS, PROJECTS_DIR, ffprobe_duration
 from core.db import emit_step_log, log_activity, upsert_project_state
 from core.schemas import VoiceReq
@@ -73,7 +74,15 @@ def set_lexicon(req: LexiconReq):
 
 
 @router.post("/api/module5/voiceover")
-def module5_voiceover(req: VoiceReq, x_user_token: Optional[str] = Header(default="default")):
+def module5_voiceover(req: VoiceReq, x_user_token: Optional[str] = Header(default="default"), x_task_id: Optional[str] = Header(default="")):
+    with task_scope(x_user_token, x_task_id, "voiceover"):
+        try:
+            return _run_module5_voiceover(req, x_user_token=x_user_token)
+        except TaskCancelledError:
+            raise HTTPException(499, "Voiceover generation stopped by user.")
+
+
+def _run_module5_voiceover(req: VoiceReq, x_user_token: Optional[str] = None):
     pdir = os.path.join(PROJECTS_DIR, req.slug)
     adir = os.path.join(pdir, "audio")
     os.makedirs(adir, exist_ok=True)
@@ -83,10 +92,11 @@ def module5_voiceover(req: VoiceReq, x_user_token: Optional[str] = Header(defaul
 
     total_sc = len(req.scenes)
     for idx, sc in enumerate(req.scenes):
+        raise_if_cancelled()
         raw_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
         spoken_text = apply_pronunciation_lexicon(sc["narration"], req.lexicon_text)
         emit_step_log(f"Generating voiceover {idx + 1}/{total_sc} ({sc['clip']}) via {req.voice}...")
-        subprocess.run([EDGE_TTS, "--voice", req.voice, "--rate=+0%", "--text", spoken_text, "--write-media", raw_mp3], check=True)
+        run_cancellable([EDGE_TTS, "--voice", req.voice, "--rate=+0%", "--text", spoken_text, "--write-media", raw_mp3], timeout=60)
         adur = ffprobe_duration(raw_mp3)
         clip_path = os.path.join(pdir, "clips", sc["clip"])
         cdur = ffprobe_duration(clip_path) if os.path.exists(clip_path) else 10.0

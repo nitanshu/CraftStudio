@@ -12,6 +12,7 @@ from typing import List, Optional
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from PIL import Image, ImageDraw, ImageFont
 
+from core.cancel_registry import TaskCancelledError, raise_if_cancelled, run_cancellable, task_scope
 from core.config import PROJECTS_DIR, ffprobe_duration
 from core.db import emit_step_log, get_user_keys, log_activity, recover_project_plan, upsert_project_state
 from core.schemas import GenerateVisualsReq
@@ -117,6 +118,8 @@ def _render_inhouse_scene_clip(scene: dict, topic: str, out_mp4: str, dur_s: flo
     }
 
     for i in range(total_frames):
+        if i % 12 == 0:
+            raise_if_cancelled()
         p = i / total_frames
         t = i / FPS
         img = Image.new("RGB", (W, H), (6, 8, 13))
@@ -318,8 +321,16 @@ def _render_stock_bay_clip(query: str, out_mp4: str, api_key: str, scene_idx: in
 
 
 @router.post("/api/module4/generate")
-def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Header(default="default")):
+def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Header(default="default"), x_task_id: Optional[str] = Header(default="")):
     """Generate all scene videos using selected engine (HyperFrames, Revideo, Wan 2.2, Pixabay, Stock Bay, Gemini Veo, fal.ai, or 2.5D Fallback)."""
+    with task_scope(x_user_token, x_task_id, "visuals"):
+        try:
+            return _run_module4_generate(req, x_user_token=x_user_token)
+        except TaskCancelledError:
+            raise HTTPException(499, "Scene generation stopped by user.")
+
+
+def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = None):
     pdir = os.path.join(PROJECTS_DIR, req.slug)
     plan_path = os.path.join(pdir, "plan.json")
     plan = recover_project_plan(req.slug, x_user_token, PROJECTS_DIR)
@@ -407,6 +418,7 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
     generated = []
     total_scenes = len(plan["scenes"])
     for idx, sc in enumerate(plan["scenes"]):
+        raise_if_cancelled()
         dur = scene_durs[idx]
         out_mp4 = os.path.join(cdir, sc["clip"])
         if os.path.exists(out_mp4):
