@@ -112,11 +112,13 @@ def _fetch_stock_bay_photo(query: str, api_key: str, idx: int) -> Optional[Image
 
 def _extract_video_frame(vid: Optional[str], sec: float, tmp_png: str) -> Image.Image:
     if vid and os.path.exists(vid):
-        subprocess.run(
-            ["ffmpeg", "-y", "-ss", f"{max(0.2, sec):.2f}", "-i", vid, "-vframes", "1", tmp_png],
-            check=True, capture_output=True,
-        )
-        return Image.open(tmp_png).convert("RGBA").resize((1280, 720), Image.Resampling.LANCZOS)
+        for try_sec in (max(0.2, sec), 0.1):
+            subprocess.run(
+                ["ffmpeg", "-y", "-ss", f"{try_sec:.2f}", "-i", vid, "-frames:v", "1", tmp_png],
+                check=False, capture_output=True,
+            )
+            if os.path.exists(tmp_png):
+                return Image.open(tmp_png).convert("RGBA").resize((1280, 720), Image.Resampling.LANCZOS)
     return Image.new("RGBA", (1280, 720), (10, 16, 26, 255))
 
 
