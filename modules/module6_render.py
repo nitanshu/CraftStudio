@@ -382,6 +382,16 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
             if os.path.exists(os.path.join(pdir, pf)):
                 engine_renders.append({"engine": eng, "aspectRatio": ar_lbl, "kind": "preview", "url": f"/projects/{req.slug}/{pf}"})
 
+    from core.video_reviewer import review_generated_video
+
+    primary_mp4 = out_16 if (rendered_16 and os.path.exists(out_16)) else (out_9 if (rendered_9 and os.path.exists(out_9)) else "")
+    video_review = review_generated_video(
+        primary_mp4,
+        plan=plan,
+        review_dir=os.path.join(pdir, "review"),
+        url_prefix=f"/projects/{req.slug}/review",
+    ) if primary_mp4 else {"ok": False, "passed": False, "issues": ["No MP4 output"], "frames": []}
+
     res = {
         "slug": req.slug,
         "renderEngine": render_engine,
@@ -393,6 +403,7 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
         "encoder": render_engine if (render_engine in ("hyperframes", "revideo") and not use_clip_stitch) else enc["encoder"],
         "hardware_accel": enc["hardware"],
         "magic_shorts": magic_shorts,
+        "video_review": video_review,
         **audio_info,
     }
     log_activity(x_user_token, "module6_render", "render_video", topic_or_context=plan.get("topic", req.slug), slug=req.slug, payload=res)

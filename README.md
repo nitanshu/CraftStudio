@@ -70,7 +70,17 @@ CraftStudio/
 ├── inputs/                       # Technical notes (e.g. redis_cluster_notes.md) for scene_generator.py
 ├── static/                       # Web dashboard UI (index.html) & local assets
 ├── tests/
-│   └── test_studio_e2e.py        # FastAPI TestClient + PostgreSQL E2E tests
+│   ├── helpers.py                            # Shared TestClient, mock feeds & synthetic media
+│   ├── test_auth_settings_and_llm.py         # Auth, Settings, OAuth & LLM Cache tests
+│   ├── test_module1_trends.py                # Module 1: Trends & Video Radar tests
+│   ├── test_module2_gaps.py                  # Module 2: Content Gaps & Demand tests
+│   ├── test_module3_script_and_prompts.py    # Module 3: Script, Prompts, URL Ingest & Retention
+│   ├── test_module4_visuals.py               # Module 4: Visuals, Pixabay/Stock headers & Upload
+│   ├── test_module5_voiceover.py             # Module 5: Voiceover & Pronunciation Lexicon
+│   ├── test_module6_render_and_engines.py    # Module 6: Render Studio & Engine Switch tests
+│   ├── test_module7_qa_and_packaging.py      # Module 7/8/9/10: Critic, SEO & Thumbnails
+│   ├── test_jobs_tools_and_analyzer.py       # Jobs, Media Tools & Video Analyzer tests
+│   └── test_simple_video_explainroo.py       # Standalone Simple YouTube Video (Explainroo) tests
 ├── data/                         # Runtime lexicon/BGM cache (gitignored)
 └── projects/                     # Per-project generated clips, audio & renders (gitignored)
 ```
@@ -135,9 +145,9 @@ cd /home/nitanshu/workspace/YoutubeChannels/CraftStudio
 
 ## Verification & Tests
 
-Run the E2E test suite (verifies PostgreSQL health, token auth, multi-provider keys, project state transitions, dashboard priority ordering, and retention scoring):
+Run the modular `unittest` suite (also compatible with `pytest`):
 
 ```bash
 cd /home/nitanshu/workspace/YoutubeChannels/CraftStudio
-/home/nitanshu/workspace/YoutubeChannels/AI-Content-Studio/.venv/bin/pytest -v tests/test_studio_e2e.py
+/home/nitanshu/workspace/YoutubeChannels/AI-Content-Studio/.venv/bin/python -m unittest discover -s tests -p "test_*.py" -v
 ```

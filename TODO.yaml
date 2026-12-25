@@ -161,12 +161,8 @@ todo:
     impact: high
     effort: medium
     title: Local AI Video Model Setup (Wan 2.2 via ComfyUI)
-    status: blocked
-    blocked_by: >
-      Windows (C:, nvme0n1p4) does not boot and needs repair from a Windows 10 USB
-      boot image. Do this first so E: can be shrunk safely with Windows Disk Management
-      (and Fast Startup disabled).
-    hardware: RTX 3050 8 GB VRAM (Ampere), 16 GB DDR4 RAM, only ~6 GB free on Ubuntu root (/)
+    status: in_progress
+    hardware: RTX 3050 8 GB VRAM (Ampere), 16 GB DDR4 RAM, 6.5 GB free on /, 136 GB free on /mnt/models
     why_missing: >
       CraftStudio has no local generative-video engine; Ubuntu root has too little free
       space for models (~45 GB) plus a swap file (16 GB).
@@ -174,25 +170,23 @@ todo:
       Local text/image-to-video B-roll for the pipeline (generate stills, then animate
       with Wan 2.2 I2V), with no API cost.
     steps:
-      - "[user] Repair Windows boot using a Windows 10 USB (Startup Repair; run chkdsk E: /f if needed)"
-      - "[user] Back up 'Atharv 2nd birthday' folder from E: (sda3)"
-      - "[user] In Windows: Disk Management -> Shrink E: by 143360 MB (140 GB); disable Fast Startup"
-      - "[agent] Create ext4 partition in the unallocated 140 GB on sda (WD 1 TB HDD), mount at /mnt/models, add to /etc/fstab (needs sudo)"
-      - "[agent] Create 16 GB swap file on /mnt/models (needed for Wan 2.2 A14B with 16 GB RAM)"
-      - "[agent] Install ComfyUI + Manager + ComfyUI-GGUF + VideoHelperSuite (venv on /, ~7-10 GB); point extra_model_paths.yaml at /mnt/models"
+      - "[done] Back up 'Atharv 2nd birthday' folder from E: (sda3) to D: (sda2) with SHA-256 verification"
+      - "[done] Shrink E: (sda3) from 500 GB to 360 GiB NTFS from Ubuntu (ntfsresize + parted)"
+      - "[done] Create 140.3 GiB ext4 partition (/dev/sda4, label 'models'), mount at /mnt/models, add to /etc/fstab (nofail)"
+      - "[agent] Optional: create 16 GB swap file on /mnt/models (needed for Wan 2.2 A14B with 16 GB RAM; needs sudo)"
+      - "[agent] Install ComfyUI + venv + Manager + ComfyUI-GGUF + VideoHelperSuite inside /mnt/models (~7-10 GB; keeps / free)"
       - "[agent] Download Wan 2.2 TI2V-5B GGUF Q8 + Wan 2.2 VAE + UMT5-XXL fp8 (~13.5 GB); test render"
       - "[agent] Optional: Wan 2.2 I2V A14B GGUF Q4_K_M high+low + Wan 2.1 VAE + Lightx2v 4-step LoRAs (~21 GB extra); 480p tests"
       - "[agent] Optional: FramePack F1 for long (30-60 s) image-to-video shots"
       - "[agent] Wire ComfyUI API into CraftStudio pipeline as a video engine"
     disk_plan:
-      sda3_E_current: 500 GB NTFS, 40 GB used, 462 GB free
-      sda2_D: 432 GB NTFS, 113 GB free
-      new_ext4_partition: 140 GB at /mnt/models (models ~45 GB + swap 16 GB + outputs)
+      sda3_E: 360 GiB NTFS (shrunk from 500 GB; read-only check confirmed files intact)
+      sda4_models: 140.3 GiB ext4 at /mnt/models (UUID a49783ea-832c-41ad-869d-7e7a3f6db466, 136 GB free, owned by nitanshu)
+      sda2_D: 431.2 GiB NTFS (holds SHA-256 verified backup of 'Atharv 2nd birthday')
     notes: >
       Model choice: start with Wan 2.2 TI2V-5B (fits 8 GB comfortably), upgrade to A14B
       GGUF for quality. Skip Wan 2.1 (superseded) and LTX-2 (needs 32 GB+ RAM).
-      Fallback if Windows can't be repaired: shrink sda3 from Ubuntu with
-      ntfsresize --no-action dry run first (refuses if volume is dirty/hibernated).
+      Run chkdsk E: /f from Windows once Windows boots again (normal after ntfsresize).
     target_files:
       - engines/comfyui/ (new)
       - modules/module6_render.py

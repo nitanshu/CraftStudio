@@ -48,6 +48,8 @@ class AutomateJobReq(BaseModel):
     renderEngine: Optional[str] = None
     visual_mode: str = "three_webgl"
     voice: str = "en-US-AndrewNeural"
+    preseeded_slug: Optional[str] = None
+    preserve_existing_audio: bool = False
 
 
 def _now_iso() -> str:
@@ -129,9 +131,45 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
         )
 
         eng_mode = req_data.get("render_engine") or req_data["visual_mode"]
+        plat = (req_data.get("platform") or "both").lower()
+        target_ar = "16:9" if plat == "youtube" else ("9:16" if plat == "reel" else "both")
+        vis_ar = "9:16" if target_ar == "9:16" else "16:9"
 
-        # STEP 1: Script & Prompts
-        if True:
+        # STEP 1: Script & Prompts (or use pre-seeded exact script/scenes from Video Analyzer)
+        if req_data.get("preseeded_slug"):
+            import json
+            import os
+            from core.db import recover_project_plan
+
+            slug = str(req_data["preseeded_slug"]).strip()
+            plan = recover_project_plan(slug, token, PROJECTS_DIR)
+            if not plan or not plan.get("scenes"):
+                raise RuntimeError(f"Pre-seeded script plan not found for '{slug}'.")
+            result["slug"] = slug
+            result["scene_count"] = len(plan.get("scenes") or [])
+            ret_score = (plan.get("retention") or {}).get("overall_retention_score")
+            _mark(0, "running", "Using analyzed blueprint script & diagram scenes...", f"Loaded pre-seeded plan.json -> projects/{slug}/plan.json")
+            _sync("script", "running")
+            for sc in (plan.get("scenes") or [])[:6]:
+                _log(0, f"  {sc.get('clip')}: \"{sc.get('scene_title') or 'Scene'}\" — {(sc.get('narration') or '')[:90]}")
+            steps[0]["trace"] = {
+                "llm_routing": "Video Analyzer Recreation Blueprint",
+                "plan_path": f"projects/{slug}/plan.json",
+                "header_title": plan.get("header_title", ""),
+                "header_badge": plan.get("header_badge", ""),
+                "retention_score": ret_score,
+                "scenes_preview": [
+                    {
+                        "clip": s.get("clip"),
+                        "title": s.get("scene_title"),
+                        "narration": s.get("narration"),
+                        "visual_prompt": s.get("visual_prompt"),
+                    }
+                    for s in (plan.get("scenes") or [])
+                ],
+            }
+            _mark(0, "done", f"Loaded {result['scene_count']} analyzed scenes")
+        else:
             _mark(0, "running", "Synthesizing script & retention check...", f"Routing: {llm_route}")
             _log(0, f"Topic: '{req_data['topic']}' • Angle: '{req_data['angle']}' • Target: {req_data['target_minutes']} min (~{req_data['target_minutes']*6} × 10s scenes)")
             _sync("script", "running")
@@ -171,21 +209,40 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
             }
             _mark(0, "done", f"Saved {result['scene_count']} scenes" + (f" • Retention {ret_score}/100" if ret_score is not None else ""))
 
-            # STEP 2: 3D & Stock Visuals
-            _mark(1, "running", f"Generating {result['scene_count']} clips ({eng_mode})...", f"Visual engine selected: {eng_mode}")
-            _log(1, f"Rendering {result['scene_count']} dark-obsidian (#07080c) scenes via {eng_mode}...")
-            _sync("visuals", "running")
-            vis = module4_generate(GenerateVisualsReq(slug=slug, renderEngine=eng_mode, mode=eng_mode), x_user_token=token)
-            clips = vis.get("clips") or []
-            for c in clips[:12]:
-                _log(1, f"Saved {c.get('filename')} ({c.get('duration')}s) -> {c.get('url')}")
-            steps[1]["trace"] = {
-                "engine": vis.get("renderEngine", vis.get("mode", eng_mode)),
-                "clips": clips,
-            }
-            _mark(1, "done", f"Saved {len(clips)} clips ({vis.get('renderEngine', eng_mode)})")
+        # STEP 2: 3D & Stock Visuals
+        _mark(1, "running", f"Generating {result['scene_count']} clips ({eng_mode})...", f"Visual engine selected: {eng_mode} ({vis_ar})")
+        _log(1, f"Rendering {result['scene_count']} dark-obsidian (#07080c) scenes via {eng_mode}...")
+        _sync("visuals", "running")
+        vis = module4_generate(GenerateVisualsReq(slug=slug, renderEngine=eng_mode, aspectRatio=vis_ar, mode=eng_mode), x_user_token=token)
+        clips = vis.get("clips") or []
+        for c in clips[:12]:
+            _log(1, f"Saved {c.get('filename')} ({c.get('duration')}s) -> {c.get('url')}")
+        steps[1]["trace"] = {
+            "engine": vis.get("renderEngine", vis.get("mode", eng_mode)),
+            "clips": clips,
+        }
+        _mark(1, "done", f"Saved {len(clips)} clips ({vis.get('renderEngine', eng_mode)})")
 
-            # STEP 3: Voiceover Sync
+        # STEP 3: Voiceover Sync (or preserve extracted reference audio tracks)
+        import os
+        from core.config import ffprobe_duration
+
+        segs = []
+        audio_dir = os.path.join(PROJECTS_DIR, slug, "audio")
+        all_preserved = bool(
+            req_data.get("preserve_existing_audio")
+            and all(os.path.exists(os.path.join(audio_dir, f"seg_{i}.mp3")) for i in range(len(plan.get("scenes") or [])))
+        )
+        if all_preserved:
+            _mark(2, "running", "Using extracted reference audio tracks...", "Preserving reference audio segments matched to each scene")
+            _sync("voiceover", "running")
+            for idx, sc in enumerate(plan.get("scenes") or []):
+                mp3_p = os.path.join(audio_dir, f"seg_{idx}.mp3")
+                adur = round(ffprobe_duration(mp3_p), 2)
+                segs.append({"clip": sc.get("clip", f"{idx + 1}.mp3"), "audio_duration": adur, "clip_duration": adur + 0.5, "fits_window": True, "audio_url": f"/projects/{slug}/audio/seg_{idx}.mp3"})
+            steps[2]["trace"] = {"voice": "reference_audio", "segments": segs}
+            _mark(2, "done", f"Preserved {len(segs)} reference audio tracks")
+        else:
             _mark(2, "running", f"Synthesizing Edge-TTS ({req_data['voice']})...", f"TTS Engine: edge-tts ({req_data['voice']}) + Spoken-Only Pronunciation Lexicon")
             _sync("voiceover", "running")
             vo = module5_voiceover(
@@ -202,25 +259,29 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
             }
             _mark(2, "done", f"Saved {len(segs)} synced voice tracks")
 
-            # STEP 4: Render 16:9 / 9:16
-            enc_info = detect_video_encoder()
-            plat = (req_data.get("platform") or "both").lower()
-            target_ar = "16:9" if plat == "youtube" else ("9:16" if plat == "reel" else "both")
-            _mark(3, "running", f"Rendering {target_ar} MP4 ({eng_mode})...", f"Engine: {eng_mode} ({target_ar}) • Audio: -14 LUFS loudnorm + BGM ducking")
-            _sync("render", "running")
-            ren = module6_render(RenderReq(slug=slug, renderEngine=eng_mode, aspectRatio=target_ar, master_audio=True, use_bgm=True), x_user_token=token)
-            result["video_16x9"] = ren.get("video_16x9", "")
-            result["video_9x16"] = ren.get("video_9x16", "")
-            _log(3, f"Saved 16:9 YouTube -> {result['video_16x9']} (duration: {ren.get('duration')}s)")
-            _log(3, f"Saved 9:16 Reels -> {result['video_9x16']}")
-            steps[3]["trace"] = {
-                "encoder": enc_info,
-                "audio_mastered": ren.get("audio_mastered"),
-                "bgm_ducked": ren.get("bgm_ducked"),
-                "video_16x9": result["video_16x9"],
-                "video_9x16": result["video_9x16"],
-            }
-            _mark(3, "done", f"Saved 16:9 & 9:16 ({ren.get('duration', '')}s)")
+        # STEP 4: Render 16:9 / 9:16
+        enc_info = detect_video_encoder()
+        _mark(3, "running", f"Rendering {target_ar} MP4 ({eng_mode})...", f"Engine: {eng_mode} ({target_ar}) • Audio: -14 LUFS loudnorm + BGM ducking")
+        _sync("render", "running")
+        ren = module6_render(RenderReq(slug=slug, renderEngine=eng_mode, aspectRatio=target_ar, master_audio=True, use_bgm=True), x_user_token=token)
+        result["video_16x9"] = ren.get("video_16x9", "")
+        result["video_9x16"] = ren.get("video_9x16", "")
+        result["video_review"] = ren.get("video_review") or {}
+        _log(3, f"Saved 16:9 YouTube -> {result['video_16x9']} (duration: {ren.get('duration')}s)")
+        _log(3, f"Saved 9:16 Reels -> {result['video_9x16']}")
+        vr = result["video_review"]
+        if vr:
+            _log(3, f"Visual Review: score={vr.get('score')}/100, avg_scene={vr.get('avg_seconds_per_scene')}s, diversity={vr.get('visual_diversity_pct')}%")
+            for iss in (vr.get("issues") or []):
+                _log(3, f"  ⚠ Review flag: {iss}")
+        steps[3]["trace"] = {
+            "encoder": enc_info,
+            "audio_mastered": ren.get("audio_mastered"),
+            "bgm_ducked": ren.get("bgm_ducked"),
+            "video_16x9": result["video_16x9"],
+            "video_9x16": result["video_9x16"],
+        }
+        _mark(3, "done", f"Saved {target_ar} ({ren.get('duration', '')}s)")
 
         # STEP 5: Critic QA (list out all issues)
         _mark(4, "running", "Running 4-level Critic inspection...", "Running FFmpeg blackdetect + silencedetect (-35dB >2.2s) + Terminology LLM audit + Motion vs Voice check")
@@ -367,6 +428,8 @@ def start_background_job(token: str, req: AutomateJobReq) -> dict:
         "render_engine": chosen_engine,
         "visual_mode": chosen_engine,
         "voice": req.voice,
+        "preseeded_slug": req.preseeded_slug,
+        "preserve_existing_audio": bool(req.preserve_existing_audio),
     }
     t = threading.Thread(target=_run_pipeline_job, args=(job["id"], tok, req_data), daemon=True)
     t.start()

@@ -285,10 +285,23 @@ def generate_explainroo_video(
     chapters_txt = open(f"{base}.chapters.txt").read() if os.path.exists(f"{base}.chapters.txt") else ""
     srt_txt = open(f"{base}.srt").read() if os.path.exists(f"{base}.srt") else ""
 
-    # 8. Verify finished MP4 loudness, silence, black frames & comprehension
-    _log("[6/6] Verifying final MP4 loudness, silence & comprehension...", 94)
+    # 8. Verify finished MP4 loudness, silence, black frames & visual review frames
+    _log("[6/6] Verifying final MP4 loudness, frames & visual pacing...", 94)
     ver_res = _run_cli(["verify", er_dir, "--file", out_mp4, "--json"], timeout=120)
     verify_json = _parse_last_json(ver_res.stdout)
+    from core.video_reviewer import review_generated_video
+
+    video_review = review_generated_video(
+        out_mp4,
+        plan={"scenes": [{"id": i + 1} for i in range(max(1, script_md.count("## ")))]},
+        review_dir=os.path.join(pdir, "review"),
+        url_prefix=f"/simple-videos/{slug}/review",
+    )
+    _log(
+        f"Visual review: score={video_review.get('score')}/100, diversity={video_review.get('visual_diversity_pct')}%, "
+        f"avg_scene={video_review.get('avg_seconds_per_scene')}s",
+        98,
+    )
     _log("Completed Explainroo render & verification!", 100)
 
     out_url = f"/simple-videos/{slug}/{out_mp4_name}"
@@ -317,4 +330,5 @@ def generate_explainroo_video(
         "check": check_json,
         "verify": verify_json,
         "voice_info": voice_json,
+        "video_review": video_review,
     }

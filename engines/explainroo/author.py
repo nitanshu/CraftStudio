@@ -61,7 +61,7 @@ def _load_valid_icons() -> set[str]:
 def _safe_icon(name: Optional[str], fallback: str = "cpu", label_hint: str = "") -> str:
     icons = _load_valid_icons()
     cand = re.sub(r"[^a-z0-9-]", "", (name or "").strip().lower())
-    if cand and cand in icons and cand != "layers":
+    if cand and cand in icons and cand not in ("layers", "cpu"):
         return cand
     hint = (label_hint or "").lower()
     for words, ic in _KEYWORD_ICONS:
@@ -70,6 +70,33 @@ def _safe_icon(name: Optional[str], fallback: str = "cpu", label_hint: str = "")
     if cand in icons:
         return cand
     return fallback if fallback in icons else "cpu"
+
+
+def _clip_phrase(raw: Any, max_len: int = 38) -> str:
+    """Trim text at a clean word boundary so annotations never cut mid-word."""
+    txt = re.sub(r"\s+", " ", str(raw or "").strip())
+    if len(txt) <= max_len:
+        return txt
+    cut = txt[:max_len].rsplit(" ", 1)[0].strip(" ,;:-")
+    return cut or txt[:max_len]
+
+
+def _unwrap_label(raw: Any, fallback: str = "", max_len: int = 12) -> str:
+    """Safely extract text label from dict/list/scalar without ever stringifying dict braces."""
+    cur = raw
+    while isinstance(cur, (list, tuple)):
+        cur = cur[0] if cur else None
+    if isinstance(cur, dict):
+        for k in ("label", "text", "name", "title", "value", "summary", "point", "takeaway", "heading"):
+            if cur.get(k):
+                cur = cur[k]
+                break
+        else:
+            cur = fallback
+    txt = re.sub(r"\s+", " ", str(cur if cur is not None else fallback).strip())
+    if txt.startswith("{") or txt.startswith("["):
+        txt = fallback
+    return _clip_phrase(txt, max_len=max_len) if txt else fallback
 
 
 def _safe_color(color: Optional[str], idx: int = 0) -> str:
@@ -257,7 +284,7 @@ def _compile_scene(sc: dict, idx: int, sc_id: str, title: str, total_scenes: int
         right_items = _norm_items(
             sc.get("right"), [("Partition 0", "server", "blue"), ("Partition 1", "server", "blue"), ("Partition 2", "server", "blue")], f"{sc_id}_n"
         )[:3]
-        note_txt = str(sc.get("note") or "parallel execution across independent units")[:48]
+        note_txt = _clip_phrase(sc.get("note") or "Parallel execution across units", max_len=36)
         tags = [f"{sc_id}_l1", f"{sc_id}_l2", f"{sc_id}_fan", f"{sc_id}_end"]
         speech = _inject_tags_evenly(speech, tags)
         md = f"{hdr}\n{speech}"
@@ -279,18 +306,21 @@ def _compile_scene(sc: dict, idx: int, sc_id: str, title: str, total_scenes: int
       s.box(label, {{ id: `{sc_id}_lane_${{i}}`, x: left + w * 0.78, y: ys[i], w: bwR, size: u * 5.5, icon, color, at }});
       s.arrow('{sc_id}_top0', `{sc_id}_lane_${{i}}`, {{ at }});
     }});
-    s.note({_js_str(note_txt)}, {{ x: left + w * 0.78, y: top + h * 0.91, size: u * 4.2, at: '#{sc_id}_end' }});
+    s.note({_js_str(note_txt)}, {{ x: s.cx, y: top + h * 0.92, size: u * 4.2, at: '#{sc_id}_end' }});
   }},"""
         return md, js
 
     # 4. Sequential Cells (append-only log / offset chain / cache slots)
     if kind in ("sequence_cells", "log_offsets"):
         raw_labels = sc.get("cells") or ["0", "1", "2", "3", "4", "5", "6", "7"]
-        cells = [str(x)[:5] for x in raw_labels[:8]]
-        while len(cells) < 6:
+        cells = [_unwrap_label(x, str(i), max_len=11) for i, x in enumerate(raw_labels[:8])]
+        if any(len(c) > 4 for c in cells):
+            cells = cells[:5]
+        while len(cells) < 5:
             cells.append(str(len(cells)))
-        row_label = str(sc.get("row_label") or head_txt)[:34]
-        footer = str(sc.get("footer") or "Ordered & durable across restarts")[:48]
+        is_word_cells = any(len(c) > 3 for c in cells)
+        row_label = _clip_phrase(sc.get("row_label") or head_txt, max_len=34)
+        footer = _clip_phrase(sc.get("footer") or "Ordered & durable across restarts", max_len=42)
         footer_icon = _safe_icon(sc.get("icon"), "clock", footer)
         tags = [f"{sc_id}_cells", f"{sc_id}_ptr", f"{sc_id}_keep"]
         speech = _inject_tags_evenly(speech, tags)
@@ -301,28 +331,34 @@ def _compile_scene(sc: dict, idx: int, sc_id: str, title: str, total_scenes: int
     const u = Math.min(w, h) / 100;
     const y = top + h * 0.43;
     const vals = {cells_js};
-    const xs = s.row(vals.length, {{ width: w * 0.86 }});
-    const cell = Math.min(u * 14, (w * 0.78) / vals.length);
-    s.text({_js_str(row_label)}, {{ id: '{sc_id}_ttl', x: left + w * 0.05, y: y - cell * 1.15, align: 'left', size: u * 5.8, color: 'muted', at: 0.1 }});
+    const xs = s.row(vals.length, {{ width: w * 0.88 }});
+    const cellW = {'Math.min(u * 21, (w * 0.82) / vals.length)' if is_word_cells else 'Math.min(u * 14, (w * 0.78) / vals.length)'};
+    const cellH = {'u * 14' if is_word_cells else 'cellW'};
+    const fontSz = {'u * 4.0' if is_word_cells else 'u * 5.5'};
+    s.text({_js_str(row_label)}, {{ id: '{sc_id}_ttl', x: left + w * 0.05, y: y - cellH * 1.15, align: 'left', size: u * 5.8, color: 'muted', at: 0.1 }});
     xs.forEach((x, i) => {{
       const last = i === vals.length - 1;
       s.box(vals[i], {{
-        id: `{sc_id}_cell_${{i}}`, x, y, w: cell, h: cell, size: u * 5.5, font: 'mono',
+        id: `{sc_id}_cell_${{i}}`, x, y, w: cellW, h: cellH, size: fontSz, font: 'mono',
         color: last ? 'accent' : 'blue',
         at: last ? '#{sc_id}_ptr' : s.time('#{sc_id}_cells') + i * 0.16,
         sfx: i === 0 || last ? undefined : false,
       }});
     }});
-    s.arrow([xs[vals.length - 1], y - cell * 2.0], [xs[vals.length - 1], y - cell * 0.62], {{ label: 'new write', labelSide: 'left', at: '#{sc_id}_ptr' }});
-    s.box({_js_str(footer)}, {{ id: '{sc_id}_foot', x: s.cx, y: top + h * 0.85, size: u * 5.2, icon: {_js_str(footer_icon)}, color: 'green', at: '#{sc_id}_keep' }});
+    s.arrow([xs[vals.length - 1], y - cellH * 1.9], [xs[vals.length - 1], y - cellH * 0.62], {{ label: 'new write', labelSide: 'left', at: '#{sc_id}_ptr' }});
+    s.box({_js_str(footer)}, {{ id: '{sc_id}_foot', x: s.cx, y: top + h * 0.85, size: u * 5.0, icon: {_js_str(footer_icon)}, color: 'green', at: '#{sc_id}_keep' }});
   }},"""
         return md, js
 
     # 5. Dual Path (e.g. Live Fast Path vs Batch/Replay Path, Cache Hit vs Miss)
     if kind in ("dual_path", "dual_consumers"):
-        cells = [str(x)[:5] for x in (sc.get("cells") or ["0", "1", "2", "3", "4", "5", "6", "7"])[:8]]
+        raw_c = sc.get("cells") or ["0", "1", "2", "3", "4", "5", "6", "7"]
+        cells = [_unwrap_label(x, str(i), max_len=11) for i, x in enumerate(raw_c[:8])]
+        if any(len(c) > 4 for c in cells):
+            cells = cells[:5]
         while len(cells) < 5:
             cells.append(str(len(cells)))
+        is_word_cells = any(len(c) > 3 for c in cells)
         left_p = _unwrap_item(sc.get("left_path"), ("Batch / Replay", "history", "purple"), f"{sc_id}_a")
         right_p = _unwrap_item(sc.get("right_path"), ("Live Fast Path", "zap", "teal"), f"{sc_id}_b")
         tags = [f"{sc_id}_a", f"{sc_id}_b"]
@@ -332,13 +368,15 @@ def _compile_scene(sc: dict, idx: int, sc_id: str, title: str, total_scenes: int
         js = f"""  {sc_id}(s) {{
     const {{ left, top, w, h }} = s.safe;
     const u = Math.min(w, h) / 100;
-    s.text({_js_str(head_txt[:36])}, {{ x: s.cx, y: top + h * 0.10, size: u * 6.2, color: 'accent', at: 0.1 }});
+    s.text({_js_str(_clip_phrase(head_txt, 36))}, {{ x: s.cx, y: top + h * 0.10, size: u * 6.2, color: 'accent', at: 0.1 }});
     const vals = {cells_js};
-    const xs = s.row(vals.length, {{ width: w * 0.84 }});
-    const cell = Math.min(u * 13, (w * 0.74) / vals.length);
+    const xs = s.row(vals.length, {{ width: w * 0.88 }});
+    const cellW = {'Math.min(u * 21, (w * 0.82) / vals.length)' if is_word_cells else 'Math.min(u * 13, (w * 0.74) / vals.length)'};
+    const cellH = {'u * 13.5' if is_word_cells else 'cellW'};
+    const fontSz = {'u * 3.9' if is_word_cells else 'u * 5'};
     const y = top + h * 0.42;
     xs.forEach((x, i) => {{
-      s.box(vals[i], {{ id: `{sc_id}_c_${{i}}`, x, y, w: cell, h: cell, size: u * 5, font: 'mono', color: i === vals.length - 1 ? 'accent' : 'blue', at: 0.15 + i * 0.08, sfx: i === 0 ? undefined : false }});
+      s.box(vals[i], {{ id: `{sc_id}_c_${{i}}`, x, y, w: cellW, h: cellH, size: fontSz, font: 'mono', color: i === vals.length - 1 ? 'accent' : 'blue', at: 0.15 + i * 0.08, sfx: i === 0 ? undefined : false }});
     }});
     const bw = Math.min(u * 34, w * 0.36);
     const cy2 = top + h * 0.82;
@@ -449,11 +487,17 @@ def _compile_scene(sc: dict, idx: int, sc_id: str, title: str, total_scenes: int
         raw_b = sc.get("bullets") or sc.get("steps") or []
         norm_b = []
         for b_i, b in enumerate(raw_b[:4]):
-            b_txt = str(b.get("text") or b.get("label") or f"Key point {b_i + 1}")[:64] if isinstance(b, dict) else str(b)[:64]
-            cue = _clean_tag(b.get("cue_tag") if isinstance(b, dict) else "", f"{sc_id}_t{b_i + 1}")
+            b_txt = _unwrap_label(b, "", max_len=56)
+            if not b_txt or re.match(r"^key point \d+$", b_txt, re.I):
+                continue
+            cue = _clean_tag(b.get("cue_tag") if isinstance(b, dict) else "", f"{sc_id}_t{len(norm_b) + 1}")
             norm_b.append((b_txt, cue))
         if not norm_b:
-            norm_b = [(head_txt[:60], f"{sc_id}_t1")]
+            clauses = [c.strip() for c in re.split(r"[,.;]+", speech) if len(c.strip().split()) >= 3]
+            if not clauses:
+                clauses = [head_txt, f"How {title[:24]} works cleanly"]
+            for c_i, cl in enumerate(clauses[:3]):
+                norm_b.append((_clip_phrase(cl, 46), f"{sc_id}_t{c_i + 1}"))
         speech = _inject_tags_evenly(speech, [f"{sc_id}_sum"] + [c for _, c in norm_b])
         md = f"{hdr}\n{speech}"
         items_js = ",\n      ".join(f"{{ text: {_js_str(t)}, at: '#{c}' }}" for t, c in norm_b)
