@@ -171,7 +171,7 @@ def init_db() -> None:
                 angle TEXT DEFAULT '',
                 target_minutes INTEGER NOT NULL DEFAULT 2,
                 platform TEXT NOT NULL DEFAULT 'both',
-                visual_mode TEXT NOT NULL DEFAULT 'threejs_3d',
+                visual_mode TEXT NOT NULL DEFAULT 'hyperframes',
                 voice TEXT NOT NULL DEFAULT 'en-US-AndrewNeural',
                 status TEXT NOT NULL DEFAULT 'queued',
                 current_step TEXT DEFAULT 'script',
@@ -682,7 +682,7 @@ def create_automation_job(
     angle: str = "",
     target_minutes: int = 2,
     platform: str = "both",
-    visual_mode: str = "threejs_3d",
+    visual_mode: str = "hyperframes",
     voice: str = "en-US-AndrewNeural",
     steps: Optional[list] = None,
 ) -> dict:

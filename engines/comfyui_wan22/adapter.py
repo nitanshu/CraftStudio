@@ -210,10 +210,10 @@ def render_wan22_clip(
     aspect_ratio: str = "16:9",
     dur_s: float = 5.0,
     fps: int = 24,
-    steps: int = 20,
+    steps: int = 16,
     cfg: float = 5.0,
     seed: Optional[int] = None,
-    timeout_sec: int = 600,
+    timeout_sec: int = 1200,
 ) -> dict[str, Any]:
     """Generate an MP4 clip via local ComfyUI Wan2.2-TI2V-5B-Q8_0 and save to out_mp4."""
     ensure_comfyui_running()
@@ -221,7 +221,8 @@ def render_wan22_clip(
     is_vertical = (aspect_ratio or "").strip() == "9:16"
     # Safe 8GB VRAM resolution for Wan 2.2 5B (divisible by 32)
     width, height = (480, 832) if is_vertical else (832, 480)
-    raw_frames = max(17, min(121, int(round(max(2.0, min(5.0, dur_s)) * fps)) + 1))
+    # 49 native frames (~2s @ 24fps) keeps RTX 3050 8GB generation ~3-4 min per clip
+    raw_frames = max(17, min(49, int(round(max(1.5, min(2.0, dur_s)) * fps)) + 1))
     n_frames = ((raw_frames - 1) // 4) * 4 + 1
 
     prefix = f"cs_wan22_{int(time.time())}"
@@ -282,9 +283,9 @@ def render_wan22_clip(
         source_path = tmp_dl
 
     vf = f"scale={target_w}:{target_h}:flags=lanczos,fps=30,format=yuv420p"
-    if dur_s > (n_frames / fps) + 0.5:
-        # Smoothly loop/pingpong or slow slightly if scene duration > 5s clip
-        speed_factor = min(1.5, max(1.0, dur_s / max(1.0, n_frames / fps)))
+    if dur_s > (n_frames / fps) + 0.25:
+        # Smoothly stretch clip duration cleanly across the scene beat
+        speed_factor = min(3.0, max(1.0, dur_s / max(1.0, n_frames / fps)))
         vf = f"setpts={speed_factor:.3f}*PTS,{vf}"
 
     subprocess.run(

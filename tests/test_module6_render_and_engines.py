@@ -11,9 +11,10 @@ from tests.helpers import client, make_test_mp3, make_test_mp4, unique_slug
 
 class TestParallelRenderEnginesAndModule6(unittest.TestCase):
     def test_parallel_render_engines_contract(self):
-        self.assertEqual(set(CANONICAL_RENDER_ENGINES), {"three_webgl", "hyperframes", "revideo"})
-        self.assertEqual(normalize_render_engine(None), "three_webgl")
-        self.assertEqual(normalize_render_engine("threejs_3d"), "three_webgl")
+        self.assertEqual(set(CANONICAL_RENDER_ENGINES), {"hyperframes", "revideo"})
+        self.assertEqual(normalize_render_engine(None), "hyperframes")
+        self.assertEqual(normalize_render_engine("three_webgl"), "hyperframes")
+        self.assertEqual(normalize_render_engine("threejs_3d"), "hyperframes")
         self.assertEqual(normalize_render_engine("hyperframes"), "hyperframes")
         self.assertEqual(normalize_render_engine("revideo"), "revideo")
 
@@ -40,7 +41,8 @@ class TestParallelRenderEnginesAndModule6(unittest.TestCase):
         hc = client.get("/api/settings/health-check", headers={"X-User-Token": "default"})
         self.assertEqual(hc.status_code, 200)
         ids = {c["id"]: c["ready"] for c in hc.json()["checks"]}
-        self.assertTrue(ids.get("hyperframes") and ids.get("revideo") and "threejs" in ids)
+        self.assertTrue(ids.get("hyperframes") and ids.get("revideo"))
+        self.assertNotIn("threejs", ids)
 
     def test_renderer_direct_without_step4_and_two_step_single_mode(self):
         slug = unique_slug("direct_render")
@@ -113,8 +115,8 @@ class TestParallelRenderEnginesAndModule6(unittest.TestCase):
                 json.dump({
                     "slug": slug,
                     "topic": "Engine Switch Recovery",
-                    "renderEngine": "three_webgl",
-                    "clips_engine": "three_webgl",
+                    "renderEngine": "revideo",
+                    "clips_engine": "revideo",
                     "clips_aspect": "16:9",
                     "scenes": [{
                         "id": 1,

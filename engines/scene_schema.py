@@ -1,24 +1,21 @@
 """Unified engine-agnostic scene JSON schema & adapter helpers for CraftStudio.
 
 Supports parallel rendering across:
-  - "three_webgl" (default; wraps existing Three.js / WebGL 3D engine)
-  - "hyperframes" (HTML/CSS + GSAP + HyperFrames CLI headless MP4 renderer)
+  - "hyperframes" (default; HTML/CSS + GSAP + HyperFrames CLI headless MP4 renderer)
   - "revideo"     (TypeScript makeScene2D + headless @revideo/renderer MP4)
 """
 import re
 from typing import Any, Optional
 
-CANONICAL_RENDER_ENGINES = ("three_webgl", "hyperframes", "revideo")
+CANONICAL_RENDER_ENGINES = ("hyperframes", "revideo")
 
 _ACCENTS = ("#66fcf1", "#10b981", "#38bdf8", "#f59e0b")
 
 
 def normalize_render_engine(engine: Optional[str]) -> str:
     """Normalize UI/API engine aliases into canonical CraftStudio identifiers."""
-    raw = (engine or "three_webgl").strip().lower()
-    if raw in ("three_webgl", "threejs_3d", "threejs", "webgl", ""):
-        return "three_webgl"
-    if raw in ("hyperframes", "hyperframe", "html"):
+    raw = (engine or "hyperframes").strip().lower()
+    if raw in ("hyperframes", "hyperframe", "html", "three_webgl", "threejs_3d", "threejs", "webgl", ""):
         return "hyperframes"
     if raw in ("revideo", "revideo_2d"):
         return "revideo"

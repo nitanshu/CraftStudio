@@ -117,9 +117,6 @@ def run_engine_health_check(x_user_token: Optional[str] = Header(default="defaul
     edge_ok = _bin_ready(EDGE_TTS) or bool(importlib.util.find_spec("edge_tts"))
     whisper_ok = bool(importlib.util.find_spec("whisper") or importlib.util.find_spec("faster_whisper"))
     yt_dlp_ok = _bin_ready(YT_DLP)
-    threejs_ok = os.path.exists(os.path.join(STATIC_DIR, "vendor", "three.min.js")) and bool(
-        importlib.util.find_spec("playwright")
-    )
     enc = detect_video_encoder()
     pg_ok = check_db_connection()
 
@@ -156,14 +153,6 @@ def run_engine_health_check(x_user_token: Optional[str] = Header(default="defaul
             "tier_label": "FREE LOCAL",
             "ready": True,
             "detail": f"{enc['encoder']} ({enc['backend']})",
-        },
-        {
-            "id": "threejs",
-            "name": "Three.js 3D Engine (three_webgl)",
-            "tier": "free_local",
-            "tier_label": "FREE LOCAL",
-            "ready": threejs_ok,
-            "detail": "WebGL + Playwright ready" if threejs_ok else "Needs three.min.js + playwright",
         },
         {
             "id": "hyperframes",

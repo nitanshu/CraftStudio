@@ -80,7 +80,7 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
         raise HTTPException(404, "Project script not found — synthesize a script first.")
 
     scenes = plan["scenes"]
-    render_engine = normalize_render_engine(req.renderEngine or plan.get("renderEngine") or "three_webgl")
+    render_engine = normalize_render_engine(req.renderEngine or plan.get("renderEngine") or "hyperframes")
     raw_ar = (req.aspectRatio or plan.get("aspectRatio") or "16:9").strip().lower()
     target_ar = raw_ar if raw_ar in ("16:9", "9:16", "both") else "16:9"
     want_16 = target_ar in ("16:9", "both")
@@ -97,7 +97,7 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
         clips_engine != "uploaded"
         and (
             (bool(clips_engine) and clips_engine != render_engine)
-            or (not clips_engine and not missing_clips and render_engine != "three_webgl")
+            or (not clips_engine and not missing_clips and render_engine != "hyperframes")
         )
     )
     if (missing_clips or engine_mismatch) and render_engine not in ("hyperframes", "revideo"):
@@ -364,7 +364,7 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
         with open(plan_path, "w") as f:
             json.dump(plan, f, indent=2)
 
-    # Save non-destructive per-engine copy so users can compare three_webgl / hyperframes / revideo side-by-side
+    # Save non-destructive per-engine copy so users can compare hyperframes / revideo / wan22 / 2.5D side-by-side
     engine_renders = []
     if rendered_16 and os.path.exists(out_16):
         eng_f16 = f"{req.slug}_engine_{render_engine}_16x9.mp4"
@@ -373,7 +373,7 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
         eng_f9 = f"{req.slug}_engine_{render_engine}_9x16.mp4"
         shutil.copy2(out_9, os.path.join(pdir, eng_f9))
 
-    for eng in ("three_webgl", "hyperframes", "revideo", "inhouse_animated"):
+    for eng in ("hyperframes", "revideo", "comfyui_wan22", "inhouse_animated"):
         for ar_lbl, tag in (("16:9", "16x9"), ("9:16", "9x16")):
             ef = f"{req.slug}_engine_{eng}_{tag}.mp4"
             if os.path.exists(os.path.join(pdir, ef)):
@@ -428,7 +428,7 @@ class PreviewEnginesReq(BaseModel):
 
 @router.post("/api/module6/preview_engines")
 def preview_across_engines(req: PreviewEnginesReq, x_user_token: Optional[str] = Header(default="default")):
-    """Sequentially render a single sample scene across three_webgl, hyperframes & revideo for side-by-side look testing."""
+    """Sequentially render a single sample scene across hyperframes, revideo & 2.5D CPU for side-by-side look testing."""
     pdir = os.path.join(PROJECTS_DIR, req.slug)
     plan = recover_project_plan(req.slug, x_user_token, PROJECTS_DIR)
     if not plan:
@@ -446,7 +446,7 @@ def preview_across_engines(req: PreviewEnginesReq, x_user_token: Optional[str] =
     audio_src = audio_mp3 if os.path.exists(audio_mp3) else ""
     dur = max(4.0, round(ffprobe_duration(audio_src) + 0.8, 1)) if audio_src else 6.0
 
-    req_engines = [normalize_render_engine(e) for e in (req.engines or ["three_webgl", "hyperframes", "revideo"])]
+    req_engines = [normalize_render_engine(e) for e in (req.engines or ["hyperframes", "revideo", "inhouse_animated"])]
     durs = [dur] * len(scenes)
     previews = []
 
@@ -459,10 +459,10 @@ def preview_across_engines(req: PreviewEnginesReq, x_user_token: Optional[str] =
                 spec = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=sidx, durations=durs, audio_path=audio_src, fps=30)
                 render_with_engine(eng, spec, out_path, aspect_ratio=ar, fps=30, audio_path=audio_src)
             else:
-                from engines.three_webgl import render_threejs_scene_clip
+                from modules.module4_visuals import _render_inhouse_scene_clip
 
-                raw_vid = os.path.join(pdir, f"_tmp_3d_prev_{ar_tag}.mp4")
-                render_threejs_scene_clip(sc, plan.get("topic", req.slug), raw_vid, dur_s=dur)
+                raw_vid = os.path.join(pdir, f"_tmp_2d_prev_{ar_tag}.mp4")
+                _render_inhouse_scene_clip(sc, plan.get("topic", req.slug), raw_vid, dur_s=dur)
                 if ar == "9:16":
                     vf = "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=#07080c"
                 else:

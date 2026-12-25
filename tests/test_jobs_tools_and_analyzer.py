@@ -51,7 +51,7 @@ class TestBackgroundAutomationJobs(unittest.TestCase):
         with patch.object(module_jobs, "module3_script", return_value={
             "slug": "job_test_slug", "scenes": [{"clip": "1.mp4", "narration": "hello"}], "retention": {"overall_retention_score": 91}
         }), patch.object(module_jobs, "module4_generate", return_value={
-            "mode": "three_webgl", "clips": [{"filename": "1.mp4", "duration": 10.0}]
+            "mode": "hyperframes", "clips": [{"filename": "1.mp4", "duration": 10.0}]
         }), patch.object(module_jobs, "module5_voiceover", return_value={
             "segments": [{"clip": "1.mp4", "audio_duration": 8.2, "clip_duration": 10.0, "fits_window": True}]
         }), patch.object(module_jobs, "module6_render", return_value={
@@ -130,7 +130,7 @@ class TestRapidToolsAndAnalyzer(unittest.TestCase):
                     "/api/analyzer/upload",
                     headers=h,
                     files={"file": ("sample_3d_ref.mp4", f, "video/mp4")},
-                    data={"focus_question": "Does this use Three.js isometric diagrams?"},
+                    data={"focus_question": "What vector animation tools does this use?"},
                 )
         self.assertEqual(res.status_code, 200, res.text)
         body = res.json()
@@ -155,7 +155,7 @@ class TestRapidToolsAndAnalyzer(unittest.TestCase):
             "analysis_slug": body["slug"],
             "topic": "Recreated Reference Architecture",
             "angle": rec["suggested_angle"],
-            "engine": "three_webgl",
+            "engine": "hyperframes",
             "aspect_ratio": "16:9",
             "audio_mode": "extract_original_audio",
             "transcript_mode": "same_transcript",
@@ -231,7 +231,7 @@ class TestRapidToolsAndAnalyzer(unittest.TestCase):
 
         from modules.module_analyzer import _build_recreation_blueprint
         bp = _build_recreation_blueprint(
-            ai={"tech_stack_estimate": {"uses_threejs_or_3d": True}, "recreate_in_craftstudio": {"recommended_engine": "three_webgl"}},
+            ai={"tech_stack_estimate": {"uses_threejs_or_3d": True}, "recreate_in_craftstudio": {"recommended_engine": "hyperframes"}},
             meta={"title": "Kafka Overview"},
             telemetry={"aspect_ratio": "16:9", "speaking_wpm": 145, "has_audio": True},
             transcript=cleaned,

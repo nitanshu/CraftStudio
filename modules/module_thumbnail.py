@@ -110,66 +110,6 @@ def _fetch_stock_bay_photo(query: str, api_key: str, idx: int) -> Optional[Image
     return None
 
 
-def _render_threejs_thumbnail_bg(seed: int, variant: int) -> Optional[Image.Image]:
-    """Render a crisp 1280x720 3D WebGL isometric artwork background locally with fresh seed angles."""
-    three_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "vendor", "three.min.js")
-    if not os.path.exists(three_path):
-        return None
-    try:
-        with open(three_path, "r", encoding="utf-8") as f:
-            three_src = f.read()
-        rng = random.Random(seed + variant * 131)
-        cam_x = rng.uniform(5.5, 9.0) * (1 if variant != 2 else -1)
-        cam_y = rng.uniform(4.2, 6.4)
-        cam_z = rng.uniform(6.5, 9.5)
-        accent_main = "#f43f5e" if variant == 1 else "#66fcf1"
-        accent_sec = "#10b981" if variant != 2 else "#38bdf8"
-        nodes_js = json.dumps([
-            {"p": [-3.0 + rng.uniform(-0.4, 0.4), 0.9, -1.0], "c": accent_main},
-            {"p": [0.2, 1.3 + rng.uniform(-0.2, 0.3), -2.5], "c": accent_sec},
-            {"p": [3.2 + rng.uniform(-0.4, 0.4), 0.8, 0.6], "c": "#10b981"},
-            {"p": [-1.2, 0.5, 2.4], "c": "#66fcf1"},
-        ])
-        html = f"""<!DOCTYPE html><html><body style="margin:0;overflow:hidden;background:#07080c;">
-<script>{three_src}</script><script>
-const scene=new THREE.Scene(); scene.background=new THREE.Color(0x07080c); scene.fog=new THREE.FogExp2(0x07080c,0.045);
-const camera=new THREE.PerspectiveCamera(42,1280/720,0.1,100);
-camera.position.set({cam_x:.2f},{cam_y:.2f},{cam_z:.2f}); camera.lookAt(0,0.7,0);
-const renderer=new THREE.WebGLRenderer({{antialias:true,preserveDrawingBuffer:true}});
-renderer.setSize(1280,720); document.body.appendChild(renderer.domElement);
-scene.add(new THREE.AmbientLight(0x88ccff,0.7));
-const dl=new THREE.DirectionalLight(0x66fcf1,1.6); dl.position.set(6,12,8); scene.add(dl);
-const grid=new THREE.GridHelper(32,32,0x2dd4bf,0x102030); grid.position.y=-1.2; scene.add(grid);
-const NODES={nodes_js};
-const boxGeo=new THREE.BoxGeometry(1.6,1.6,1.6), edgeGeo=new THREE.EdgesGeometry(boxGeo), coreGeo=new THREE.OctahedronGeometry(0.45,0);
-NODES.forEach((n,i)=>{{
-  const g=new THREE.Group(); g.position.set(...n.p);
-  const col=new THREE.Color(n.c);
-  g.add(new THREE.Mesh(boxGeo,new THREE.MeshPhongMaterial({{color:0x0c1926,emissive:col,emissiveIntensity:0.25,transparent:true,opacity:0.88,shininess:100}})));
-  g.add(new THREE.LineSegments(edgeGeo,new THREE.LineBasicMaterial({{color:col}})));
-  g.add(new THREE.Mesh(coreGeo,new THREE.MeshBasicMaterial({{color:col}})));
-  g.rotation.y=i*0.4; scene.add(g);
-}});
-for(let i=0;i<NODES.length-1;i++){{
-  const p0=new THREE.Vector3(...NODES[i].p), p2=new THREE.Vector3(...NODES[i+1].p);
-  const mid=p0.clone().add(p2).multiplyScalar(0.5); mid.y+=1.2;
-  const curve=new THREE.QuadraticBezierCurve3(p0,mid,p2);
-  scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve,32,0.045,8,false),new THREE.MeshBasicMaterial({{color:new THREE.Color(NODES[i].c)}})));
-}}
-renderer.render(scene,camera);
-</script></body></html>"""
-        from playwright.sync_api import sync_playwright
-        with sync_playwright() as p:
-            b = p.chromium.launch(channel="chrome", headless=True, args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist"])
-            page = b.new_page(viewport={"width": 1280, "height": 720})
-            page.set_content(html, wait_until="load")
-            png = page.screenshot(type="png")
-            b.close()
-        return Image.open(io.BytesIO(png)).convert("RGBA")
-    except Exception:
-        return None
-
-
 def _extract_video_frame(vid: Optional[str], sec: float, tmp_png: str) -> Image.Image:
     if vid and os.path.exists(vid):
         subprocess.run(
@@ -310,10 +250,6 @@ def generate_3_thumbnails(req: ThumbnailGenReq, x_user_token: Optional[str] = He
             if bg:
                 engine_used = "stock_bay"
 
-        if bg is None:
-            bg = _render_threejs_thumbnail_bg(base_seed, i)
-            if bg:
-                engine_used = "threejs_3d_ai"
         if bg is None:
             t_pick = dur * (0.15 + i * 0.32)
             bg = _extract_video_frame(vid, t_pick, os.path.join(tdir, f"_f_{ts}_{i}.png"))

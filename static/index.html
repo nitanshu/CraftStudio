@@ -461,15 +461,14 @@
               <div class="md:col-span-5">
                 <label class="block text-[10px] uppercase font-bold text-zinc-400 mb-1">1. Scene &amp; Render Engine</label>
                 <select id="renderEngineSelect" onchange="syncEngineSelection(this.value)" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100">
-                  <option value="three_webgl" selected>three_webgl — Three.js WebGL 3D Engine ($0 Free)</option>
-                  <option value="hyperframes">hyperframes — HyperFrames HTML/CSS + GSAP ($0 Free)</option>
+                  <option value="hyperframes" selected>hyperframes — HyperFrames HTML/CSS + GSAP ($0 Free)</option>
                   <option value="revideo">revideo — Revideo TypeScript Scene2D ($0 Free)</option>
                   <option value="comfyui_wan22">comfyui_wan22 — Wan 2.2 AI Video (Local ComfyUI $0)</option>
                   <option value="pixabay">pixabay — Pixabay Stock Clips</option>
                   <option value="stock_bay">stock_bay — Stock Bay / Pexels Clips</option>
                   <option value="gemini_veo">gemini_veo — Gemini / Vertex AI Veo</option>
                   <option value="fal_ai">fal_ai — fal.ai Veo 3 / Kling</option>
-                  <option value="inhouse_animated">inhouse_animated — Fast 2.5D CPU Fallback</option>
+                  <option value="inhouse_animated">inhouse_animated — Fast 2.5D CPU Animator ($0 Free)</option>
                 </select>
               </div>
               <div class="md:col-span-3">
@@ -521,7 +520,7 @@
           <div id="renderPreview" class="grid grid-cols-1 gap-4"></div>
           <div id="renderComparisonSection" class="hidden glass-card-inner p-4 space-y-3 border-violet-500/30">
             <div class="flex items-center justify-between">
-              <div class="text-xs font-extrabold uppercase tracking-wider text-violet-300">⚖️ Engine Look Comparison (three_webgl vs hyperframes vs revideo)</div>
+              <div class="text-xs font-extrabold uppercase tracking-wider text-violet-300">⚖️ Engine Look Comparison (hyperframes vs revideo vs inhouse_animated)</div>
               <span class="text-[11px] text-zinc-400">Saved per engine — switch &amp; compare outputs side-by-side</span>
             </div>
             <div id="renderComparisonGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
@@ -877,7 +876,7 @@
                   🔍 Reference Reverse-Engineering
                 </div>
                 <h3 class="text-xl font-extrabold text-white tracking-tight">Video Analyzer (YouTube, Instagram Reels &amp; MP4)</h3>
-                <p class="text-zinc-400 mt-0.5">Paste any YouTube or Instagram link (or upload an MP4) to extract keyframes, speech transcript, pacing/cuts, visual components, and inferred 3D / Three.js animation stack.</p>
+                <p class="text-zinc-400 mt-0.5">Paste any YouTube or Instagram link (or upload an MP4) to extract keyframes, speech transcript, pacing/cuts, visual components, and inferred motion / animation stack.</p>
               </div>
               <div class="shrink-0">
                 <input id="analyzerFileInput" type="file" accept="video/mp4,video/quicktime,video/webm,video/*" class="hidden" onchange="uploadVideoToAnalyzer(this)" />
@@ -894,7 +893,7 @@
               </div>
               <div class="lg:col-span-4">
                 <label class="block text-[11px] font-semibold text-zinc-300 mb-1">Optional Focus Question</label>
-                <input id="analyzerFocusInput" type="text" placeholder="e.g. Check Three.js shaders, camera motion & hook" class="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400" />
+                <input id="analyzerFocusInput" type="text" placeholder="e.g. Check vector transitions, camera motion & hook" class="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400" />
               </div>
               <div class="lg:col-span-2">
                 <button id="analyzerUrlBtn" onclick="runVideoAnalyzerUrl()" class="w-full px-4 py-2.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold text-xs">
@@ -1093,7 +1092,7 @@
                   <span>🩺 Engine Health Diagnostics</span>
                   <span id="healthSummaryBadge" class="text-[11px] mono px-2 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-teal-300">— / — Ready</span>
                 </div>
-                <p class="text-zinc-400 mt-1">Verify local $0 engines (Ollama, Edge-TTS, Whisper, FFmpeg GPU, Three.js, yt-dlp) and connected APIs in 1 click.</p>
+                <p class="text-zinc-400 mt-1">Verify local $0 engines (Ollama, Edge-TTS, Whisper, FFmpeg GPU, HyperFrames, Revideo, Explainroo, yt-dlp) and connected APIs in 1 click.</p>
               </div>
               <button id="btnHealthCheck" onclick="runHealthCheck()" class="px-4 py-2 rounded-lg bg-white/5 border border-teal-500/35 text-teal-300 font-semibold hover:bg-teal-500/15 shrink-0">
                 ⚡ Test All Connections
@@ -1112,7 +1111,7 @@
                   <span class="text-sm font-extrabold text-white uppercase tracking-wider">🔑 Free-Tier Essentials</span>
                   <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold uppercase">$0 • No Credit Card Required</span>
                 </div>
-                <p class="text-zinc-400 mt-1">Stored per token securely and masked. Pair these free keys with Ollama, Edge-TTS &amp; Three.js for $0/mo production.</p>
+                <p class="text-zinc-400 mt-1">Stored per token securely and masked. Pair these free keys with Ollama, Edge-TTS, HyperFrames &amp; Explainroo for $0/mo production.</p>
               </div>
             </div>
 
@@ -1198,7 +1197,7 @@
                   <span class="text-sm font-extrabold text-white uppercase tracking-wider">✨ Optional Pro Cinema &amp; Cloud Billing</span>
                   <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold uppercase">Optional • Paid Providers</span>
                 </div>
-                <p class="text-zinc-400 mt-1">Only needed if you want cloud AI-generated video clips (Veo 3 / Kling) instead of Three.js 3D &amp; free stock.</p>
+                <p class="text-zinc-400 mt-1">Only needed if you want cloud AI-generated video clips (Veo 3 / Kling) instead of free local HyperFrames / Explainroo &amp; stock.</p>
               </div>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1332,10 +1331,10 @@
           <div>
             <label class="block font-semibold text-zinc-300 mb-1">Render Engine</label>
             <select id="qlEngineSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10">
-              <option value="three_webgl" selected>three_webgl (Three.js 3D)</option>
-              <option value="hyperframes">hyperframes (HTML + GSAP)</option>
+              <option value="hyperframes" selected>hyperframes (HTML + GSAP)</option>
               <option value="revideo">revideo (TS Scene2D)</option>
               <option value="comfyui_wan22">comfyui_wan22 (Wan 2.2 ComfyUI)</option>
+              <option value="inhouse_animated">inhouse_animated (2.5D CPU)</option>
             </select>
           </div>
           <div>
@@ -1406,7 +1405,7 @@
     ];
 
     let currentView = "dashboard";
-    let state = { context: "System Design", trends: [], videos: [], gaps: [], usedGapTitles: new Set(), usedSearchContexts: new Set(), plan: null, voiceSegments: [], clipItems: [], engineRenders: [], scenesGenerated: false, scenesAspect: "16:9", scenesEngine: "three_webgl", issues: [], plannedFixes: [], qaSlug: "", sourceUrl: "", sourceNotes: "", feedSimMode: "desktop", feedSimTheme: "dark" };
+    let state = { context: "System Design", trends: [], videos: [], gaps: [], usedGapTitles: new Set(), usedSearchContexts: new Set(), plan: null, voiceSegments: [], clipItems: [], engineRenders: [], scenesGenerated: false, scenesAspect: "16:9", scenesEngine: "hyperframes", issues: [], plannedFixes: [], qaSlug: "", sourceUrl: "", sourceNotes: "", feedSimMode: "desktop", feedSimTheme: "dark" };
 
     function getToken() {
       return (localStorage.getItem("craft_token") || "default").trim() || "default";
@@ -1525,7 +1524,7 @@
         stitchBtn.disabled = !state.scenesGenerated;
       }
       if (badge) {
-        const selEng = document.getElementById("renderEngineSelect")?.value || "three_webgl";
+        const selEng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
         if (state.scenesGenerated && (!state.scenesEngine || state.scenesEngine === selEng)) {
           badge.className = "text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold";
           badge.textContent = `Scenes: Ready (${state.scenesEngine || selEng} • ${state.scenesAspect})`;
@@ -1541,7 +1540,7 @@
 
     function syncAspectSelection() {
       const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
-      const eng = document.getElementById("renderEngineSelect")?.value || "three_webgl";
+      const eng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
       if (state.scenesGenerated && ["hyperframes", "revideo"].includes(eng) && state.scenesAspect !== ar) {
         state.scenesGenerated = false;
         const statusEl = document.getElementById("uploadStatus");
@@ -1576,7 +1575,7 @@
         return `${idx > 0 ? '<span class="text-zinc-600">→</span>' : ""}<button onclick="showView('${st.id}')" class="px-2 py-0.5 rounded-md border transition ${active ? "bg-teal-400/20 border-teal-400/50 text-teal-200 font-bold" : "bg-white/5 border-white/10 text-zinc-400 hover:text-white"}">${st.label}</button>`;
       }).join("");
 
-      const eng = document.getElementById("renderEngineSelect")?.value || "three_webgl";
+      const eng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
       const scCount = state.plan?.scenes?.length || 0;
       const vBadge = document.getElementById("voiceActiveTopic");
       if (vBadge) vBadge.textContent = state.plan ? `${state.plan.topic} (${scCount} scenes)` : "Synthesize a script first";
@@ -1599,7 +1598,7 @@
       syncRenderStepButtons();
       updatePipelineFlowBar();
       const sel = document.getElementById("qlEngineSelect");
-      if (sel && ["three_webgl", "hyperframes", "revideo"].includes(val)) sel.value = val;
+      if (sel && ["hyperframes", "revideo", "comfyui_wan22", "inhouse_animated"].includes(val)) sel.value = val;
     }
 
     function renderQueueSummaryUI() {
@@ -1649,7 +1648,7 @@
         return;
       }
       sec.classList.remove("hidden");
-      const labels = { three_webgl: "Three.js WebGL 3D", hyperframes: "HyperFrames HTML+GSAP", revideo: "Revideo TS Scene2D", comfyui_wan22: "Wan 2.2 AI (ComfyUI)", inhouse_animated: "Fast 2.5D CPU (In-House)" };
+      const labels = { hyperframes: "HyperFrames HTML+GSAP", revideo: "Revideo TS Scene2D", comfyui_wan22: "Wan 2.2 AI (ComfyUI)", inhouse_animated: "Fast 2.5D CPU (In-House)" };
       grid.innerHTML = items.map(it => `
         <div class="p-3 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
           <div class="flex items-center justify-between gap-2">
@@ -1668,7 +1667,7 @@
 
     function continueToRenderer() {
       if (!state.plan) return alert("Synthesize a script first.");
-      const selEng = document.getElementById("renderEngineSelect")?.value || "three_webgl";
+      const selEng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
       if (state.scenesGenerated && state.scenesEngine && state.scenesEngine !== selEng) {
         state.scenesGenerated = false;
       }
@@ -1684,7 +1683,7 @@
       if (!state.plan) return alert("Generate or select a script first.");
       if (mode === "stitch" && !state.scenesGenerated) return alert("Please run Step 1 (Generate Scenes) first.");
       _pendingRenderMode = mode;
-      const eng = document.getElementById("renderEngineSelect")?.value || "three_webgl";
+      const eng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
       const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
       const scenes = state.plan.scenes?.length || 0;
       const summaryEl = document.getElementById("renderConfirmSummary");
@@ -1693,10 +1692,10 @@
         let warnTxt = `Stitching only ${ar} keeps GPU & RAM usage light without duplicate dual renders.`;
         if (mode === "clips") {
           actionTxt = `Step 1: Generate ${scenes} individual scene clips (${ar})`;
-          warnTxt = "Generating headless 3D/browser scenes uses GPU VRAM (6 GB) and RAM (16 GB).";
+          warnTxt = "Generating headless scenes uses system RAM & CPU/GPU.";
         } else if (mode === "compare") {
-          actionTxt = `Preview Scene 1 sequentially across 3 engines: three_webgl, hyperframes & revideo (${ar})`;
-          warnTxt = "Runs sequentially 1 engine at a time on Scene 1 only so GPU & RAM stay safe (~25–40s total).";
+          actionTxt = `Preview Scene 1 sequentially across 3 engines: hyperframes, revideo & inhouse_animated (${ar})`;
+          warnTxt = "Runs sequentially 1 engine at a time on Scene 1 only so GPU & RAM stay safe (~20–35s total).";
         }
         summaryEl.innerHTML = `
           <div><span class="text-zinc-400">Project Topic:</span> <strong class="text-white">${escHtml(state.plan.topic || state.plan.slug)}</strong></div>
@@ -1980,7 +1979,7 @@
 
     async function generateInhouseClips() {
       if (!state.plan) return alert("Generate or select a script first.");
-      const mode = document.getElementById("renderEngineSelect")?.value || "three_webgl";
+      const mode = document.getElementById("renderEngineSelect")?.value || "hyperframes";
       const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
       const statusEl = document.getElementById("uploadStatus");
       statusEl.className = "text-xs text-teal-300";
@@ -2014,18 +2013,18 @@
       const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
       const statusEl = document.getElementById("uploadStatus");
       statusEl.className = "text-xs text-violet-300";
-      statusEl.textContent = `⏳ Rendering Scene 1 sequentially across three_webgl, hyperframes & revideo (${ar})...`;
+      statusEl.textContent = `⏳ Rendering Scene 1 sequentially across hyperframes, revideo & inhouse_animated (${ar})...`;
       await runWithBusyLock(
         "btnCompareEngines",
         "Comparing 3 Engines...",
-        `Rendering Scene 1 across three_webgl, hyperframes & revideo (${ar})...`,
+        `Rendering Scene 1 across hyperframes, revideo & inhouse_animated (${ar})...`,
         async () => {
           try {
             const data = await api("/api/module6/preview_engines", {
               slug: state.plan.slug,
               scene_index: 0,
               aspectRatio: ar,
-              engines: ["three_webgl", "hyperframes", "revideo"]
+              engines: ["hyperframes", "revideo", "inhouse_animated"]
             });
             const newOk = (data.previews || []).filter(p => p.ok);
             const existing = (state.engineRenders || []).filter(x => !(x.kind === "preview" && x.aspectRatio === ar));
@@ -2124,7 +2123,7 @@
       if (!state.plan) return alert("Generate a script in Script & Prompts first.");
       const master_audio = document.getElementById("masterAudioChk")?.checked ?? true;
       const use_bgm = document.getElementById("useBgmChk")?.checked ?? true;
-      const renderEngine = document.getElementById("renderEngineSelect")?.value || "three_webgl";
+      const renderEngine = document.getElementById("renderEngineSelect")?.value || "hyperframes";
       const aspectRatio = document.getElementById("renderAspectSelect")?.value || "16:9";
       const statusEl = document.getElementById("uploadStatus");
       if (statusEl) {
@@ -2450,7 +2449,7 @@
       state.engineRenders = snap.engine_renders || [];
       state.scenesGenerated = Boolean(snap.scenes_generated);
       state.scenesAspect = snap.aspect_ratio || "16:9";
-      state.scenesEngine = snap.clips_engine || snap.render_engine || snap.plan.renderEngine || "three_webgl";
+      state.scenesEngine = snap.clips_engine || snap.render_engine || snap.plan.renderEngine || "hyperframes";
       localStorage.setItem(`craft_active_slug_${getToken()}`, snap.slug);
 
       document.getElementById("activeSlugBadge").textContent = snap.slug;
@@ -3198,7 +3197,7 @@
         nameLbl.textContent = "Video Topic";
         document.getElementById("qlNameInput").placeholder = "e.g. How Kafka Handles 1M Events/Sec";
         vOpts.classList.remove("hidden");
-        document.getElementById("qlEngineSelect").value = "three_webgl";
+        document.getElementById("qlEngineSelect").value = "hyperframes";
         document.getElementById("qlPlatformSelect").value = "both";
         btn.textContent = "⚡ Run Full Automation";
       } else {
@@ -3207,7 +3206,7 @@
         nameLbl.textContent = "Video Topic";
         document.getElementById("qlNameInput").placeholder = "e.g. Redis Cluster Sharding Explained";
         vOpts.classList.remove("hidden");
-        document.getElementById("qlEngineSelect").value = "three_webgl";
+        document.getElementById("qlEngineSelect").value = "hyperframes";
         document.getElementById("qlPlatformSelect").value = "both";
         btn.textContent = "🎬 Synthesize Script →";
       }
@@ -3248,7 +3247,7 @@
 
       // Queue background Automate YouTube Video / Reel job immediately (8-module CraftStudio pipeline)
       const platform = document.getElementById("qlPlatformSelect")?.value || "both";
-      const renderEngine = document.getElementById("qlEngineSelect")?.value || "three_webgl";
+      const renderEngine = document.getElementById("qlEngineSelect")?.value || "hyperframes";
       btn.disabled = true;
       btn.textContent = "⏳ Queuing...";
       try {
@@ -3754,9 +3753,9 @@
 
             <div class="p-4 rounded-xl bg-[#09090b] border border-white/10 space-y-3">
               <div class="flex items-center justify-between gap-2">
-                <div class="text-sm font-extrabold text-sky-300">🧊 Inferred 3D / Three.js &amp; Animation Stack</div>
+                <div class="text-sm font-extrabold text-sky-300">🎬 Inferred Motion &amp; Animation Stack</div>
                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${tech.uses_threejs_or_3d ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/40" : "bg-zinc-800 text-zinc-300 border border-white/10"}">
-                  ${tech.uses_threejs_or_3d ? "3D / WebGL Cues Detected" : "Mostly 2D / Composited"}
+                  ${tech.uses_threejs_or_3d ? "3D / Composited Motion Cues" : "2D Vector / Studio Diagrams"}
                 </span>
               </div>
               ${tech.confidence_note ? `
@@ -3764,7 +3763,7 @@
                   ℹ️ ${escHtml(tech.confidence_note)}
                 </div>` : ""}
               <div>
-                <div class="text-[10px] uppercase font-bold text-zinc-400">3D &amp; Animation Breakdown</div>
+                <div class="text-[10px] uppercase font-bold text-zinc-400">Animation Breakdown</div>
                 <p class="text-zinc-200 mt-0.5 leading-relaxed">${escHtml(tech.threejs_animation_breakdown || "—")}</p>
               </div>
               <div class="space-y-1.5">
@@ -3777,7 +3776,7 @@
               </div>
               <div class="p-3 rounded-lg bg-teal-950/30 border border-teal-500/30 space-y-1">
                 <div class="text-[11px] font-bold text-teal-300">⚡ CraftStudio Recreation Blueprint</div>
-                <div class="text-zinc-300">Engine: <strong class="text-white mono">${escHtml(rec.recommended_engine || "threejs_3d")}</strong> • Captions: <strong class="text-white mono">${escHtml(rec.recommended_caption_style || "word_highlight")}</strong></div>
+                <div class="text-zinc-300">Engine: <strong class="text-white mono">${escHtml(rec.recommended_engine || "hyperframes")}</strong> • Captions: <strong class="text-white mono">${escHtml(rec.recommended_caption_style || "word_highlight")}</strong></div>
                 <div class="text-zinc-300">Suggested Angle: <span class="text-zinc-100">${escHtml(rec.suggested_angle || "")}</span></div>
                 <div class="text-[11px] text-zinc-400 italic mt-1">${escHtml(rec.recreation_prompt || "")}</div>
               </div>
@@ -3802,7 +3801,7 @@
                 <p class="text-[11px] text-zinc-300 mt-0.5">${escHtml(rec.feasibility_summary || "Select options below and initiate creation using the same transcript, diagrams, and audio profile.")}</p>
               </div>
               <div class="text-[11px] mono px-3 py-1.5 rounded-lg bg-black/40 border border-white/10 text-teal-200 shrink-0">
-                ★ Recommended: <strong>${escHtml(rec.recommended_engine || "three_webgl")}</strong> • ${escHtml(rec.recommended_aspect_ratio || tel.aspect_ratio || "16:9")}
+                ★ Recommended: <strong>${escHtml(rec.recommended_engine || "hyperframes")}</strong> • ${escHtml(rec.recommended_aspect_ratio || tel.aspect_ratio || "16:9")}
               </div>
             </div>
 
@@ -3810,9 +3809,8 @@
               <div>
                 <label class="block text-[10px] uppercase font-bold text-zinc-400 mb-1">1. Recommended Engine</label>
                 <select id="recEngineSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100">
-                  <option value="three_webgl" ${(rec.recommended_engine || "three_webgl") === "three_webgl" ? "selected" : ""}>three_webgl — Three.js 3D ${(rec.recommended_engine || "three_webgl") === "three_webgl" ? "★ Recommended" : ""}</option>
                   <option value="explainroo" ${rec.recommended_engine === "explainroo" ? "selected" : ""}>explainroo — Simple YouTube Canvas ${rec.recommended_engine === "explainroo" ? "★ Recommended" : ""}</option>
-                  <option value="hyperframes" ${rec.recommended_engine === "hyperframes" ? "selected" : ""}>hyperframes — HTML + GSAP ${rec.recommended_engine === "hyperframes" ? "★ Recommended" : ""}</option>
+                  <option value="hyperframes" ${(rec.recommended_engine || "hyperframes") === "hyperframes" ? "selected" : ""}>hyperframes — HTML + GSAP ${(rec.recommended_engine || "hyperframes") === "hyperframes" ? "★ Recommended" : ""}</option>
                   <option value="revideo" ${rec.recommended_engine === "revideo" ? "selected" : ""}>revideo — TS Scene2D ${rec.recommended_engine === "revideo" ? "★ Recommended" : ""}</option>
                   <option value="inhouse_animated" ${rec.recommended_engine === "inhouse_animated" ? "selected" : ""}>inhouse_animated — Fast 2.5D CPU</option>
                 </select>
@@ -3950,7 +3948,7 @@
       const rec = lastAnalysisData?.analysis?.recreate_in_craftstudio || {};
       const topic = (document.getElementById("recTopicInput")?.value || rec.suggested_topic || "Similar Video").trim();
       const angle = (document.getElementById("recAngleInput")?.value || rec.suggested_angle || "").trim();
-      const engine = document.getElementById("recEngineSelect")?.value || rec.recommended_engine || "three_webgl";
+      const engine = document.getElementById("recEngineSelect")?.value || rec.recommended_engine || "hyperframes";
       const aspect_ratio = document.getElementById("recAspectSelect")?.value || rec.recommended_aspect_ratio || "16:9";
       const transcript_mode = document.getElementById("recTranscriptMode")?.value || "same_transcript";
       const audio_mode = document.getElementById("recAudioSelect")?.value || "clone_tts";

@@ -28,9 +28,9 @@ class UrlIngestReq(BaseModel):
 
 class GenerateVisualsReq(BaseModel):
     slug: str
-    renderEngine: Optional[str] = None  # canonical: three_webgl | hyperframes | revideo
+    renderEngine: Optional[str] = None  # canonical: hyperframes | revideo
     aspectRatio: str = "16:9"  # 16:9 | 9:16
-    mode: str = "three_webgl"  # three_webgl (or threejs_3d), hyperframes, revideo, comfyui_wan22, pixabay, stock_bay, gemini_veo, fal_ai, inhouse_animated
+    mode: str = "hyperframes"  # hyperframes, revideo, comfyui_wan22, pixabay, stock_bay, gemini_veo, fal_ai, inhouse_animated
 
 
 class SettingsReq(BaseModel):
@@ -75,7 +75,7 @@ class VoiceReq(BaseModel):
 
 class RenderReq(BaseModel):
     slug: str
-    renderEngine: Optional[str] = None  # optional override: three_webgl | hyperframes | revideo
+    renderEngine: Optional[str] = None  # optional override: hyperframes | revideo
     aspectRatio: Optional[str] = None  # single-mode: "16:9" (default) | "9:16" | "both"
     master_audio: bool = True
     use_bgm: bool = True

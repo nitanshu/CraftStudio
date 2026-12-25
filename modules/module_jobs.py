@@ -46,7 +46,7 @@ class AutomateJobReq(BaseModel):
     target_minutes: int = 2
     platform: str = "both"
     renderEngine: Optional[str] = None
-    visual_mode: str = "three_webgl"
+    visual_mode: str = "hyperframes"
     voice: str = "en-US-AndrewNeural"
     preseeded_slug: Optional[str] = None
     preserve_existing_audio: bool = False
@@ -339,7 +339,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
         _mark(6, "done", f"Saved {len(result['seo']['titles'])} titles, description & tags")
 
         # STEP 8: Thumbnail Studio (3x)
-        _mark(7, "running", "Generating 3 AI YouTube thumbnails (1280×720)...", "Engine cascade: Gemini Image → Pollinations → Stock → Three.js WebGL → Pillow 1280×720 compositor")
+        _mark(7, "running", "Generating 3 AI YouTube thumbnails (1280×720)...", "Engine cascade: Gemini Image → Pollinations → Stock → Video Frames → Pillow 1280×720 compositor")
         _sync("thumbnails", "running")
         th = generate_3_thumbnails(
             ThumbnailGenReq(slug=slug, headline=result["seo"]["detected_topic"], subtext="SYSTEM DESIGN", source="auto"),
@@ -471,7 +471,7 @@ def retry_job(job_id: int, x_user_token: Optional[str] = Header(default="default
             angle=old.get("angle") or "Visual architecture walkthrough",
             target_minutes=old.get("target_minutes") or 2,
             platform=old.get("platform") or "both",
-            visual_mode=old.get("visual_mode") or "threejs_3d",
+            visual_mode=old.get("visual_mode") or "hyperframes",
             voice=old.get("voice") or "en-US-AndrewNeural",
         ),
     )

@@ -1,6 +1,6 @@
 # CraftStudio
 
-**CraftStudio** is a self-hosted, free-first **AI Video Production Studio** built with **FastAPI**, **PostgreSQL**, **Tailwind CSS**, **Three.js / Remotion (3D WebGL)**, **Edge-TTS**, and **FFmpeg**. It manages the full workflow from trend discovery and retention scoring to rendering 16:9 YouTube explainers, 9:16 Reels/Shorts, QA critic/fixer verification, and packaging/thumbnails.
+**CraftStudio** is a self-hosted, free-first **AI Video Production Studio** built with **FastAPI**, **PostgreSQL**, **Tailwind CSS**, **HyperFrames / Revideo / Explainroo**, **Edge-TTS**, and **FFmpeg**. It manages the full workflow from trend discovery and retention scoring to rendering 16:9 YouTube explainers, 9:16 Reels/Shorts, QA critic/fixer verification, and packaging/thumbnails.
 
 ---
 
@@ -17,18 +17,16 @@
 2. **Content Gap & Demand Agent (`module2_gaps.py`)** — Identifies high-demand uncovered topics and queues selected gaps as `next_to_work_on`.
 3. **Dynamic Script & Prompt Synthesizer (`module3_script.py`)** — Generates 1–10 minute scripts split into ~10-second beats with scene prompts.
 4. **Retention Simulator (`module_retention.py`)** — Scores script hooks and retention drops (`0–100`) before rendering.
-5. **Scene Visuals Generator (`module4_visuals.py` + `engines/three_webgl/`)** — Supports free local dark-obsidian **Three.js WebGL (`three_webgl`)** rendering via headless Chrome + FFmpeg, 2.5D Pillow fallback (`inhouse_animated`), manual `.mp4` clip uploads, or optional paid APIs (`gemini_veo`, `fal_ai`).
+5. **Scene Visuals Generator (`module4_visuals.py` + `engines/`)** — Supports free local **HyperFrames (`hyperframes`)**, **Revideo (`revideo`)**, **ComfyUI Wan 2.2 (`comfyui_wan22`)**, 2.5D Pillow animations (`inhouse_animated`), manual `.mp4` clip uploads, or optional paid APIs (`gemini_veo`, `fal_ai`).
 6. **Voiceover & Sync Studio (`module5_voiceover.py`)** — Generates neural narration per scene via `edge-tts` with customizable pronunciation lexicon (`data/lexicon.json`) and clip-duration sync checks.
 7. **1-Click Render (`module6_render.py`)** — Applies `xfade` transitions, audio loudness/pacing alignment, BGM mixing, and exports **16:9 YouTube** and **9:16 Reels/Shorts** MP4s.
 8. **Critic & Fixer QA Loop (`module7_qa.py`)** — Checks audio silence/gaps (`silencedetect`), duration/sync, and technical content, then runs automated fixes and comparison outputs (`qa_fixed`).
 9. **Packaging, Thumbnail Lab & Memory (`module8_package.py`, `module_packaging_ai.py`, `module_thumbnail.py`)** — Generates YouTube SEO titles/descriptions/tags, Instagram captions, multi-option thumbnails, ZIP bundle exports, and marks approved releases as `live`.
 10. **Rapid Media Tools (`module_tools.py`)** — Standalone **Auto-Captioner** (`whisper` + `pysubs2` animated `.ass` subtitles in Obsidian/Hormozi/Podcast styles), **Ratio Converter** (`9:16`, `16:9`, `1:1` with blurred backdrop/obsidian pad/crop fill), and **AI Voice Studio** (free `edge-tts` voices with pronunciation lexicon + Gemini TTS).
 
-### 3. Local Remotion + Three.js 3D Engine (`engines/remotion/` & `pipeline/`)
-- **Deterministic 3D Compositions (`engines/remotion/`):** Dual-aspect Remotion compositions (`FullVideo16x9` at `1920x1080` @ 30fps and `ReelShort9x16` at `1080x1920` @ 30fps) driven by Zod-validated `scene.json` (`engines/remotion/src/schema.ts`).
-- **Reusable Dark-Obsidian 3D Kit (`engines/remotion/src/components/`):** `PerspectiveGrid`, `GlassServerNode`, `DatabaseCylinder`, `PacketBeam`, `FailoverX`, `ShieldRing`, `HudBanner`, and `CaptionBar`.
+### 3. Local Standalone Pipelines (`engines/` & `pipeline/`)
+- **Multi-Engine Studio Adapters (`engines/`):** HyperFrames (`engines/hyperframes/`), Revideo (`engines/revideo/`), Explainroo (`engines/explainroo/`), and ComfyUI Wan 2.2 (`engines/comfyui_wan22/`).
 - **Standalone Local CLI Adapters (`pipeline/`):**
-  - `pipeline/scene_generator.py` — Converts `inputs/*.md` notes into `scene.json` via Gemini (`gemini-2.5-flash`) or local Ollama (`qwen2.5:7b`).
   - `pipeline/kokoro_tts.py` — Offline Kokoro v1.0 `.wav` voiceover adapter.
   - `pipeline/whisperx_align.py` — Offline `faster-whisper` word-level `timestamps.json` generator.
 
@@ -40,10 +38,9 @@
 CraftStudio/
 ├── app.py                        # FastAPI entrypoint, static mounts & router registration
 ├── start.sh                      # Launches uvicorn on 127.0.0.1:8090
-├── engines/                      # Parallel video engine adapters (three_webgl, remotion, hyperframes, revideo, explainroo)
+├── engines/                      # Parallel video engine adapters (hyperframes, revideo, explainroo, comfyui_wan22)
 ├── .env.example                  # Sample config for pipeline/ (LLM_BACKEND, Kokoro, WhisperX)
-├── .agents/skills/
-│   └── remotion_3d_style.md      # Internal visual contract & 3D render guardrails for AI agents
+├── .agents/skills/               # Internal skill guides for AI agents (explainroo, hyperframes, bytebytego_explainer_style.md)
 ├── core/
 │   ├── config.py                 # Workspace paths, media helpers & ffprobe duration
 │   ├── db.py                     # PostgreSQL schema & user/key/project_state/activity queries
@@ -93,8 +90,8 @@ CraftStudio/
 - **PostgreSQL** running locally:
   - Uses `DATABASE_URL` if set, otherwise defaults to `dbname=craftstudio user=nitanshu`.
   - Tables (`users`, `user_api_keys`, `project_states`, `activities`) are created automatically on startup via `init_db()`.
-- **System Tools:** `ffmpeg` and `ffprobe` on `PATH`, plus **Google Chrome** for Three.js WebGL rendering.
-- **Node.js & npm** (for `engines/remotion/`, `engines/hyperframes/`, and `engines/revideo/` rendering).
+- **System Tools:** `ffmpeg` and `ffprobe` on `PATH`, plus **Google Chrome** for headless browser rendering.
+- **Node.js & npm** (for `engines/hyperframes/`, `engines/revideo/`, and `explainroo` rendering).
 - **Optional Local AI / TTS:**
   - **Ollama** (`http://127.0.0.1:11434`, e.g. `qwen2.5:7b`) for free local LLM calls.
   - For `pipeline/` local audio/alignment: `kokoro`, `soundfile`, and `faster-whisper`.

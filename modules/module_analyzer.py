@@ -25,7 +25,7 @@ class InitiateSimilarReq(BaseModel):
     analysis_slug: str = ""
     topic: str
     angle: str = ""
-    engine: str = "three_webgl"  # three_webgl | explainroo | hyperframes | revideo | inhouse_animated
+    engine: str = "hyperframes"  # explainroo | hyperframes | revideo | comfyui_wan22 | inhouse_animated
     aspect_ratio: str = "16:9"
     voice: str = "en-US-AndrewNeural"
     audio_mode: str = "clone_tts"  # clone_tts | extract_original_audio
@@ -379,7 +379,7 @@ def _build_recreation_blueprint(
     elif raw_eng in ("explainroo", "hyperframes", "revideo", "inhouse_animated"):
         rec_engine = raw_eng
     else:
-        rec_engine = "three_webgl"
+        rec_engine = "hyperframes"
 
     ar = "9:16" if telemetry.get("aspect_ratio") == "9:16" else "16:9"
     wpm = int(telemetry.get("speaking_wpm") or 145)
@@ -407,7 +407,6 @@ def _build_recreation_blueprint(
     rec_voice = "af_heart" if rec_engine == "explainroo" else "en-US-AndrewNeural"
 
     engine_names = {
-        "three_webgl": "Three.js WebGL 3D",
         "explainroo": "Explainroo (Kokoro + 2D Studio Diagrams)",
         "hyperframes": "HyperFrames (HTML + GSAP)",
         "revideo": "Revideo (TS Scene2D)",
@@ -499,7 +498,7 @@ def _run_analysis(
                 ],
             },
             "recreate_in_craftstudio": {
-                "recommended_engine": "explainroo" if is_flat else "three_webgl",
+                "recommended_engine": "explainroo" if is_flat else "hyperframes",
                 "recommended_caption_style": "auto" if is_flat else "Obsidian",
                 "suggested_topic": title_clean[:60],
                 "suggested_angle": f"Visual {stream['aspect_ratio']} breakdown inspired by '{title_clean[:40]}'",
@@ -620,7 +619,7 @@ def initiate_from_analysis(req: InitiateSimilarReq, x_user_token: Optional[str] 
         raise HTTPException(400, "Topic is required to initiate video creation.")
 
     tok = x_user_token or "default"
-    eng = (req.engine or "three_webgl").strip().lower()
+    eng = (req.engine or "hyperframes").strip().lower()
     ar = "9:16" if (req.aspect_ratio or "").strip() == "9:16" else "16:9"
     scenes = [dict(s) for s in (req.scenes or []) if isinstance(s, dict)]
 
@@ -680,7 +679,7 @@ def initiate_from_analysis(req: InitiateSimilarReq, x_user_token: Optional[str] 
         )
         return {"ok": True, "mode": "explainroo", **started}
 
-    # 2. CraftStudio Multi-Engine path (three_webgl | hyperframes | revideo | inhouse_animated)
+    # 2. CraftStudio Multi-Engine path (hyperframes | revideo | comfyui_wan22 | inhouse_animated)
     from engines import normalize_render_engine
     from modules.auth_activities import _build_project_snapshot
     from modules.module_jobs import AutomateJobReq, start_background_job

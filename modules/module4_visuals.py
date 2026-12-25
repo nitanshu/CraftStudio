@@ -1,4 +1,4 @@
-"""Module 4: Scene Visuals Generator (Three.js 3D, Gemini Veo, fal.ai, 2.5D Fallback, Upload)."""
+"""Module 4: Scene Visuals Generator (HyperFrames, Revideo, ComfyUI Wan 2.2, Gemini Veo, fal.ai, 2.5D Fallback, Upload)."""
 import json
 import math
 import os
@@ -17,7 +17,6 @@ from core.db import emit_step_log, get_user_keys, log_activity, recover_project_
 from core.schemas import GenerateVisualsReq
 from engines import normalize_render_engine, plan_to_engine_scene, render_with_engine
 from engines.comfyui_wan22 import render_wan22_clip
-from engines.three_webgl import render_threejs_scene_clip
 
 router = APIRouter(tags=["module4"])
 
@@ -320,7 +319,7 @@ def _render_stock_bay_clip(query: str, out_mp4: str, api_key: str, scene_idx: in
 
 @router.post("/api/module4/generate")
 def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Header(default="default")):
-    """Generate all scene videos using selected engine (Three.js 3D, Pixabay, Stock Bay, Gemini Veo, or fal.ai)."""
+    """Generate all scene videos using selected engine (HyperFrames, Revideo, Wan 2.2, Pixabay, Stock Bay, Gemini Veo, fal.ai, or 2.5D Fallback)."""
     pdir = os.path.join(PROJECTS_DIR, req.slug)
     plan_path = os.path.join(pdir, "plan.json")
     plan = recover_project_plan(req.slug, x_user_token, PROJECTS_DIR)
@@ -392,12 +391,6 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
             elif mode in ("hyperframes", "revideo"):
                 scene_payload = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=idx, durations=scene_durs, fps=30)
                 render_with_engine(mode, scene_payload, out_mp4, aspect_ratio=ar, fps=30)
-            elif mode == "three_webgl":
-                try:
-                    render_threejs_scene_clip(sc, plan.get("topic", req.slug), out_mp4, dur_s=dur)
-                except Exception as exc:
-                    engine_used = f"inhouse_fallback ({exc})"
-                    _render_inhouse_scene_clip(sc, plan.get("topic", req.slug), out_mp4, dur_s=dur)
             else:
                 engine_used = "inhouse_animated"
                 _render_inhouse_scene_clip(sc, plan.get("topic", req.slug), out_mp4, dur_s=dur)

@@ -1,9 +1,8 @@
 """Unified Parallel Rendering Engine Router for CraftStudio.
 
 Routes between:
-  1. "three_webgl" (default Three.js / WebGL 3D engine — non-destructive default)
-  2. "hyperframes" (HTML/CSS + GSAP -> HyperFrames CLI + FFmpeg local MP4)
-  3. "revideo"     (TypeScript makeScene2D + @revideo/renderer headless renderVideo())
+  1. "hyperframes" (default HTML/CSS + GSAP -> HyperFrames CLI + FFmpeg local MP4)
+  2. "revideo"     (TypeScript makeScene2D + @revideo/renderer headless renderVideo())
 """
 from typing import Any, Optional
 
@@ -15,7 +14,6 @@ from engines.scene_schema import (
     normalize_render_engine,
     plan_to_engine_scene,
 )
-from engines.three_webgl.adapter import render_threejs_scene_clip, render_threejs_video
 
 __all__ = [
     "CANONICAL_RENDER_ENGINES",
@@ -24,8 +22,6 @@ __all__ = [
     "plan_to_engine_scene",
     "render_hyperframes_video",
     "render_revideo_video",
-    "render_threejs_scene_clip",
-    "render_threejs_video",
     "render_with_engine",
 ]
 
@@ -38,16 +34,8 @@ def render_with_engine(
     fps: int = 30,
     audio_path: str = "",
 ) -> dict[str, Any]:
-    """Dispatch a normalized scene JSON render to Three.js WebGL, HyperFrames, or Revideo."""
+    """Dispatch a normalized scene JSON render to HyperFrames or Revideo."""
     eng = normalize_render_engine(render_engine)
-    if eng == "three_webgl":
-        return render_threejs_video(
-            scene_spec=scene_spec,
-            out_mp4=out_mp4,
-            aspect_ratio=aspect_ratio,
-            fps=fps,
-            audio_path=audio_path,
-        )
     if eng == "hyperframes":
         return render_hyperframes_video(
             scene_spec=scene_spec,
