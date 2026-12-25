@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from core.config import PROJECTS_DIR
+from core.qa_fixer_fx import parse_timestamp_voiceover_patches
 from tests.helpers import client, make_test_mp4, unique_slug
 
 
@@ -57,6 +58,53 @@ class TestModule7QaAndModule8Packaging(unittest.TestCase):
             })
             self.assertEqual(r_th3.status_code, 200, r_th3.text)
             self.assertEqual(len(r_th3.json()["thumbnails"]), 3)
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
+    def test_fixer_prompt_and_embedded_branding_bgm(self):
+        patches = parse_timestamp_voiceover_patches(
+            '02:34–02:44: "Updated partitioner voiceover text." 04:21-end: "Subscribe to Distributed Craft now."'
+        )
+        self.assertEqual(len(patches), 2)
+        self.assertEqual(patches[0]["start_sec"], 154.0)
+        self.assertIsNone(patches[1]["end_sec"])
+
+        slug = unique_slug("qa_fx_prompt")
+        pdir = os.path.join(PROJECTS_DIR, slug)
+        os.makedirs(pdir, exist_ok=True)
+        h = {"X-User-Token": "test_m7_tok"}
+        try:
+            make_test_mp4(os.path.join(pdir, "uploaded.mp4"), width=1280, height=720, duration_s=3, with_audio=True)
+            with patch("core.qa_fixer_fx.call_llm", return_value=None), patch("core.qa_fixer_fx.synthesize_tts_clip", return_value=0.0):
+                r_fix = client.post(
+                    "/api/module7/fixer_step",
+                    headers=h,
+                    json={
+                        "slug": slug,
+                        "action": "Apply custom prompt & branding",
+                        "issues": [],
+                        "custom_prompt": "Add Distributed Craft bottom logo and Subscribe CTA in outro, mix -26 dB ambient BGM with SFX",
+                        "add_bgm_sfx": True,
+                        "add_branding": True,
+                        "remove_blank_frames": True,
+                        "is_last": True,
+                    },
+                )
+            self.assertEqual(r_fix.status_code, 200, r_fix.text)
+            body = r_fix.json()
+            self.assertTrue(body["ok"])
+            self.assertTrue(os.path.exists(os.path.join(pdir, f"{slug}_fixed.mp4")))
+            acts = " ".join(body["actions_fixed"]).lower()
+            self.assertIn("distributed craft", acts)
+            self.assertIn("ambient bgm", acts)
+            self.assertIn("subscribe", acts)
+
+            # Confirm fixed video appears in Dashboard project_states & built_videos
+            r_dash = client.get("/api/dashboard", headers=h)
+            self.assertEqual(r_dash.status_code, 200)
+            dash = r_dash.json()
+            self.assertTrue(any(p["slug"] == slug and p["status"] == "qa_fixed" for p in dash["project_states"]))
+            self.assertTrue(any(v["project"] == slug and v["kind"] == "Fixed QA" for v in dash["built_videos"]))
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
 

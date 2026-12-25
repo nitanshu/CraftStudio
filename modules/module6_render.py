@@ -191,6 +191,27 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
             if duck_info["audio_mastered"] and os.path.exists(mastered_wav):
                 audio_track = mastered_wav
                 audio_info = duck_info
+        elif req.master_audio and plan.get("ambient_sfx"):
+            from core.qa_fixer_fx import build_sfx_track, generate_ambient_bgm
+
+            emit_step_log("Generating -26 dB ambient BGM (2s fade-out) & UI transition SFX...")
+            amb_wav = os.path.join(pdir, "audio", "_ambient_bgm.wav")
+            sfx_wav = os.path.join(pdir, "audio", "_ui_sfx.wav")
+            mixed_wav = os.path.join(pdir, "_mastered_narration.wav")
+            try:
+                generate_ambient_bgm(amb_wav, total_dur, bgm_db=-26.0, fade_out_sec=2.0)
+                sfx_made = build_sfx_track(starts, total_dur, sfx_wav)
+                if sfx_made and os.path.exists(sfx_made):
+                    fc = "[0:a]loudnorm=I=-15:TP=-1.5:LRA=11[vo];[vo][1:a][2:a]amix=inputs=3:duration=first:normalize=0[aout]"
+                    subprocess.run(["ffmpeg", "-y", "-i", audio_track, "-i", amb_wav, "-i", sfx_wav, "-filter_complex", fc, "-map", "[aout]", mixed_wav], check=True, capture_output=True)
+                else:
+                    fc = "[0:a]loudnorm=I=-15:TP=-1.5:LRA=11[vo];[vo][1:a]amix=inputs=2:duration=first:normalize=0[aout]"
+                    subprocess.run(["ffmpeg", "-y", "-i", audio_track, "-i", amb_wav, "-filter_complex", fc, "-map", "[aout]", mixed_wav], check=True, capture_output=True)
+                if os.path.exists(mixed_wav):
+                    audio_track = mixed_wav
+                    audio_info = {"audio_mastered": True, "lufs_target": -15, "bgm_ducked": True}
+            except Exception:
+                pass
     else:
         emit_step_log(f"Mixing {len(scenes)} narration tracks into timeline WAV ({total_dur:.1f}s)...")
         master = AudioSegment.silent(duration=int(total_dur * 1000) + 100, frame_rate=24000)

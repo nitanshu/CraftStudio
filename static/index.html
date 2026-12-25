@@ -568,6 +568,28 @@
             <div id="qaVideoPreview"></div>
           </div>
 
+          <div class="glass-card-inner p-3.5 space-y-2.5 border border-sky-500/20">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label for="fixerCustomPrompt" class="text-xs font-bold text-sky-300 uppercase tracking-wider">Fixer Prompt &amp; Channel Polish (Optional — Paste Prompt or Run Direct)</label>
+              <button type="button" onclick="fillKafkaQaTemplate()" class="text-[11px] px-2.5 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-200 font-semibold">✨ Insert Branding + BGM Preset</button>
+            </div>
+            <textarea id="fixerCustomPrompt" rows="3" oninput="updateFixerButtonState()" placeholder='Optional: Paste your multi-point QA prompt, timestamp voiceover rewrites (e.g. 02:34-02:44: "..."), or direct commands like "Add Distributed Craft bottom logo and Subscribe CTA in outro, mix -26dB ambient BGM..."' class="w-full p-2.5 rounded-lg bg-[#09090b] border border-white/10 focus:border-sky-400/50 text-xs text-zinc-100 placeholder:text-zinc-500"></textarea>
+            <div class="flex flex-wrap items-center gap-4 text-[11px] text-zinc-300">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input id="fixerOptBgmSfx" type="checkbox" onchange="updateFixerButtonState()" class="rounded border-white/20 bg-zinc-900 text-sky-400" />
+                <span>🎧 Ambient BGM (-26 dB) + UI SFX &amp; 2s Fade</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input id="fixerOptBranding" type="checkbox" onchange="updateFixerButtonState()" class="rounded border-white/20 bg-zinc-900 text-emerald-400" />
+                <span>🏷️ Distributed Craft Logo &amp; Subscribe CTA</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                <input id="fixerOptBlankFix" type="checkbox" checked onchange="updateFixerButtonState()" class="rounded border-white/20 bg-zinc-900 text-teal-400" />
+                <span>✂️ Auto-Bridge Blank Gaps &amp; Preserve HD</span>
+              </label>
+            </div>
+          </div>
+
           <div class="flex flex-wrap gap-2">
             <button id="btnRunCritic" onclick="runCritic()" class="px-4 py-2 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs hover:bg-amber-300">1. Run Critic AI Check</button>
             <button id="btnRunFixer" onclick="runFixer()" disabled class="px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-semibold text-xs opacity-40 cursor-not-allowed">2. Run Fixer Agent</button>
@@ -1340,8 +1362,32 @@
     <div id="agentLog" class="flex-1 text-xs mono space-y-1.5 overflow-y-auto text-zinc-300"></div>
   </aside>
 
-  <!-- Toast Notification Container -->
-  <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 w-80 max-w-[calc(100vw-2.5rem)] pointer-events-none"></div>
+  <!-- Unified Modal Pop-up (Alerts & Confirmations) -->
+  <div id="appModal" class="hidden fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm items-center justify-center p-4" onclick="if (event.target === this) resolveAppModal(false)">
+    <div class="toast-enter w-full max-w-md rounded-2xl bg-[#13141a] border border-white/15 shadow-2xl overflow-hidden">
+      <div class="flex items-start justify-between gap-3 px-5 pt-5 pb-3 border-b border-white/[0.08]">
+        <div class="flex items-center gap-3 min-w-0">
+          <div id="appModalIcon" class="w-9 h-9 rounded-full border flex items-center justify-center text-sm font-bold shrink-0">i</div>
+          <h3 id="appModalTitle" class="text-sm font-semibold text-white truncate">Notice</h3>
+        </div>
+        <button type="button" onclick="resolveAppModal(false)" class="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/10 shrink-0" aria-label="Close modal">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="px-5 py-4 space-y-3 max-h-[65vh] overflow-y-auto">
+        <p id="appModalMsg" class="text-xs sm:text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap"></p>
+        <ul id="appModalList" class="hidden space-y-1.5 text-xs text-zinc-300 bg-[#0b0c10] border border-white/[0.08] rounded-xl p-3"></ul>
+        <div id="appModalPromptWrap" class="hidden space-y-1.5">
+          <label id="appModalPromptLabel" for="appModalPrompt" class="block text-[11px] font-bold uppercase tracking-wider text-sky-300">Additional Fix Prompt (Optional)</label>
+          <textarea id="appModalPrompt" rows="4" placeholder="Paste additional visual, audio, logo, or narration fix instructions..." class="w-full p-2.5 rounded-xl bg-[#09090b] border border-white/15 focus:border-sky-400/50 text-xs text-zinc-100 placeholder:text-zinc-500"></textarea>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 px-5 py-3.5 bg-[#0e0f14] border-t border-white/[0.08]">
+        <button type="button" id="appModalCancel" onclick="resolveAppModal(false)" class="hidden px-4 py-2 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200">Cancel</button>
+        <button type="button" id="appModalConfirm" onclick="resolveAppModal(true)" class="px-4 py-2 rounded-lg text-xs font-semibold text-white">OK</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Unified + New Video Modal (3 Clear Paths -> Focused Form) -->
   <div id="quickLaunchModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1546,20 +1592,163 @@
       }
     }
 
-    function showToast(message, type = "info") {
-      const box = document.getElementById("toastContainer");
-      if (!box) return;
-      const styles = {
-        info: "border-white/15 bg-[#16161c] text-zinc-100",
-        success: "border-emerald-500/40 bg-[#0d1f18] text-emerald-200",
-        warning: "border-amber-500/40 bg-[#1f190c] text-amber-200",
-        error: "border-rose-500/45 bg-[#210f14] text-rose-200"
+    let _appModalResolver = null;
+    const _modalQueue = [];
+    let _appModalOpen = false;
+
+    function _renderNextModal() {
+      if (_appModalOpen || !_modalQueue.length) return;
+      const cfg = _modalQueue.shift();
+      const modal = document.getElementById("appModal");
+      if (!modal) {
+        if (cfg.resolve) cfg.resolve(false);
+        return;
+      }
+      _appModalOpen = true;
+      _activeModalCfg = cfg;
+      _appModalResolver = cfg.resolve || null;
+
+      const tones = {
+        info: {
+          title: "Notice",
+          icon: "i",
+          iconCls: "bg-sky-500/15 border-sky-500/40 text-sky-300",
+          btnCls: "bg-sky-600 hover:bg-sky-500 text-white"
+        },
+        success: {
+          title: "Success",
+          icon: "✓",
+          iconCls: "bg-emerald-500/15 border-emerald-500/40 text-emerald-300",
+          btnCls: "bg-emerald-600 hover:bg-emerald-500 text-white"
+        },
+        warning: {
+          title: "Action Needed",
+          icon: "!",
+          iconCls: "bg-amber-500/15 border-amber-500/40 text-amber-300",
+          btnCls: "bg-amber-500 hover:bg-amber-400 text-zinc-950"
+        },
+        error: {
+          title: "Error",
+          icon: "✕",
+          iconCls: "bg-rose-500/15 border-rose-500/45 text-rose-300",
+          btnCls: "bg-rose-600 hover:bg-rose-500 text-white"
+        }
       };
-      const el = document.createElement("div");
-      el.className = `toast-enter pointer-events-auto rounded-xl border px-3.5 py-2.5 text-xs shadow-2xl flex items-start justify-between gap-2.5 ${styles[type] || styles.info}`;
-      el.innerHTML = `<span class="leading-snug">${escHtml(String(message || ""))}</span><button onclick="this.parentElement?.remove()" class="text-zinc-400 hover:text-white shrink-0">✕</button>`;
-      box.appendChild(el);
-      setTimeout(() => el.remove(), type === "error" ? 6000 : 4000);
+      const t = tones[cfg.tone] || tones.info;
+      const iconEl = document.getElementById("appModalIcon");
+      const titleEl = document.getElementById("appModalTitle");
+      const msgEl = document.getElementById("appModalMsg");
+      const listEl = document.getElementById("appModalList");
+      const promptWrap = document.getElementById("appModalPromptWrap");
+      const promptLabelEl = document.getElementById("appModalPromptLabel");
+      const promptEl = document.getElementById("appModalPrompt");
+      const cancelBtn = document.getElementById("appModalCancel");
+      const okBtn = document.getElementById("appModalConfirm");
+
+      iconEl.textContent = t.icon;
+      iconEl.className = `w-9 h-9 rounded-full border flex items-center justify-center text-sm font-bold shrink-0 ${t.iconCls}`;
+      titleEl.textContent = cfg.title || t.title;
+      msgEl.textContent = String(cfg.message || "");
+
+      const items = Array.isArray(cfg.items) ? cfg.items.filter(Boolean) : [];
+      if (items.length) {
+        listEl.innerHTML = items.map(it => `<li class="flex items-start gap-2"><span class="text-amber-300 shrink-0">•</span><span>${escHtml(String(it))}</span></li>`).join("");
+        listEl.classList.remove("hidden");
+      } else {
+        listEl.innerHTML = "";
+        listEl.classList.add("hidden");
+      }
+
+      if (cfg.showPrompt) {
+        promptLabelEl.textContent = cfg.promptLabel || "Additional Fix Prompt (Optional)";
+        promptEl.value = String(cfg.promptValue || "");
+        promptEl.placeholder = cfg.promptPlaceholder || "Paste additional fix instructions...";
+        promptWrap.classList.remove("hidden");
+      } else {
+        promptEl.value = "";
+        promptWrap.classList.add("hidden");
+      }
+
+      if (cfg.isConfirm) {
+        cancelBtn.textContent = cfg.cancelText || "Cancel";
+        cancelBtn.classList.remove("hidden");
+      } else {
+        cancelBtn.classList.add("hidden");
+      }
+
+      okBtn.textContent = cfg.confirmText || "OK";
+      okBtn.className = `px-4 py-2 rounded-lg text-xs font-semibold transition ${t.btnCls}`;
+
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      setTimeout(() => (cfg.showPrompt ? promptEl : okBtn)?.focus(), 20);
+    }
+
+    function resolveAppModal(confirmed = false) {
+      const modal = document.getElementById("appModal");
+      const activeCfg = _appModalResolver ? _activeModalCfg : null;
+      const promptVal = document.getElementById("appModalPrompt")?.value || "";
+      if (modal) {
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+      const resFn = _appModalResolver;
+      _appModalResolver = null;
+      _activeModalCfg = null;
+      _appModalOpen = false;
+      if (resFn) {
+        if (activeCfg?.returnPromptObject) {
+          resFn(confirmed ? { confirmed: true, prompt: promptVal } : { confirmed: false, prompt: promptVal });
+        } else {
+          resFn(Boolean(confirmed));
+        }
+      }
+      if (_modalQueue.length) _renderNextModal();
+    }
+
+    function showAlertModal(message, type = "info", title = "") {
+      return new Promise(resolve => {
+        _modalQueue.push({
+          tone: type || "info",
+          title,
+          message: String(message || ""),
+          items: [],
+          isConfirm: false,
+          confirmText: "OK",
+          resolve
+        });
+        _renderNextModal();
+      });
+    }
+
+    let _activeModalCfg = null;
+    function showConfirmModal({ title = "Confirm Action", message = "", items = [], confirmText = "Confirm", cancelText = "Cancel", tone = "warning", showPrompt = false, promptLabel = "", promptValue = "", promptPlaceholder = "", returnPromptObject = false } = {}) {
+      return new Promise(resolve => {
+        _modalQueue.push({
+          tone,
+          title,
+          message: String(message || ""),
+          items,
+          isConfirm: true,
+          confirmText,
+          cancelText,
+          showPrompt,
+          promptLabel,
+          promptValue,
+          promptPlaceholder,
+          returnPromptObject,
+          resolve
+        });
+        _renderNextModal();
+      });
+    }
+
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && _appModalOpen) resolveAppModal(false);
+    });
+
+    function showToast(message, type = "info") {
+      return showAlertModal(message, type);
     }
 
     function toggleMobileNav(open) {
@@ -2400,14 +2589,50 @@
       );
     }
 
+    function _getFixerOptions() {
+      const promptText = (document.getElementById("fixerCustomPrompt")?.value || "").trim();
+      const addBgmSfx = Boolean(document.getElementById("fixerOptBgmSfx")?.checked);
+      const addBranding = Boolean(document.getElementById("fixerOptBranding")?.checked);
+      const removeBlankFrames = Boolean(document.getElementById("fixerOptBlankFix")?.checked ?? true);
+      return { promptText, addBgmSfx, addBranding, removeBlankFrames };
+    }
+
+    function fillKafkaQaTemplate() {
+      const pEl = document.getElementById("fixerCustomPrompt");
+      if (pEl && !pEl.value.trim()) {
+        pEl.value = "Fix brand casing, remove blank transition gaps, mix subtle -26 dB ambient BGM with UI SFX fading out over the last 2s, add the Distributed Craft circular logo at bottom-right, and end with a Subscribe to Distributed Craft CTA.";
+      }
+      const bEl = document.getElementById("fixerOptBgmSfx");
+      const brEl = document.getElementById("fixerOptBranding");
+      const blEl = document.getElementById("fixerOptBlankFix");
+      if (bEl) bEl.checked = true;
+      if (brEl) brEl.checked = true;
+      if (blEl) blEl.checked = true;
+      updateFixerButtonState();
+    }
+
+    function updateFixerButtonState() {
+      const targetSlug = state.qaSlug || state.plan?.slug;
+      const { promptText, addBgmSfx, addBranding } = _getFixerOptions();
+      const hasCustom = Boolean(promptText || addBgmSfx || addBranding);
+      const canRunFixer = Boolean(targetSlug && ((state.plannedFixes && state.plannedFixes.length) || (state.issues && state.issues.length) || hasCustom));
+      const fBtn = document.getElementById("btnRunFixer");
+      if (fBtn) {
+        fBtn.disabled = !canRunFixer;
+        fBtn.className = `px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-semibold text-xs ${canRunFixer ? "hover:bg-sky-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
+      }
+    }
+
     function setQaButtons(criticEnabled, fixerEnabled, approveEnabled) {
       const cBtn = document.getElementById("btnRunCritic");
       const fBtn = document.getElementById("btnRunFixer");
       const aBtn = document.getElementById("btnApproveUnlock");
       cBtn.disabled = !criticEnabled;
       cBtn.className = `px-4 py-2 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs ${criticEnabled ? "hover:bg-amber-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
-      fBtn.disabled = !fixerEnabled;
-      fBtn.className = `px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-semibold text-xs ${fixerEnabled ? "hover:bg-sky-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
+      const { promptText, addBgmSfx, addBranding } = _getFixerOptions();
+      const allowFixer = fixerEnabled || Boolean((state.qaSlug || state.plan?.slug) && (promptText || addBgmSfx || addBranding));
+      fBtn.disabled = !allowFixer;
+      fBtn.className = `px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-semibold text-xs ${allowFixer ? "hover:bg-sky-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
       aBtn.disabled = !approveEnabled;
       aBtn.className = `px-4 py-2 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs ${approveEnabled ? "hover:bg-emerald-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
     }
@@ -2451,13 +2676,56 @@
         state.plannedFixes = res.planned_fixes || [];
         if (!state.qaOriginalUrl && res.video_url) state.qaOriginalUrl = res.video_url;
 
+        const m = res.metrics || {};
+        const scoreVal = typeof res.score === "number" ? res.score : (res.passed ? 100 : Math.max(20, 100 - (res.issues || []).length * 10));
+        const scoreCls = scoreVal >= 85 ? "text-emerald-300 border-emerald-500/40 bg-emerald-500/10" : (scoreVal >= 60 ? "text-amber-300 border-amber-500/40 bg-amber-500/10" : "text-rose-300 border-rose-500/40 bg-rose-500/10");
+        const modeLabel = res.vision_used ? `${res.vision_provider || "Vision AI"} + FFmpeg Deep Audit` : "FFmpeg + LLM Deep Audit";
+        const metricPills = [
+          m.width && m.height ? `${m.width}×${m.height}` : "",
+          m.fps ? `${m.fps} fps` : "",
+          typeof m.lufs === "number" ? `${m.lufs.toFixed(1)} LUFS` : "",
+          typeof m.scene_cuts === "number" ? `${m.scene_cuts} cuts` : "",
+          typeof m.freeze_count === "number" ? `${m.freeze_count} freeze${m.freeze_count === 1 ? "" : "s"}` : "",
+          typeof m.wpm === "number" && m.wpm > 0 ? `${m.wpm} WPM` : ""
+        ].filter(Boolean).map(p => `<span class="text-[10px] mono px-2 py-0.5 rounded bg-white/5 border border-white/10 text-zinc-300">${escHtml(p)}</span>`).join("");
+        const sheetHtml = res.contact_sheet_url
+          ? `<a href="${res.contact_sheet_url}" target="_blank" rel="noopener" class="block group">
+               <img src="${res.contact_sheet_url}?t=${Date.now()}" alt="Inspected contact sheet" class="w-full max-h-40 object-cover rounded-lg border border-white/10 group-hover:border-sky-400/50 transition" />
+               <div class="text-[10px] text-zinc-400 group-hover:text-sky-300 mt-1">Click to open full-size timestamped contact sheet ↗</div>
+             </a>`
+          : "";
+        const summaryHtml = `
+          <div class="glass-card-inner p-3 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="text-sm font-extrabold px-2.5 py-1 rounded-lg border ${scoreCls}">${scoreVal}/100</span>
+                <div class="text-xs font-semibold text-white">${escHtml(modeLabel)}</div>
+              </div>
+              <span class="text-[11px] text-zinc-400">${(res.issues || []).length} issue(s) found</span>
+            </div>
+            ${metricPills ? `<div class="flex flex-wrap gap-1.5">${metricPills}</div>` : ""}
+            ${sheetHtml}
+          </div>`;
+
+        const sevBadge = (sev) => {
+          const s = String(sev || "medium").toLowerCase();
+          if (s === "high") return `<span class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 shrink-0">HIGH</span>`;
+          if (s === "low") return `<span class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-sky-300 shrink-0">LOW</span>`;
+          return `<span class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-300 shrink-0">MED</span>`;
+        };
+
         const levelsHtml = (res.levels || []).map(lv => `
           <div class="glass-card-inner p-3 space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="font-bold text-white">${lv.name}</span>
+              <span class="font-bold text-white">${escHtml(lv.name)}</span>
               <span class="text-[11px] px-2 py-0.5 rounded ${lv.passed ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}">${lv.passed ? "✓ Passed" : `⚠ ${lv.issues.length} Issue(s)`}</span>
             </div>
-            ${lv.issues.map(i => `<div class="text-amber-300">• ${i.detail}</div>`).join("") || `<div class="text-zinc-500">No issues found at this level.</div>`}
+            ${lv.issues.map(i => `
+              <div class="flex items-start gap-2 text-xs text-zinc-200 py-0.5">
+                ${sevBadge(i.severity)}
+                ${i.timestamp ? `<span class="text-[10px] mono px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-zinc-300 shrink-0">${escHtml(i.timestamp)}</span>` : ""}
+                <span class="text-amber-200 leading-snug">${escHtml(i.detail || String(i))}</span>
+              </div>`).join("") || `<div class="text-zinc-500">No issues found at this level.</div>`}
           </div>`).join("");
 
         const planHtml = state.plannedFixes.length ? `
@@ -2466,17 +2734,19 @@
             <div id="fixStepsList" class="space-y-1.5">
               ${state.plannedFixes.map((f, idx) => `
                 <div id="fixStep-${idx}" class="flex items-center justify-between gap-2 p-2 rounded bg-[#09090b] border border-white/5">
-                  <span class="text-zinc-300">${idx + 1}. ${f}</span>
+                  <span class="text-zinc-300">${idx + 1}. ${escHtml(f)}</span>
                   <span id="fixBadge-${idx}" class="text-[11px] mono text-zinc-500 shrink-0">Pending</span>
                 </div>`).join("")}
             </div>
           </div>` : `<div class="glass-card-inner p-3 text-emerald-400 font-bold">All 4 Critic levels passed! Publish is unlocked.</div>`;
 
-        document.getElementById("criticOutput").innerHTML = levelsHtml + planHtml;
+        document.getElementById("criticOutput").innerHTML = summaryHtml + levelsHtml + planHtml;
         setQaButtons(true, !res.passed, res.passed || Boolean(state.plan));
+        updateFixerButtonState();
         log(`Critic finished: ${state.issues.length} issue(s) across 4 levels.`);
       } catch (e) {
         setQaButtons(true, false, false);
+        updateFixerButtonState();
         showToast(`Critic failed: ${e.message}`, "error");
       } finally {
         if (cBtn) cBtn.innerHTML = cOrig;
@@ -2485,9 +2755,52 @@
 
     async function runFixer() {
       const targetSlug = state.qaSlug || state.plan?.slug;
-      if (!targetSlug) return showToast("Run Critic first", "warning");
-      const steps = state.plannedFixes.length ? state.plannedFixes : ["Normalize audio, trim dead-air gaps, and standardize 1280x720."];
-      if (!confirm(`Do you want to apply these ${steps.length} fix(es) one by one?\n\n• ${steps.join("\n• ")}`)) return;
+      if (!targetSlug) return showToast("Upload a video or render a project first.", "warning");
+      const opts = _getFixerOptions();
+      const previewSteps = [...(state.plannedFixes || [])];
+      if (opts.removeBlankFrames) previewSteps.push("Preserve native HD quality & bridge blank transition gaps");
+      if (opts.addBranding) previewSteps.push("Add Distributed Craft circular bottom logo & Subscribe CTA");
+      if (opts.addBgmSfx) previewSteps.push("Mix subtle -26 dB ambient BGM (2s fade) & UI transition SFX");
+      if (!previewSteps.length) previewSteps.push("Apply custom prompt instructions & normalize broadcast audio (-15 LUFS)");
+
+      const modalRes = await showConfirmModal({
+        title: "Apply Fixer Plan?",
+        message: `Fixer will execute ${previewSteps.length} step(s). Add or edit extra fix instructions below if needed:`,
+        items: previewSteps,
+        confirmText: "Apply Fixes",
+        cancelText: "Cancel",
+        tone: "warning",
+        showPrompt: true,
+        promptLabel: "Fixer Prompt (Optional — runs together with Critic issues)",
+        promptValue: opts.promptText,
+        promptPlaceholder: "Paste full QA fix prompt or short command (e.g. Subscribe to Distributed Craft, add logo, mix BGM)...",
+        returnPromptObject: true
+      });
+      if (!modalRes || !modalRes.confirmed) return;
+
+      const finalPrompt = (modalRes.prompt || "").trim();
+      const promptEl = document.getElementById("fixerCustomPrompt");
+      if (promptEl) promptEl.value = finalPrompt;
+      const steps = [...(state.plannedFixes || [])];
+      if (finalPrompt && !steps.some(s => s.toLowerCase().includes("custom prompt"))) {
+        steps.push("Apply custom Fixer prompt & voiceover/branding instructions");
+      }
+      if (!steps.length) steps.push("Apply embedded polish & broadcast normalization");
+
+      // Render progress list even if Fixer was triggered directly via prompt without Critic
+      if (!document.getElementById("fixStepsList")) {
+        document.getElementById("criticOutput").innerHTML = `
+          <div class="glass-card-inner p-3 space-y-2">
+            <div class="font-bold text-sky-300">Fixer Agent Plan (${steps.length} step(s)):</div>
+            <div id="fixStepsList" class="space-y-1.5">
+              ${steps.map((f, idx) => `
+                <div id="fixStep-${idx}" class="flex items-center justify-between gap-2 p-2 rounded bg-[#09090b] border border-white/5">
+                  <span class="text-zinc-300">${idx + 1}. ${escHtml(f)}</span>
+                  <span id="fixBadge-${idx}" class="text-[11px] mono text-zinc-500 shrink-0">Pending</span>
+                </div>`).join("")}
+            </div>
+          </div>`;
+      }
 
       // Disable both Critic AI Check & Fixer Agent while fixes are running
       const fBtn = document.getElementById("btnRunFixer");
@@ -2508,8 +2821,12 @@
           const res = await api("/api/module7/fixer_step", {
             slug: targetSlug,
             action: steps[i],
-            issues: state.issues,
-            planned_fixes: i === steps.length - 1 ? steps : [],
+            issues: state.issues || [],
+            planned_fixes: i === steps.length - 1 ? previewSteps : [],
+            custom_prompt: finalPrompt,
+            add_bgm_sfx: opts.addBgmSfx,
+            add_branding: opts.addBranding,
+            remove_blank_frames: opts.removeBlankFrames,
             is_last: i === steps.length - 1
           });
           if (res.video_url) fixedUrl = res.video_url;
@@ -2535,10 +2852,14 @@
               </div>
             </div>`;
         }
-        log("All Fixer steps complete! Compare Before vs After above.");
+        log("All Fixer steps complete! Synced fixed video to Dashboard.");
+        showToast("Fixed video ready & published to Dashboard!", "success");
+        loadDashboard();
+        loadActivities();
       } finally {
         if (fBtn) fBtn.innerHTML = fOrig;
-        setQaButtons(true, false, Boolean(state.plan));
+        setQaButtons(true, true, Boolean(state.plan));
+        updateFixerButtonState();
       }
     }
 

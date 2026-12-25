@@ -17,7 +17,12 @@ STATIC_DIR = os.path.join(BASE_DIR, "static")
 VENV_BIN = os.path.join(ROOT_DIR, "AI-Content-Studio", ".venv", "bin")
 EDGE_TTS = os.path.join(VENV_BIN, "edge-tts") if os.path.exists(os.path.join(VENV_BIN, "edge-tts")) else "edge-tts"
 YT_DLP = os.path.join(VENV_BIN, "yt-dlp") if os.path.exists(os.path.join(VENV_BIN, "yt-dlp")) else "yt-dlp"
-LOGO_CIRC = os.path.join(ROOT_DIR, "Logo and Handler", "DistributedCraft_circle_watermark.png")
+_LOGO_CANDIDATES = (
+    os.path.join(ROOT_DIR, "Logo and Handler", "DistributedCraft_circle_watermark.png"),
+    os.path.expanduser("~/Desktop/Logo and Handler/DistributedCraft_circle_watermark.png"),
+    os.path.join(STATIC_DIR, "distributed_craft_logo.png"),
+)
+LOGO_CIRC = next((p for p in _LOGO_CANDIDATES if os.path.exists(p)), _LOGO_CANDIDATES[-1])
 STANDARD_REF = os.path.join(ROOT_DIR, "Redis Cluster", "redis_cluster_final.mp4")
 
 os.makedirs(PROJECTS_DIR, exist_ok=True)

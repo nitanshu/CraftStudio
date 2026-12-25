@@ -88,7 +88,11 @@ class RenderReq(BaseModel):
 
 class FixerReq(BaseModel):
     slug: str
-    issues: list
+    issues: list = []
+    custom_prompt: str = ""
+    add_bgm_sfx: Optional[bool] = None
+    add_branding: Optional[bool] = None
+    remove_blank_frames: bool = True
 
 
 class PackageReq(BaseModel):
