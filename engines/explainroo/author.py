@@ -1,4 +1,4 @@
-"""Explainroo Storyboard Author (script.md + scenes.js compiler) for CraftStudio."""
+"""Explainroo Storyboard Author (script.md + multi-diagram scenes.js compiler) for CraftStudio."""
 import json
 import os
 import re
@@ -10,15 +10,35 @@ EXPLAINROO_ROOT = os.path.abspath(
     os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "..", "explainroo")
 )
 _LUCIDE_JSON = os.path.join(EXPLAINROO_ROOT, "engine", "icons", "lucide.json")
-_SAFE_COLORS = ("blue", "teal", "green", "orange", "purple", "red", "pink")
+_SAFE_COLORS = ("accent", "blue", "teal", "green", "orange", "purple", "red")
 _DEFAULT_ICONS = (
     "layers", "server", "cpu", "database", "network", "zap", "shield-check",
     "activity", "arrow-up", "check", "sparkles", "globe", "lock", "code",
     "git-branch", "clock", "boxes", "file-text", "compass", "flame", "lightbulb",
-    "terminal", "cloud", "workflow",
+    "terminal", "cloud", "workflow", "upload", "download", "scroll-text", "bell",
+    "shopping-cart", "credit-card", "mail", "chart-line", "history", "search",
 )
 
 _ICON_CACHE: Optional[set[str]] = None
+
+_KEYWORD_ICONS = (
+    (("client", "user", "browser", "web", "shop", "click", "frontend"), "globe"),
+    (("pay", "card", "billing", "order", "cart"), "credit-card"),
+    (("db", "database", "sql", "store", "storage", "cache", "log", "kafka", "redis"), "database"),
+    (("queue", "stream", "event", "message", "bus", "topic", "pipe"), "workflow"),
+    (("server", "broker", "node", "cluster", "shard", "partition", "replica", "machine"), "server"),
+    (("cpu", "process", "compute", "worker", "engine", "model", "ai"), "cpu"),
+    (("fast", "speed", "scale", "flash", "instant", "live"), "zap"),
+    (("fail", "error", "crash", "guard", "lock", "auth", "trust", "safe", "sec"), "shield-check"),
+    (("time", "clock", "retain", "history", "replay", "ttl"), "clock"),
+    (("metric", "chart", "monitor", "analytics", "track"), "chart-line"),
+    (("mail", "email", "notify", "alert"), "mail"),
+    (("cloud", "deploy", "edge", "cdn"), "cloud"),
+    (("code", "api", "script", "json", "sdk"), "code"),
+    (("read", "fetch", "download", "consume", "out"), "download"),
+    (("write", "publish", "upload", "ingest", "in"), "upload"),
+    (("search", "query", "lookup", "dns", "find"), "search"),
+)
 
 
 def _load_valid_icons() -> set[str]:
@@ -38,16 +58,24 @@ def _load_valid_icons() -> set[str]:
     return _ICON_CACHE
 
 
-def _safe_icon(name: Optional[str], fallback: str = "layers") -> str:
-    cand = re.sub(r"[^a-z0-9-]", "", (name or "").strip().lower())
+def _safe_icon(name: Optional[str], fallback: str = "cpu", label_hint: str = "") -> str:
     icons = _load_valid_icons()
+    cand = re.sub(r"[^a-z0-9-]", "", (name or "").strip().lower())
+    if cand and cand in icons and cand != "layers":
+        return cand
+    hint = (label_hint or "").lower()
+    for words, ic in _KEYWORD_ICONS:
+        if any(w in hint for w in words) and ic in icons:
+            return ic
     if cand in icons:
         return cand
-    return fallback if fallback in icons else "layers"
+    return fallback if fallback in icons else "cpu"
 
 
 def _safe_color(color: Optional[str], idx: int = 0) -> str:
     c = (color or "").strip().lower()
+    if c == "pink":
+        return "purple"
     return c if c in _SAFE_COLORS else _SAFE_COLORS[idx % len(_SAFE_COLORS)]
 
 
@@ -68,18 +96,406 @@ def _ensure_cue(text: str, tag: str) -> str:
     return " ".join(words)
 
 
+def _clean_tag(raw: Any, default: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9_]", "", str(raw or default)) or default
+
+
+def _inject_tags_evenly(speech: str, tags: list[str]) -> str:
+    """Place missing [#tag] markers sequentially across sentence clauses so visuals unlock in order."""
+    out = (speech or "").strip()
+    missing = [t for t in tags if f"[#{t}]" not in out]
+    if not missing:
+        return out
+    words = out.split()
+    if len(words) < len(missing) + 1:
+        return out + " " + " ".join(f"[#{t}]" for t in missing)
+    step = max(1, len(words) // (len(missing) + 1))
+    offset = 0
+    for idx, tag in enumerate(missing):
+        pos = min(len(words) - 1, (idx + 1) * step + offset)
+        words.insert(pos, f"[#{tag}]")
+        offset += 1
+    return " ".join(words)
+
+
+def _unwrap_item(raw: Any, fallback: tuple[str, str, str], tag: str) -> dict:
+    """Safely unwrap dict/list/string item specs from LLM output without stringifying dicts."""
+    cur = raw
+    while isinstance(cur, (list, tuple)):
+        cur = cur[0] if cur else None
+    if cur is None:
+        lbl, ic, col = fallback
+        return {"label": lbl, "icon": _safe_icon(ic, ic, lbl), "color": col, "tag": tag}
+    return _norm_items([cur], [fallback], tag)[0]
+
+
+def _norm_items(raw_items: Any, defaults: list[tuple[str, str, str]], prefix: str) -> list[dict]:
+    out = []
+    src = raw_items if isinstance(raw_items, list) else []
+    for i in range(max(len(defaults), min(len(src), 4))):
+        if i < len(src):
+            it = src[i]
+            while isinstance(it, (list, tuple)) and it:
+                it = it[0]
+            if isinstance(it, dict):
+                lbl = str(it.get("label") or it.get("text") or defaults[i % len(defaults)][0])[:24].strip()
+                ic = _safe_icon(it.get("icon"), defaults[i % len(defaults)][1], lbl)
+                col = _safe_color(it.get("color"), i)
+                tag = _clean_tag(it.get("cue_tag"), f"{prefix}{i + 1}")
+            else:
+                lbl = str(it)[:24].strip()
+                ic = _safe_icon(None, defaults[i % len(defaults)][1], lbl)
+                col = _safe_color(None, i)
+                tag = f"{prefix}{i + 1}"
+            out.append({"label": lbl, "icon": ic, "color": col, "tag": tag})
+        elif i < len(defaults):
+            lbl, ic, col = defaults[i]
+            out.append({"label": lbl, "icon": _safe_icon(ic, ic, lbl), "color": col, "tag": f"{prefix}{i + 1}"})
+        if len(out) >= len(defaults) and len(src) >= len(defaults):
+            break
+    return out[:max(2, len(defaults))]
+
+
+def _compile_scene(sc: dict, idx: int, sc_id: str, title: str, total_scenes: int) -> tuple[str, str]:
+    """Compile a rich Explainroo scene into idiomatic script.md section + scenes.js method."""
+    kind = str(sc.get("kind") or "steps").strip().lower()
+    speech = str(sc.get("speech") or sc.get("narration") or title).strip()
+    head_txt = str(sc.get("heading") or sc.get("title") or title).strip()
+    is_last = idx == total_scenes - 1
+    attrs = "{lead=0.2}" if idx == 0 else ("{hold=1.5}" if is_last else "")
+    hdr = f"## {sc_id} {attrs}".strip()
+
+    # 1. Spaghetti problem / messy point-to-point before state
+    if kind in ("spaghetti_problem", "messy_web", "before_after"):
+        left_items = _norm_items(
+            sc.get("left"), [("Clicks", "mouse-pointer-click", "orange"), ("Orders", "shopping-cart", "orange"), ("Updates", "upload", "orange")], f"{sc_id}_l"
+        )[:3]
+        right_items = _norm_items(
+            sc.get("right"), [("Service A", "server", "teal"), ("Alerts", "mail", "teal"), ("Analytics", "chart-line", "teal")], f"{sc_id}_r"
+        )[:3]
+        tags = [it["tag"] for it in left_items[:3]] + [f"{sc_id}_many", f"{sc_id}_mess"]
+        speech = _inject_tags_evenly(speech, tags)
+        md = f"{hdr}\n{speech}"
+        left_js = ",\n      ".join(f"[{_js_str(it['icon'])}, {_js_str(it['label'])}, {_js_str('#' + it['tag'])}]" for it in left_items)
+        right_js = ",\n      ".join(f"[{_js_str(it['icon'])}, {_js_str(it['label'])}]" for it in right_items)
+        js = f"""  {sc_id}(s) {{
+    const {{ left, top, w, h }} = s.safe;
+    const u = Math.min(w, h) / 100;
+    s.title({_js_str(head_txt[:42])}, {{ y: top + h * 0.08, size: u * 8.5, at: -1 }});
+    const ys = s.col(3, {{ height: h * 0.56, y: top + h * 0.56 }});
+    const bw = Math.min(u * 32, w * 0.28);
+    const sources = [
+      {left_js}
+    ];
+    sources.forEach(([icon, label, at], i) => {{
+      s.box(label, {{ id: `{sc_id}_src_${{i}}`, x: left + w * 0.18, y: ys[i], w: bw, size: u * 5.2, icon, color: 'orange', at }});
+    }});
+    const targets = [
+      {right_js}
+    ];
+    targets.forEach(([icon, label], i) => {{
+      s.box(label, {{ id: `{sc_id}_dst_${{i}}`, x: left + w * 0.82, y: ys[i], w: bw, size: u * 5.2, icon, color: 'teal', at: s.time('#{sc_id}_many') + i * 0.22 }});
+    }});
+    s.quiet();
+    for (let a = 0; a < sources.length; a++) {{
+      for (let b = 0; b < targets.length; b++) {{
+        s.arrow(`{sc_id}_src_${{a}}`, `{sc_id}_dst_${{b}}`, {{ at: s.time('#{sc_id}_mess') + (a * targets.length + b) * 0.08, color: 'red', width: 2.5, headSize: 12 }});
+      }}
+    }}
+    s.sfx('scribble', s.time('#{sc_id}_mess'), {{ dur: 0.9 }});
+  }},"""
+        return md, js
+
+    # 2. Central Hub-and-Spoke architecture (inputs -> central hub -> outputs)
+    if kind in ("hub_spoke", "central_hub"):
+        hub_lbl = str(sc.get("hub_label") or sc.get("center") or title.split()[0] or "Core Hub")[:18]
+        hub_icon = _safe_icon(sc.get("hub_icon") or sc.get("icon"), "database", hub_lbl)
+        left_items = _norm_items(
+            sc.get("left"), [("Producers", "upload", "orange"), ("Clients", "globe", "orange")], f"{sc_id}_p"
+        )[:2]
+        right_items = _norm_items(
+            sc.get("right"), [("Workers", "cpu", "teal"), ("Storage", "database", "teal"), ("Analytics", "chart-line", "teal")], f"{sc_id}_c"
+        )[:3]
+        left_lbl = str(sc.get("left_label") or "Producers")[:20]
+        right_lbl = str(sc.get("right_label") or "Consumers")[:20]
+        tags = [f"{sc_id}_hub", f"{sc_id}_in", f"{sc_id}_out"]
+        speech = _inject_tags_evenly(speech, tags)
+        md = f"{hdr}\n{speech}"
+        l_js = ",\n      ".join(f"[{_js_str(it['icon'])}, {_js_str(it['label'])}]" for it in left_items)
+        r_js = ",\n      ".join(f"[{_js_str(it['icon'])}, {_js_str(it['label'])}]" for it in right_items)
+        js = f"""  {sc_id}(s) {{
+    const {{ left, top, w, h }} = s.safe;
+    const u = Math.min(w, h) / 100;
+    const bw = Math.min(u * 30, w * 0.25);
+    const ys2 = s.col(2, {{ height: h * 0.42, y: top + h * 0.56 }});
+    const ys3 = s.col(3, {{ height: h * 0.56, y: top + h * 0.56 }});
+    s.box({_js_str(hub_lbl)}, {{ id: '{sc_id}_hub', x: s.cx, y: top + h * 0.55, w: u * 26, h: u * 26, size: u * 6.2, icon: {_js_str(hub_icon)}, iconSize: u * 8.5, color: 'accent', at: '#{sc_id}_hub' }});
+    const inputs = [
+      {l_js}
+    ];
+    inputs.forEach(([icon, label], i) => {{
+      s.box(label, {{ id: `{sc_id}_in_${{i}}`, x: left + w * 0.14, y: ys2[i], w: bw, size: u * 5, icon, color: 'orange', at: s.time('#{sc_id}_in') + i * 0.25 }});
+      s.arrow(`{sc_id}_in_${{i}}`, '{sc_id}_hub', {{ at: s.time('#{sc_id}_in') + 0.15 + i * 0.22 }});
+    }});
+    s.text({_js_str(left_lbl)}, {{ x: left + w * 0.14, y: top + h * 0.06, size: u * 4.5, color: 'muted', at: '#{sc_id}_in' }});
+    const outputs = [
+      {r_js}
+    ];
+    outputs.forEach(([icon, label], i) => {{
+      s.box(label, {{ id: `{sc_id}_out_${{i}}`, x: left + w * 0.86, y: ys3[i], w: bw, size: u * 5, icon, color: 'teal', at: s.time('#{sc_id}_out') + i * 0.22 }});
+      s.arrow('{sc_id}_hub', `{sc_id}_out_${{i}}`, {{ at: s.time('#{sc_id}_out') + 0.15 + i * 0.2 }});
+    }});
+    s.text({_js_str(right_lbl)}, {{ x: left + w * 0.86, y: top + h * 0.06, size: u * 4.5, color: 'muted', at: '#{sc_id}_out' }});
+  }},"""
+        return md, js
+
+    # 3. Split Fanout (categories/topics on left fanning out into partitions/shards/lanes on right)
+    if kind in ("split_fanout", "fanout_lanes", "sharding"):
+        left_items = _norm_items(
+            sc.get("left"), [("Stream A", "zap", "accent"), ("Stream B", "layers", "purple")], f"{sc_id}_t"
+        )[:2]
+        right_items = _norm_items(
+            sc.get("right"), [("Partition 0", "server", "blue"), ("Partition 1", "server", "blue"), ("Partition 2", "server", "blue")], f"{sc_id}_n"
+        )[:3]
+        note_txt = str(sc.get("note") or "parallel execution across independent units")[:48]
+        tags = [f"{sc_id}_l1", f"{sc_id}_l2", f"{sc_id}_fan", f"{sc_id}_end"]
+        speech = _inject_tags_evenly(speech, tags)
+        md = f"{hdr}\n{speech}"
+        r_js = ",\n      ".join(f"[{_js_str(it['icon'])}, {_js_str(it['label'])}, {_js_str(it['color'])}]" for it in right_items)
+        js = f"""  {sc_id}(s) {{
+    const {{ left, top, w, h }} = s.safe;
+    const u = Math.min(w, h) / 100;
+    const bwL = Math.min(u * 34, w * 0.30);
+    const bwR = Math.min(u * 38, w * 0.34);
+    s.box({_js_str(left_items[0]['label'])}, {{ id: '{sc_id}_top0', x: left + w * 0.21, y: top + h * 0.38, w: bwL, size: u * 6, icon: {_js_str(left_items[0]['icon'])}, font: 'mono', color: 'accent', at: '#{sc_id}_l1' }});
+    s.box({_js_str(left_items[1]['label'])}, {{ id: '{sc_id}_top1', x: left + w * 0.21, y: top + h * 0.70, w: bwL, size: u * 6, icon: {_js_str(left_items[1]['icon'])}, font: 'mono', color: 'purple', at: '#{sc_id}_l2' }});
+    s.text({_js_str(head_txt[:26])}, {{ x: left + w * 0.21, y: top + h * 0.12, size: u * 5.5, color: 'muted', at: 0.2 }});
+    const ys = s.col(3, {{ height: h * 0.60, y: top + h * 0.45 }});
+    const lanes = [
+      {r_js}
+    ];
+    lanes.forEach(([icon, label, color], i) => {{
+      const at = s.time('#{sc_id}_fan') + i * 0.25;
+      s.box(label, {{ id: `{sc_id}_lane_${{i}}`, x: left + w * 0.78, y: ys[i], w: bwR, size: u * 5.5, icon, color, at }});
+      s.arrow('{sc_id}_top0', `{sc_id}_lane_${{i}}`, {{ at }});
+    }});
+    s.note({_js_str(note_txt)}, {{ x: left + w * 0.78, y: top + h * 0.91, size: u * 4.2, at: '#{sc_id}_end' }});
+  }},"""
+        return md, js
+
+    # 4. Sequential Cells (append-only log / offset chain / cache slots)
+    if kind in ("sequence_cells", "log_offsets"):
+        raw_labels = sc.get("cells") or ["0", "1", "2", "3", "4", "5", "6", "7"]
+        cells = [str(x)[:5] for x in raw_labels[:8]]
+        while len(cells) < 6:
+            cells.append(str(len(cells)))
+        row_label = str(sc.get("row_label") or head_txt)[:34]
+        footer = str(sc.get("footer") or "Ordered & durable across restarts")[:48]
+        footer_icon = _safe_icon(sc.get("icon"), "clock", footer)
+        tags = [f"{sc_id}_cells", f"{sc_id}_ptr", f"{sc_id}_keep"]
+        speech = _inject_tags_evenly(speech, tags)
+        md = f"{hdr}\n{speech}"
+        cells_js = json.dumps(cells)
+        js = f"""  {sc_id}(s) {{
+    const {{ left, top, w, h }} = s.safe;
+    const u = Math.min(w, h) / 100;
+    const y = top + h * 0.43;
+    const vals = {cells_js};
+    const xs = s.row(vals.length, {{ width: w * 0.86 }});
+    const cell = Math.min(u * 14, (w * 0.78) / vals.length);
+    s.text({_js_str(row_label)}, {{ id: '{sc_id}_ttl', x: left + w * 0.05, y: y - cell * 1.15, align: 'left', size: u * 5.8, color: 'muted', at: 0.1 }});
+    xs.forEach((x, i) => {{
+      const last = i === vals.length - 1;
+      s.box(vals[i], {{
+        id: `{sc_id}_cell_${{i}}`, x, y, w: cell, h: cell, size: u * 5.5, font: 'mono',
+        color: last ? 'accent' : 'blue',
+        at: last ? '#{sc_id}_ptr' : s.time('#{sc_id}_cells') + i * 0.16,
+        sfx: i === 0 || last ? undefined : false,
+      }});
+    }});
+    s.arrow([xs[vals.length - 1], y - cell * 2.0], [xs[vals.length - 1], y - cell * 0.62], {{ label: 'new write', labelSide: 'left', at: '#{sc_id}_ptr' }});
+    s.box({_js_str(footer)}, {{ id: '{sc_id}_foot', x: s.cx, y: top + h * 0.85, size: u * 5.2, icon: {_js_str(footer_icon)}, color: 'green', at: '#{sc_id}_keep' }});
+  }},"""
+        return md, js
+
+    # 5. Dual Path (e.g. Live Fast Path vs Batch/Replay Path, Cache Hit vs Miss)
+    if kind in ("dual_path", "dual_consumers"):
+        cells = [str(x)[:5] for x in (sc.get("cells") or ["0", "1", "2", "3", "4", "5", "6", "7"])[:8]]
+        while len(cells) < 5:
+            cells.append(str(len(cells)))
+        left_p = _unwrap_item(sc.get("left_path"), ("Batch / Replay", "history", "purple"), f"{sc_id}_a")
+        right_p = _unwrap_item(sc.get("right_path"), ("Live Fast Path", "zap", "teal"), f"{sc_id}_b")
+        tags = [f"{sc_id}_a", f"{sc_id}_b"]
+        speech = _inject_tags_evenly(speech, tags)
+        md = f"{hdr}\n{speech}"
+        cells_js = json.dumps(cells)
+        js = f"""  {sc_id}(s) {{
+    const {{ left, top, w, h }} = s.safe;
+    const u = Math.min(w, h) / 100;
+    s.text({_js_str(head_txt[:36])}, {{ x: s.cx, y: top + h * 0.10, size: u * 6.2, color: 'accent', at: 0.1 }});
+    const vals = {cells_js};
+    const xs = s.row(vals.length, {{ width: w * 0.84 }});
+    const cell = Math.min(u * 13, (w * 0.74) / vals.length);
+    const y = top + h * 0.42;
+    xs.forEach((x, i) => {{
+      s.box(vals[i], {{ id: `{sc_id}_c_${{i}}`, x, y, w: cell, h: cell, size: u * 5, font: 'mono', color: i === vals.length - 1 ? 'accent' : 'blue', at: 0.15 + i * 0.08, sfx: i === 0 ? undefined : false }});
+    }});
+    const bw = Math.min(u * 34, w * 0.36);
+    const cy2 = top + h * 0.82;
+    s.box({_js_str(left_p['label'])}, {{ id: '{sc_id}_lp', x: left + w * 0.27, y: cy2, w: bw, size: u * 4.8, icon: {_js_str(left_p['icon'])}, color: 'purple', at: '#{sc_id}_a' }});
+    s.arrow('{sc_id}_lp', `{sc_id}_c_1`, {{ label: 'replay', labelSide: 'right', at: s.time('#{sc_id}_a') + 0.15 }});
+    s.box({_js_str(right_p['label'])}, {{ id: '{sc_id}_rp', x: left + w * 0.73, y: cy2, w: bw, size: u * 4.8, icon: {_js_str(right_p['icon'])}, color: 'teal', at: '#{sc_id}_b' }});
+    s.arrow('{sc_id}_rp', `{sc_id}_c_${{vals.length - 1}}`, {{ label: 'live', labelSide: 'left', at: s.time('#{sc_id}_b') + 0.15 }});
+  }},"""
+        return md, js
+
+    # 6. Cluster Resilience / Node Failure Crossout
+    if kind in ("cluster_failover", "brokers", "failover"):
+        nodes = _norm_items(
+            sc.get("nodes"), [("Node 1", "server", "blue"), ("Node 2", "server", "blue"), ("Node 3", "server", "blue")], f"{sc_id}_nd"
+        )[:3]
+        replicas = sc.get("replicas") or [["A", "C"], ["A", "B"], ["B", "C"]]
+        footer = str(sc.get("footer") or "Data stays safe across healthy nodes")[:48]
+        tags = [f"{sc_id}_rep", f"{sc_id}_fail", f"{sc_id}_safe"]
+        speech = _inject_tags_evenly(speech, tags)
+        md = f"{hdr}\n{speech}"
+        n_labels = json.dumps([n["label"] for n in nodes])
+        rep_js = json.dumps(replicas[:3])
+        js = f"""  {sc_id}(s) {{
+    const {{ top, w, h }} = s.safe;
+    const u = Math.min(w, h) / 100;
+    const xs = s.row(3, {{ width: w * 0.72 }});
+    const by = top + h * 0.23;
+    const names = {n_labels};
+    const copies = {rep_js};
+    const bw = Math.min(u * 34, w * 0.26);
+    xs.forEach((x, i) => {{
+      s.box(names[i], {{ id: `{sc_id}_n_${{i}}`, x, y: by, w: bw, size: u * 5.5, icon: 'server', color: 'blue', at: 0.2 + i * 0.22 }});
+      (copies[i] || ['R1', 'R2']).slice(0, 2).forEach((p, j) => {{
+        s.box(String(p), {{ id: `{sc_id}_n_${{i}}_r_${{j}}`, x, y: by + u * 21 + j * u * 16, w: u * 20, size: u * 5.5, font: 'mono', color: j === 0 ? 'accent' : 'teal', at: s.time('#{sc_id}_rep') + i * 0.16 + j * 0.08, sfx: i + j === 0 ? undefined : false }});
+      }});
+    }});
+    s.annotate({{ x: xs[1], y: by + u * 13, w: bw + u * 4, h: u * 52 }}, {{ type: 'cross', color: 'red', at: '#{sc_id}_fail' }});
+    s.text({_js_str(footer)}, {{ x: s.cx, y: top + h * 0.86, size: u * 5.6, color: 'green', at: '#{sc_id}_safe' }});
+  }},"""
+        return md, js
+
+    # 7. Trio Icon Lifecycle (3 large circle icons connected sequentially)
+    if kind in ("trio_lifecycle", "lifecycle"):
+        items = _norm_items(
+            sc.get("steps") or sc.get("items"),
+            [("Ingest", "upload", "orange"), ("Process", "scroll-text", "accent"), ("Deliver", "download", "teal")],
+            f"{sc_id}_tr",
+        )[:3]
+        tags = [it["tag"] for it in items]
+        speech = _inject_tags_evenly(speech, tags)
+        md = f"{hdr}\n{speech}"
+        it_js = ",\n      ".join(f"[{_js_str(it['icon'])}, {_js_str(it['label'])}, {_js_str(it['color'])}, {_js_str('#' + it['tag'])}]" for it in items)
+        js = f"""  {sc_id}(s) {{
+    const {{ top, w, h }} = s.safe;
+    const u = Math.min(w, h) / 100;
+    s.text({_js_str(head_txt[:42])}, {{ y: top + h * 0.15, size: u * 7.5, at: 0.1 }});
+    const xs = s.row(3, {{ width: w * 0.72 }});
+    const y = top + h * 0.58;
+    const items = [
+      {it_js}
+    ];
+    items.forEach(([icon, label, color, at], i) => {{
+      s.icon(icon, {{ id: `{sc_id}_ic_${{i}}`, x: xs[i], y, size: u * 16, color, bg: 'circle', label, at }});
+      if (i > 0) s.arrow(`{sc_id}_ic_${{i - 1}}`, `{sc_id}_ic_${{i}}`, {{ at: s.time(at) + 0.1 }});
+    }});
+  }},"""
+        return md, js
+
+    # 8. Opening Question hook (format.js)
+    if kind == "question":
+        icon = _safe_icon(sc.get("icon"), "sparkles", head_txt)
+        color = _safe_color(sc.get("color"), 0)
+        note = str(sc.get("note") or "").strip()
+        speech = _ensure_cue(speech, f"{sc_id}_hook")
+        md = f"{hdr}\n{speech}"
+        note_lines = ""
+        if note and note.lower() not in ("short subtitle", "3-word visual tagline"):
+            note_lines = f"\n    const u = unit(s);\n    s.note({_js_str(note[:54])}, {{ x: s.cx, y: s.safe.bottom - u * 8, size: u * 4.8, at: '#{sc_id}_hook' }});"
+        js = f"""  {sc_id}(s) {{
+    question(s, {_js_str(head_txt)}, {{ icon: {_js_str(icon)}, color: {_js_str(color)} }});{note_lines}
+  }},"""
+        return md, js
+
+    # 9. Big Number (format.js — only used when an explicit real metric exists)
+    if kind == "number":
+        try:
+            v = float(sc.get("value", 3))
+            val_num = int(v) if v.is_integer() else round(v, 1)
+        except Exception:
+            val_num = 3
+        prefix = str(sc.get("prefix") or "")[:6]
+        suffix = str(sc.get("suffix") or "")[:18]
+        caption = str(sc.get("caption") or "")[:54]
+        icon = _safe_icon(sc.get("icon"), "activity", head_txt)
+        color = _safe_color(sc.get("color"), idx)
+        speech = _ensure_cue(_ensure_cue(speech, f"{sc_id}_num"), f"{sc_id}_ic")
+        md = f"{hdr}\n{speech}"
+        js = f"""  {sc_id}(s) {{
+    heading(s, {_js_str(head_txt)}, {{ at: 0 }});
+    bigNumber(s, {val_num}, {{ prefix: {_js_str(prefix)}, suffix: {_js_str(suffix)}, caption: {_js_str(caption)}, at: '#{sc_id}_num', captionAt: '#{sc_id}_num' }});
+    const u = unit(s);
+    if (!s.portrait) s.icon({_js_str(icon)}, {{ x: s.cx + s.safe.w * 0.30, y: s.cy - u * 4, size: u * 15, color: {_js_str(color)}, at: '#{sc_id}_ic' }});
+  }},"""
+        return md, js
+
+    # 10. Takeaways recap (format.js)
+    if kind == "takeaways":
+        raw_b = sc.get("bullets") or sc.get("steps") or []
+        norm_b = []
+        for b_i, b in enumerate(raw_b[:4]):
+            b_txt = str(b.get("text") or b.get("label") or f"Key point {b_i + 1}")[:64] if isinstance(b, dict) else str(b)[:64]
+            cue = _clean_tag(b.get("cue_tag") if isinstance(b, dict) else "", f"{sc_id}_t{b_i + 1}")
+            norm_b.append((b_txt, cue))
+        if not norm_b:
+            norm_b = [(head_txt[:60], f"{sc_id}_t1")]
+        speech = _inject_tags_evenly(speech, [f"{sc_id}_sum"] + [c for _, c in norm_b])
+        md = f"{hdr}\n{speech}"
+        items_js = ",\n      ".join(f"{{ text: {_js_str(t)}, at: '#{c}' }}" for t, c in norm_b)
+        js = f"""  {sc_id}(s) {{
+    takeaways(s, {_js_str(head_txt)}, [
+      {items_js}
+    ], {{ at: '#{sc_id}_sum' }});
+  }},"""
+        return md, js
+
+    # 11. Default multi-step workflow (format.js steps)
+    norm_steps = _norm_items(
+        sc.get("steps") or sc.get("bullets"),
+        [("Input", "upload", "blue"), ("Process", "cpu", "teal"), ("Output", "check", "green")],
+        f"{sc_id}_st",
+    )[:3]
+    speech = _inject_tags_evenly(speech, [st["tag"] for st in norm_steps])
+    md = f"{hdr}\n{speech}"
+    steps_js = ",\n      ".join(
+        f"{{ label: {_js_str(st['label'])}, icon: {_js_str(st['icon'])}, color: {_js_str(st['color'])}, at: '#{st['tag']}' }}"
+        for st in norm_steps
+    )
+    js = f"""  {sc_id}(s) {{
+    heading(s, {_js_str(head_txt)}, {{ at: 0 }});
+    steps(s, [
+      {steps_js}
+    ]);
+  }},"""
+    return md, js
+
+
 def _compile_storyboard(sb: dict, topic: str) -> tuple[str, str]:
-    """Compile validated Explainroo storyboard JSON into idiomatic script.md and scenes.js."""
+    """Compile validated Explainroo storyboard JSON into multi-diagram script.md and scenes.js."""
     title = str(sb.get("title") or topic or "Explainer").strip()
     raw_scenes = sb.get("scenes") or []
     if not raw_scenes:
         raise ValueError("Storyboard must include scenes")
 
-    md_lines = [f"# {title}", ""]
-    js_imports = "import { bigNumber, body, heading, question, steps, takeaways, unit } from './format.js';\n\nexport default {"
+    md_sections = [f"# {title}", ""]
     js_methods = []
-
     used_ids: set[str] = set()
+
     for idx, sc in enumerate(raw_scenes):
         raw_id = re.sub(r"[^a-z0-9_]", "", str(sc.get("id") or f"scene_{idx + 1}").lower()) or f"scene_{idx + 1}"
         if raw_id[0].isdigit():
@@ -89,192 +505,117 @@ def _compile_storyboard(sb: dict, topic: str) -> tuple[str, str]:
             sc_id = f"{raw_id}_{idx + 1}"
         used_ids.add(sc_id)
 
-        kind = str(sc.get("kind") or ("question" if idx == 0 else ("takeaways" if idx == len(raw_scenes) - 1 else "steps"))).lower()
-        speech = str(sc.get("speech") or sc.get("narration") or title).strip()
-        head_txt = str(sc.get("heading") or sc.get("title") or title).strip()
+        md_part, js_part = _compile_scene(sc, idx, sc_id, title, len(raw_scenes))
+        md_sections.append(md_part)
+        md_sections.append("")
+        js_methods.append(js_part)
 
-        if kind == "question":
-            icon = _safe_icon(sc.get("icon"), "sparkles")
-            color = _safe_color(sc.get("color"), 0)
-            note = str(sc.get("note") or "").strip()
-            speech = _ensure_cue(speech, "hook")
-            md_lines.append(f"## {sc_id} {{lead=0.2}}")
-            md_lines.append(speech)
-            md_lines.append("")
-
-            body_lines = [
-                f"  {sc_id}(s) {{",
-                f"    question(s, {_js_str(head_txt)}, {{ icon: {_js_str(icon)}, color: {_js_str(color)} }});",
-            ]
-            if note:
-                body_lines.append("    const u = unit(s);")
-                body_lines.append(
-                    f"    s.note({_js_str(note[:54])}, {{ x: s.cx, y: s.safe.bottom - u * 8, size: u * 4.8, at: '#hook' }});"
-                )
-            body_lines.append("  },")
-            js_methods.append("\n".join(body_lines))
-
-        elif kind == "number":
-            raw_val = sc.get("value", 3)
-            try:
-                val = float(raw_val)
-                val_num = int(val) if val.is_integer() else round(val, 1)
-            except Exception:
-                val_num = 3
-            prefix = str(sc.get("prefix") or "")[:6]
-            suffix = str(sc.get("suffix") or "")[:18]
-            caption = str(sc.get("caption") or "")[:54]
-            icon = _safe_icon(sc.get("icon"), "activity")
-            color = _safe_color(sc.get("color"), idx)
-            speech = _ensure_cue(_ensure_cue(speech, "num"), "icon")
-            md_lines.append(f"## {sc_id}")
-            md_lines.append(speech)
-            md_lines.append("")
-
-            js_methods.append("\n".join([
-                f"  {sc_id}(s) {{",
-                f"    heading(s, {_js_str(head_txt)}, {{ at: 0 }});",
-                f"    bigNumber(s, {val_num}, {{ prefix: {_js_str(prefix)}, suffix: {_js_str(suffix)}, caption: {_js_str(caption)}, at: '#num', captionAt: '#num' }});",
-                "    const u = unit(s);",
-                f"    if (!s.portrait) s.icon({_js_str(icon)}, {{ x: s.cx + s.safe.w * 0.30, y: s.cy - u * 4, size: u * 15, color: {_js_str(color)}, at: '#icon' }});",
-                "  },",
-            ]))
-
-        elif kind == "takeaways":
-            items = sc.get("bullets") or sc.get("steps") or []
-            norm_items = []
-            for b_i, b in enumerate(items[:4]):
-                b_txt = str(b.get("text") or b.get("label") or f"Point {b_i + 1}")[:64] if isinstance(b, dict) else str(b)[:64]
-                cue = re.sub(r"[^a-zA-Z0-9_]", "", (b.get("cue_tag") if isinstance(b, dict) else "") or f"sum{b_i + 1}")
-                speech = _ensure_cue(speech, cue)
-                norm_items.append((b_txt, cue))
-            if not norm_items:
-                speech = _ensure_cue(speech, "sum1")
-                norm_items = [(head_txt[:60], "sum1")]
-            speech = _ensure_cue(speech, "sum")
-            md_lines.append(f"## {sc_id} {{hold=1.2}}")
-            md_lines.append(speech)
-            md_lines.append("")
-
-            items_js = ",\n".join(
-                f"      {{ text: {_js_str(t)}, at: '#{c}' }}" for t, c in norm_items
-            )
-            js_methods.append("\n".join([
-                f"  {sc_id}(s) {{",
-                f"    takeaways(s, {_js_str(head_txt)}, [",
-                items_js,
-                "    ], { at: '#sum' });",
-                "  },",
-            ]))
-
-        else:
-            # Default safe responsive workflow / architecture steps (works horizontally on 16:9 and vertically on 9:16)
-            raw_steps = sc.get("steps") or sc.get("bullets") or []
-            norm_steps = []
-            for st_i, st in enumerate(raw_steps[:4]):
-                if isinstance(st, dict):
-                    lbl = str(st.get("label") or st.get("text") or f"Step {st_i + 1}")[:28]
-                    ic = _safe_icon(st.get("icon"), _DEFAULT_ICONS[(idx + st_i) % len(_DEFAULT_ICONS)])
-                    col = _safe_color(st.get("color"), st_i)
-                    cue = re.sub(r"[^a-zA-Z0-9_]", "", str(st.get("cue_tag") or f"st{idx}_{st_i + 1}"))
-                else:
-                    lbl = str(st)[:28]
-                    ic = _safe_icon(None, _DEFAULT_ICONS[(idx + st_i) % len(_DEFAULT_ICONS)])
-                    col = _safe_color(None, st_i)
-                    cue = f"st{idx}_{st_i + 1}"
-                speech = _ensure_cue(speech, cue)
-                norm_steps.append((lbl, ic, col, cue))
-
-            if len(norm_steps) < 2:
-                norm_steps = [
-                    ("Input Request", "arrow-up", "blue", f"st{idx}_1"),
-                    ("Core Process", "cpu", "teal", f"st{idx}_2"),
-                    ("Final Result", "check", "green", f"st{idx}_3"),
-                ]
-                for _, _, _, c in norm_steps:
-                    speech = _ensure_cue(speech, c)
-
-            md_lines.append(f"## {sc_id}")
-            md_lines.append(speech)
-            md_lines.append("")
-
-            steps_js = ",\n".join(
-                f"      {{ label: {_js_str(l)}, icon: {_js_str(ic)}, color: {_js_str(col)}, at: '#{c}' }}"
-                for l, ic, col, c in norm_steps
-            )
-            js_methods.append("\n".join([
-                f"  {sc_id}(s) {{",
-                f"    heading(s, {_js_str(head_txt)}, {{ at: 0 }});",
-                "    steps(s, [",
-                steps_js,
-                "    ]);",
-                "  },",
-            ]))
-
-    scenes_js = js_imports + "\n" + "\n\n".join(js_methods) + "\n};\n"
-    script_md = "\n".join(md_lines).strip() + "\n"
+    header = "import { bigNumber, body, heading, question, steps, takeaways, unit } from './format.js';\n\nexport default {"
+    scenes_js = header + "\n" + "\n\n".join(js_methods) + "\n};\n"
+    script_md = "\n".join(md_sections).strip() + "\n"
     return script_md, scenes_js
 
 
 def _fallback_storyboard(topic: str, content: str = "", target_seconds: int = 60) -> dict:
-    """Create a deterministic, grounded 4-scene Explainroo storyboard without fabrication."""
-    clean_topic = (topic or "System Architecture").strip()
+    """Create a rich, grounded 7-scene multi-diagram Explainroo storyboard matching direct CLI quality."""
+    clean_topic = (topic or "Distributed Architecture").strip()
     clauses = [
         re.sub(r"\s+", " ", s.strip())
         for s in re.split(r"[.!?\n]+", (content or "").strip())
         if len(s.strip()) >= 12
     ]
-    c1 = clauses[0][:95] if len(clauses) > 0 else f"Modern apps need a reliable way to handle {clean_topic} at scale."
-    c2 = clauses[1][:95] if len(clauses) > 1 else f"Requests flow cleanly through structured components inside {clean_topic}."
-    c3 = clauses[2][:95] if len(clauses) > 2 else f"Each stage stays isolated so failures do not cascade across {clean_topic}."
+    c1 = clauses[0][:105] if len(clauses) > 0 else f"Separate clients and workers so {clean_topic} stays clean and decoupled."
+    c2 = clauses[1][:105] if len(clauses) > 1 else f"Work is partitioned into ordered lanes so machines process requests in parallel."
+    c3 = clauses[2][:105] if len(clauses) > 2 else f"Replicas preserve state safely even when a single node fails under load."
 
-    return {
-        "title": clean_topic,
-        "scenes": [
-            {
-                "id": "question",
-                "kind": "question",
-                "heading": f"How does *{clean_topic}* work?",
-                "icon": "sparkles",
-                "color": "blue",
-                "note": "simple visual breakdown",
-                "speech": f"What actually makes [#hook] {clean_topic} work under the hood? Let's break it down simply.",
-            },
-            {
-                "id": "how_it_works",
-                "kind": "steps",
-                "heading": f"Core flow in *{clean_topic}*",
-                "steps": [
-                    {"label": "Incoming Data", "icon": "arrow-up", "color": "blue", "cue_tag": "in"},
-                    {"label": "Processing Core", "icon": "cpu", "color": "teal", "cue_tag": "proc"},
-                    {"label": "Verified Output", "icon": "check", "color": "green", "cue_tag": "out"},
-                ],
-                "speech": f"First, [#in] inputs enter cleanly. Then [#proc] the core engine handles {c1.rstrip('.')} cleanly, delivering [#out] reliable results.",
-            },
-            {
-                "id": "architecture_scale",
-                "kind": "steps",
-                "heading": "Why the structure *scales*",
-                "steps": [
-                    {"label": "Isolate Load", "icon": "layers", "color": "orange", "cue_tag": "iso"},
-                    {"label": "Parallel Workers", "icon": "server", "color": "purple", "cue_tag": "par"},
-                    {"label": "Stay Resilient", "icon": "shield-check", "color": "green", "cue_tag": "res"},
-                ],
-                "speech": f"[#iso] {c2.rstrip('.')}. Splitting work across [#par] independent workers ensures [#res] the pipeline stays resilient under spikes.",
-            },
-            {
-                "id": "summary",
-                "kind": "takeaways",
-                "heading": "What to remember",
-                "bullets": [
-                    {"text": f"*{clean_topic}* separates each stage clearly", "cue_tag": "s1"},
-                    {"text": c3[:58] if len(c3) > 10 else "Failures stay *isolated* safely", "cue_tag": "s2"},
-                    {"text": "Clean stages scale *predictably*", "cue_tag": "s3"},
-                ],
-                "speech": f"[#sum] To sum up: [#s1] clear stages organize the flow, [#s2] failures stay isolated, and [#s3] that keeps {clean_topic} fast and reliable.",
-            },
-        ],
-    }
+    scenes = [
+        {
+            "id": "intro",
+            "kind": "spaghetti_problem",
+            "heading": f"Why *{clean_topic}*?",
+            "left": [
+                {"label": "Requests", "icon": "globe"},
+                {"label": "Updates", "icon": "upload"},
+                {"label": "Events", "icon": "zap"},
+            ],
+            "right": [
+                {"label": "Service A", "icon": "server"},
+                {"label": "Alerts", "icon": "mail"},
+                {"label": "Analytics", "icon": "chart-line"},
+            ],
+            "speech": f"Without {clean_topic}, every upstream app talks directly to every downstream service, creating fragile point-to-point wiring.",
+        },
+        {
+            "id": "core_hub",
+            "kind": "hub_spoke",
+            "heading": f"Central *{clean_topic}* Backbone",
+            "hub_label": clean_topic[:14],
+            "hub_icon": "database",
+            "left_label": "Inputs",
+            "right_label": "Outputs",
+            "left": [
+                {"label": "Clients", "icon": "globe"},
+                {"label": "Producers", "icon": "upload"},
+            ],
+            "right": [
+                {"label": "Workers", "icon": "cpu"},
+                {"label": "Storage", "icon": "database"},
+                {"label": "Monitors", "icon": "chart-line"},
+            ],
+            "speech": f"{clean_topic} sits right in the middle. {c1.rstrip('.')}, so neither side breaks when the other changes.",
+        },
+        {
+            "id": "partitions",
+            "kind": "split_fanout",
+            "heading": "Parallel Routing",
+            "left": [
+                {"label": "Primary Flow", "icon": "zap"},
+                {"label": "Secondary Flow", "icon": "workflow"},
+            ],
+            "right": [
+                {"label": "Lane 0", "icon": "server"},
+                {"label": "Lane 1", "icon": "server"},
+                {"label": "Lane 2", "icon": "server"},
+            ],
+            "note": "scales horizontally across machines",
+            "speech": f"Instead of one bottleneck queue, {c2.rstrip('.')}, letting multiple machines share throughput cleanly.",
+        },
+        {
+            "id": "ordered_log",
+            "kind": "sequence_cells",
+            "heading": f"{clean_topic} Sequence",
+            "row_label": "Ordered Slots",
+            "cells": ["0", "1", "2", "3", "4", "5", "6"],
+            "footer": "Deterministic order & fast sequential reads",
+            "icon": "clock",
+            "speech": f"Every item arrives in a predictable sequence with a clean index, keeping reads fast and replayable later.",
+        },
+        {
+            "id": "fault_tolerance",
+            "kind": "cluster_failover",
+            "heading": "Fault Tolerance",
+            "nodes": [
+                {"label": "Node 1", "icon": "server"},
+                {"label": "Node 2", "icon": "server"},
+                {"label": "Node 3", "icon": "server"},
+            ],
+            "replicas": [["S0", "S2"], ["S0", "S1"], ["S1", "S2"]],
+            "footer": "Zero data loss if a single node goes down",
+            "speech": f"{c3.rstrip('.')}. If one node crashes mid-stream, healthy nodes keep serving traffic cleanly.",
+        },
+        {
+            "id": "summary",
+            "kind": "trio_lifecycle",
+            "heading": f"*{clean_topic}* in 3 Steps",
+            "steps": [
+                {"label": "Ingest", "icon": "upload", "color": "orange"},
+                {"label": "Distribute", "icon": "workflow", "color": "accent"},
+                {"label": "Scale Safely", "icon": "shield-check", "color": "teal"},
+            ],
+            "speech": f"Put together, {clean_topic} cleanly decouples inputs, distributes work in parallel, and stays resilient at scale.",
+        },
+    ]
+    return {"title": clean_topic, "scenes": scenes}
 
 
 def build_explainroo_files(
@@ -284,74 +625,48 @@ def build_explainroo_files(
     target_seconds: int = 60,
     token: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Generate (script.md, scenes.js, storyboard) aligned to Explainroo's narrated-explainer format."""
-    dur = max(25, min(300, int(target_seconds or 60)))
-    scene_count = 4 if dur <= 45 else (5 if dur <= 75 else 6)
+    """Generate rich multi-scene (script.md, scenes.js, storyboard) matching Explainroo canvas quality."""
+    dur = max(30, min(300, int(target_seconds or 60)))
+    scene_count = 5 if dur <= 45 else (6 if dur <= 70 else (7 if dur <= 105 else 8))
     ctx_notes = (content or "").strip()[:3500]
     angle_line = f"Focus angle: {angle}" if angle else ""
 
-    prompt = f"""You are an Explainroo technical explainer video director.
-Design a concise, clear, engaging {scene_count}-scene explainer storyboard for:
+    prompt = f"""You are directing an animated Explainroo explainer video (like an engineering chalkboard breakdown).
+Design a richly detailed {scene_count}-scene storyboard for:
 Topic: "{topic}"
 {angle_line}
-Target duration: ~{dur} seconds total.
-Source content / notes provided by user (stay grounded in these facts, never invent benchmarks or fake stats):
-{ctx_notes or '(General high-level conceptual walkthrough for this topic)'}
+Target duration: ~{dur} seconds total ({scene_count} distinct scenes, one clear visual idea per scene).
+Verified user notes (stay grounded in these concepts; NEVER invent fake metrics):
+{ctx_notes or '(Explain the architecture from first principles: problem -> core hub -> internal partitioning/flow -> fault tolerance/recovery -> summary)'}
 
-STRICT RULES:
-1. Return EXACTLY {scene_count} concrete, topic-specific scenes (never just 3 generic scenes, and NEVER copy placeholder strings like "short subtitle", "Step One", "Gather Data", or "point one").
-2. Scene 1 must be `kind: "question"` with an engaging question containing *one* emphasized word in asterisks (e.g. "How does *Kafka* scale?") and an optional concrete 3-4 word `note` tailored to "{topic}" (or empty string `""`).
-3. Middle scenes ({scene_count - 2} scenes) alternate rich `kind: "steps"` (3 concrete topic-specific labels of 2-3 words each + distinct Lucide icons) and `kind: "number"` ONLY if an exact real number appears in the topic/notes (e.g., 10 in "Top 10", or an exact source number — never invent fake stats!).
-4. Final scene must be `kind: "takeaways"` with 3 crisp topic-specific takeaways.
-5. Keep sentences natural and conversational (8 to 16 words per sentence, matching ~{dur}s pacing).
-6. Include `[#cue_tag]` inside `speech` for every step `cue_tag`! Use `{{shown|spoken}}` for tricky acronyms if helpful.
-7. Only use common Lucide icons: layers, server, cpu, database, network, zap, shield-check, activity, arrow-up, check, sparkles, globe, lock, code, git-branch, clock, boxes, file-text, compass, flame, lightbulb, terminal, cloud, workflow.
+AVAILABLE SCENE KINDS (use at least 4 DIFFERENT kinds across the {scene_count} scenes so the screen constantly evolves!):
+1. `spaghetti_problem` — fields: `heading`, `left` (3 items: `label`, `icon`), `right` (3 items: `label`, `icon`), `speech`
+2. `hub_spoke` — fields: `heading`, `hub_label`, `hub_icon`, `left_label`, `right_label`, `left` (2 items), `right` (3 items), `speech`
+3. `split_fanout` — fields: `heading`, `left` (2 items), `right` (3 items), `note`, `speech`
+4. `sequence_cells` — fields: `heading`, `row_label`, `cells` (6-8 short strings), `footer`, `icon`, `speech`
+5. `dual_path` — fields: `heading`, `cells` (6-8 strings), `left_path` (`label`,`icon`), `right_path` (`label`,`icon`), `speech`
+6. `cluster_failover` — fields: `heading`, `nodes` (3 items), `replicas` ([["P0","P2"],["P0","P1"],["P1","P2"]]), `footer`, `speech`
+7. `trio_lifecycle` — fields: `heading`, `steps` (3 items: `label`, `icon`, `color`), `speech`
+8. `takeaways` — fields: `heading`, `bullets` (3 items with *one* `*keyword*` in asterisks), `speech`
 
-Return STRICT JSON matching this structure (fill every field with specific content for "{topic}"):
-{{
-  "title": "{topic}",
-  "scenes": [
-    {{
-      "id": "question",
-      "kind": "question",
-      "heading": "Why does *<key term>* matter?",
-      "icon": "sparkles",
-      "color": "blue",
-      "note": "3-word visual tagline",
-      "speech": "Opening hook [#hook] tailored to {topic}."
-    }},
-    {{
-      "id": "workflow",
-      "kind": "steps",
-      "heading": "How it *works*",
-      "steps": [
-        {{"label": "<concrete label 1>", "icon": "zap", "color": "blue", "cue_tag": "st1"}},
-        {{"label": "<concrete label 2>", "icon": "cpu", "color": "teal", "cue_tag": "st2"}},
-        {{"label": "<concrete label 3>", "icon": "check", "color": "green", "cue_tag": "st3"}}
-      ],
-      "speech": "First [#st1] explain label 1. Then [#st2] explain label 2, yielding [#st3] explain label 3."
-    }},
-    {{
-      "id": "summary",
-      "kind": "takeaways",
-      "heading": "What to remember",
-      "bullets": [
-        {{"text": "<specific takeaway 1 with *keyword*>", "cue_tag": "s1"}},
-        {{"text": "<specific takeaway 2 with *keyword*>", "cue_tag": "s2"}},
-        {{"text": "<specific takeaway 3 with *keyword*>", "cue_tag": "s3"}}
-      ],
-      "speech": "[#sum] Remember three key takeaways: [#s1] first point, [#s2] second point, and [#s3] third point."
-    }}
-  ]
-}}"""
+STRICT QUALITY RULES:
+- Return EXACTLY {scene_count} scenes! Never collapse to 3 scenes (`question`/`workflow`/`summary`).
+- Pick SPECIFIC, VARIED Lucide icons matching each label (`globe`, `shopping-cart`, `credit-card`, `database`, `server`, `cpu`, `zap`, `clock`, `chart-line`, `mail`, `shield-check`, `upload`, `download`, `workflow`, `lock`, `cloud`, `search`, `history`, `scroll-text`). Do NOT repeat `"layers"`!
+- Keep `speech` natural, vivid, 1-2 short sentences per scene (14-24 words).
+
+Return STRICT JSON: {{"title": "...", "scenes": [ ... {scene_count} scene objects ... ]}}"""
 
     storyboard = None
     raw = call_llm(prompt, json_mode=True, token=token)
     if raw:
         try:
             parsed = json.loads(raw)
-            if isinstance(parsed, dict) and isinstance(parsed.get("scenes"), list) and len(parsed["scenes"]) >= 2:
-                storyboard = parsed
+            sc_list = parsed.get("scenes") if isinstance(parsed, dict) else None
+            # Reject collapsed 3-scene stubs so qwen2.5:7b never degrades video quality
+            if isinstance(sc_list, list) and len(sc_list) >= max(5, scene_count - 1):
+                kinds = {str(x.get("kind") or "") for x in sc_list if isinstance(x, dict)}
+                if len(kinds) >= 3:
+                    storyboard = parsed
         except Exception:
             storyboard = None
 

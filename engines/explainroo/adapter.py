@@ -192,12 +192,10 @@ def generate_explainroo_video(
         "size": size,
         "voice": kokoro_voice,
         "music": True,
-        "captions": "auto" if size == "9:16" else False,
+        "captions": "auto",
         "watermark": wm_val,
         "defaults": "0.6",
     }
-    if target_seconds and int(target_seconds) > 0:
-        video_cfg["targetSeconds"] = int(target_seconds)
     with open(os.path.join(er_dir, "video.json"), "w") as f:
         json.dump(video_cfg, f, indent=2)
 

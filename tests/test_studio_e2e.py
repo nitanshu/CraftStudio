@@ -569,6 +569,7 @@ def test_simple_video_explainroo_preview_and_author():
     )
     assert "[#" in built["script_md"]
     assert "./format.js" in built["scenes_js"]
+    assert len((built.get("storyboard") or {}).get("scenes") or []) >= 5
 
     prev = client.post("/api/simple-video/preview-script", headers=h, json={
         "topic": "Explainroo Test Preview",
