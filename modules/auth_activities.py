@@ -7,7 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel
 
-from core.config import PROJECTS_DIR, ffprobe_duration
+from core.config import BASE_DIR, PROJECTS_DIR, ffprobe_duration
 from core.db import (
     get_activities,
     get_activity_by_id,
@@ -458,6 +458,19 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
                 last_action="ready_for_youtube",
                 video_url=best_vid["url"],
             )
+    kafka_showcase_path = os.path.join(PROJECTS_DIR, "kafka_101_full", "kafka_101_full_youtube_16x9.mp4")
+    if "kafka_101_full" not in known_slugs and os.path.exists(kafka_showcase_path):
+        upsert_project_state(
+            tok,
+            slug="kafka_101_full",
+            title="Apache Kafka Explained (Kafka 101 Full)",
+            status="working_on",
+            last_module="module6_render",
+            last_action="hyperframes_bytebytego_showcase",
+            video_url="/projects/kafka_101_full/kafka_101_full_youtube_16x9.mp4",
+            meta={"engine": "hyperframes", "style": "bytebytego_2d_vector", "beats": 18, "duration_sec": 280.1},
+        )
+        known_slugs.add("kafka_101_full")
     states = get_project_states(tok, limit=50)
 
     live_states = [s for s in states if s["status"] == "live"]
@@ -485,9 +498,34 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
     fixed_vid = next((v for v in built_videos if v["kind"] == "Fixed QA"), None)
 
     working_vid = None
-    if working_states and working_states[0].get("video_url"):
-        ws0 = working_states[0]
-        working_vid = {"title": ws0["title"], "url": ws0["video_url"], "filename": os.path.basename(ws0["video_url"]), "slug": ws0["slug"], "last_action": ws0["last_action"], "updated_at": ws0["updated_at"], "size_mb": ""}
+    for ws in working_states:
+        v_url = (ws.get("video_url") or "").strip()
+        if not v_url:
+            continue
+        if v_url.startswith("/projects/"):
+            disk_path = os.path.join(BASE_DIR, v_url.lstrip("/"))
+            if not os.path.exists(disk_path):
+                continue
+        working_vid = {
+            "title": ws["title"],
+            "url": v_url,
+            "filename": os.path.basename(v_url),
+            "slug": ws["slug"],
+            "last_action": ws["last_action"],
+            "updated_at": ws["updated_at"],
+            "size_mb": "",
+        }
+        break
+    if not working_vid and os.path.exists(kafka_showcase_path):
+        working_vid = {
+            "title": "Apache Kafka Explained (Kafka 101 Full)",
+            "url": "/projects/kafka_101_full/kafka_101_full_youtube_16x9.mp4",
+            "filename": "kafka_101_full_youtube_16x9.mp4",
+            "slug": "kafka_101_full",
+            "last_action": "hyperframes_bytebytego_showcase",
+            "updated_at": "",
+            "size_mb": "",
+        }
     if not working_vid:
         working_vid = next((v for v in built_videos if v["filename"] == "avoid_single_node_failure.mp4"), next((v for v in built_videos if v["filename"] == "system_design_best_practices_final.mp4"), None))
 

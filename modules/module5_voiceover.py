@@ -86,7 +86,7 @@ def module5_voiceover(req: VoiceReq, x_user_token: Optional[str] = Header(defaul
         raw_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
         spoken_text = apply_pronunciation_lexicon(sc["narration"], req.lexicon_text)
         emit_step_log(f"Generating voiceover {idx + 1}/{total_sc} ({sc['clip']}) via {req.voice}...")
-        subprocess.run([EDGE_TTS, "--voice", req.voice, "--text", spoken_text, "--write-media", raw_mp3], check=True)
+        subprocess.run([EDGE_TTS, "--voice", req.voice, "--rate=+0%", "--text", spoken_text, "--write-media", raw_mp3], check=True)
         adur = ffprobe_duration(raw_mp3)
         clip_path = os.path.join(pdir, "clips", sc["clip"])
         cdur = ffprobe_duration(clip_path) if os.path.exists(clip_path) else 10.0
@@ -101,16 +101,53 @@ def module5_voiceover(req: VoiceReq, x_user_token: Optional[str] = Header(defaul
         })
 
     plan_path = os.path.join(pdir, "plan.json")
+    plan = {}
     if os.path.exists(plan_path):
         with open(plan_path) as f:
             plan = json.load(f)
+
+    master_audio_url = ""
+    total_duration = 0.0
+    if req.scenes:
+        try:
+            from engines.hyperframes.adapter import build_master_voiceover_and_timing
+
+            timing = build_master_voiceover_and_timing(
+                audio_dir=adir,
+                scenes=req.scenes,
+                title=plan.get("topic") or req.slug,
+                voice=req.voice,
+                fps=30,
+                width=1920,
+                height=1080,
+                rate="+0%",
+                lexicon_fn=lambda t: apply_pronunciation_lexicon(t, req.lexicon_text),
+                reuse_existing=True,
+            )
+            master_audio_url = f"/projects/{req.slug}/audio/master_voiceover.wav"
+            total_duration = round(float(timing.get("totalDurationSec") or 0.0), 2)
+            emit_step_log(f"Assembled loudnormed master_voiceover.wav & timing.json ({total_duration:.2f}s)")
+            if os.path.exists(plan_path):
+                plan["timing_path"] = os.path.join(adir, "timing.json")
+                plan["master_audio_path"] = timing.get("masterAudioPath", "")
+                plan["beat_timings"] = timing.get("beats", [])
+                plan["total_duration"] = total_duration
+        except Exception as exc:
+            emit_step_log(f"Note: master_voiceover.wav skipped ({exc})")
+
+    if os.path.exists(plan_path):
         plan["scenes"] = req.scenes
         plan["voice"] = req.voice
         plan["voiceover_segments"] = results
         with open(plan_path, "w") as f:
             json.dump(plan, f, indent=2)
 
-    res = {"slug": req.slug, "segments": results}
+    res = {
+        "slug": req.slug,
+        "segments": results,
+        "master_audio_url": master_audio_url,
+        "total_duration": total_duration,
+    }
     log_activity(x_user_token, "module5_voiceover", "generate_voiceover", topic_or_context=req.voice, slug=req.slug, payload=res)
     upsert_project_state(
         x_user_token,

@@ -348,6 +348,53 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
     os.makedirs(cdir, exist_ok=True)
     os.makedirs(adir, exist_ok=True)
 
+    # Fast unified storyboard path for audio-first ByteByteGo HyperFrames automation
+    if (req.mode or "").strip().lower() == "hyperframes_unified":
+        from engines.scene_schema import select_archetype
+
+        prev_arch = ""
+        n_total = len(plan["scenes"])
+        storyboard = []
+        for idx, sc in enumerate(plan["scenes"]):
+            arch = select_archetype(sc, idx, n_total, prev_arch)
+            prev_arch = arch
+            sc["archetype"] = arch
+            sc["clips_engine"] = "hyperframes_unified"
+            words = len(str(sc.get("narration") or "").split())
+            est_dur = max(4.0, round(words / 2.3 + 1.0, 1))
+            storyboard.append({
+                "filename": sc["clip"],
+                "url": "",
+                "duration": est_dur,
+                "engine": "hyperframes_unified",
+                "archetype": arch,
+                "aspectRatio": ar,
+            })
+        plan["renderEngine"] = "hyperframes"
+        plan["clips_engine"] = "hyperframes_unified"
+        plan["clips_aspect"] = ar
+        with open(plan_path, "w") as f:
+            json.dump(plan, f, indent=2)
+        emit_step_log(f"Prepared {len(storyboard)} ByteByteGo HyperFrames storyboard beats ({ar}) for unified audio-first render.")
+        res = {
+            "slug": req.slug,
+            "mode": "hyperframes_unified",
+            "renderEngine": "hyperframes",
+            "clips_engine": "hyperframes_unified",
+            "aspectRatio": ar,
+            "clips": storyboard,
+        }
+        log_activity(x_user_token, "module4_visuals", "prepare_hyperframes_unified", topic_or_context=plan.get("topic", req.slug), slug=req.slug, payload=res)
+        upsert_project_state(
+            x_user_token,
+            slug=req.slug,
+            title=plan.get("topic", req.slug),
+            status="working_on",
+            last_module="module4_visuals",
+            last_action="storyboard_hyperframes_unified",
+        )
+        return res
+
     scene_durs = []
     for idx, sc in enumerate(plan["scenes"]):
         seg_mp3 = os.path.join(adir, f"seg_{idx}.mp3")

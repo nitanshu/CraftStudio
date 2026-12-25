@@ -133,14 +133,18 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
             else:
                 durs.append(max(6.0, round(len(sc.get("narration", "").split()) / 2.3 + 1.0, 1)))
 
-    # Reuse xfade stitch ONLY when clips match the requested engine (or were custom-uploaded) and aspect
-    if render_engine in ("hyperframes", "revideo"):
+    # Reuse xfade stitch ONLY when clips match the requested engine (or were custom-uploaded) and aspect.
+    # For HyperFrames (unless custom uploaded clips exist), ALWAYS render ONE unified audio-first ByteByteGo composition.
+    if render_engine == "hyperframes" and clips_engine != "uploaded":
+        use_clip_stitch = False
+    elif render_engine == "revideo":
         use_clip_stitch = bool(
             all_clips_ready
             and (clips_engine == "uploaded" or (clips_engine == render_engine and (not clips_aspect or clips_aspect == req_ar_single)))
         )
     else:
         use_clip_stitch = all_clips_ready
+
     xfade_d = 0.5 if use_clip_stitch else 0.0
     starts = []
     cur = 0.0
@@ -150,36 +154,73 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
     total_dur = cur
 
     synced_wav = os.path.join(pdir, "_synced_narration.wav")
-    emit_step_log(f"Mixing {len(scenes)} narration tracks into timeline WAV ({total_dur:.1f}s)...")
-    master = AudioSegment.silent(duration=int(total_dur * 1000) + 100, frame_rate=24000)
-    for idx, sc in enumerate(scenes):
-        raw_mp3 = os.path.join(pdir, "audio", f"seg_{idx}.mp3")
-        if not os.path.exists(raw_mp3):
-            os.makedirs(os.path.join(pdir, "audio"), exist_ok=True)
-            spoken = apply_pronunciation_lexicon(sc["narration"])
-            subprocess.run([EDGE_TTS, "--voice", plan.get("voice", "en-US-GuyNeural"), "--text", spoken, "--write-media", raw_mp3], check=True)
-        win_start = starts[idx] + 0.2
-        win_end = (starts[idx + 1] if idx + 1 < len(scenes) else total_dur - 0.8) - 0.3
-        max_dur = max(2.0, win_end - win_start)
-        adur = ffprobe_duration(raw_mp3)
-        use_file = raw_mp3
-        if adur > max_dur:
-            tempo = min(1.30, adur / max_dur)
-            adj_wav = os.path.join(pdir, "audio", f"seg_{idx}_adj.wav")
-            subprocess.run(["ffmpeg", "-y", "-i", raw_mp3, "-filter:a", f"atempo={tempo:.4f}", adj_wav], check=True, capture_output=True)
-            use_file = adj_wav
-        master = master.overlay(AudioSegment.from_file(use_file), position=int(win_start * 1000))
-    master.export(synced_wav, format="wav")
-
-    audio_track = synced_wav
+    timing_data = None
     audio_info = {"audio_mastered": False, "lufs_target": None, "bgm_ducked": False}
-    if req.master_audio:
-        emit_step_log("Mastering audio to -14 LUFS + BGM auto-ducking...")
-        mastered_wav = os.path.join(pdir, "_mastered_narration.wav")
+
+    if render_engine == "hyperframes" and not use_clip_stitch:
+        from engines.hyperframes.adapter import build_master_voiceover_and_timing
+
+        audio_dir = os.path.join(pdir, "audio")
+        emit_step_log(f"Building audio-first master_voiceover.wav & timing.json ({len(scenes)} beats, +0% natural pace)...")
+        timing_data = build_master_voiceover_and_timing(
+            audio_dir=audio_dir,
+            scenes=scenes,
+            title=plan.get("topic") or req.slug,
+            voice=plan.get("voice", "en-US-AndrewNeural"),
+            fps=30,
+            width=1920 if want_16 else 1080,
+            height=1080 if want_16 else 1920,
+            rate="+0%",
+            lexicon_fn=apply_pronunciation_lexicon,
+            reuse_existing=True,
+        )
+        audio_track = timing_data["masterAudioPath"]
+        total_dur = float(timing_data["totalDurationSec"])
+        starts = [float(b["startSec"]) for b in timing_data["beats"]]
+        durs = [float(b["durationSec"]) for b in timing_data["beats"]]
+        plan["timing_path"] = os.path.join(audio_dir, "timing.json")
+        plan["master_audio_path"] = audio_track
+        plan["beat_timings"] = timing_data["beats"]
+        audio_info = {"audio_mastered": True, "lufs_target": -16, "bgm_ducked": False}
+
         bgm_path = _resolve_bgm(pdir) if req.use_bgm else None
-        audio_info = _master_audio(synced_wav, mastered_wav, total_dur, bgm_path, req.bgm_volume)
-        if audio_info["audio_mastered"] and os.path.exists(mastered_wav):
-            audio_track = mastered_wav
+        if req.master_audio and bgm_path:
+            emit_step_log("Ducking BGM under master_voiceover.wav...")
+            mastered_wav = os.path.join(pdir, "_mastered_narration.wav")
+            duck_info = _master_audio(audio_track, mastered_wav, total_dur, bgm_path, req.bgm_volume)
+            if duck_info["audio_mastered"] and os.path.exists(mastered_wav):
+                audio_track = mastered_wav
+                audio_info = duck_info
+    else:
+        emit_step_log(f"Mixing {len(scenes)} narration tracks into timeline WAV ({total_dur:.1f}s)...")
+        master = AudioSegment.silent(duration=int(total_dur * 1000) + 100, frame_rate=24000)
+        for idx, sc in enumerate(scenes):
+            raw_mp3 = os.path.join(pdir, "audio", f"seg_{idx}.mp3")
+            if not os.path.exists(raw_mp3):
+                os.makedirs(os.path.join(pdir, "audio"), exist_ok=True)
+                spoken = apply_pronunciation_lexicon(sc["narration"])
+                subprocess.run([EDGE_TTS, "--voice", plan.get("voice", "en-US-AndrewNeural"), "--rate=+0%", "--text", spoken, "--write-media", raw_mp3], check=True)
+            win_start = starts[idx] + 0.2
+            win_end = (starts[idx + 1] if idx + 1 < len(scenes) else total_dur - 0.8) - 0.3
+            max_dur = max(2.0, win_end - win_start)
+            adur = ffprobe_duration(raw_mp3)
+            use_file = raw_mp3
+            if adur > max_dur:
+                tempo = min(1.30, adur / max_dur)
+                adj_wav = os.path.join(pdir, "audio", f"seg_{idx}_adj.wav")
+                subprocess.run(["ffmpeg", "-y", "-i", raw_mp3, "-filter:a", f"atempo={tempo:.4f}", adj_wav], check=True, capture_output=True)
+                use_file = adj_wav
+            master = master.overlay(AudioSegment.from_file(use_file), position=int(win_start * 1000))
+        master.export(synced_wav, format="wav")
+
+        audio_track = synced_wav
+        if req.master_audio:
+            emit_step_log("Mastering audio to -14 LUFS + BGM auto-ducking...")
+            mastered_wav = os.path.join(pdir, "_mastered_narration.wav")
+            bgm_path = _resolve_bgm(pdir) if req.use_bgm else None
+            audio_info = _master_audio(synced_wav, mastered_wav, total_dur, bgm_path, req.bgm_volume)
+            if audio_info["audio_mastered"] and os.path.exists(mastered_wav):
+                audio_track = mastered_wav
 
     plan["renderEngine"] = render_engine
     plan["timeline"] = [
@@ -219,16 +260,16 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
     rendered_9 = ""
 
     if render_engine in ("hyperframes", "revideo") and not use_clip_stitch:
-        emit_step_log(f"Dispatching direct {target_ar} composition to {render_engine}...")
+        emit_step_log(f"Dispatching unified {target_ar} ByteByteGo composition to {render_engine}...")
         try:
             if want_16:
-                spec_16 = plan_to_engine_scene(plan, aspect_ratio="16:9", durations=durs, audio_path=audio_track, fps=30)
+                spec_16 = plan_to_engine_scene(plan, aspect_ratio="16:9", durations=durs, audio_path=audio_track, fps=30, timing=timing_data)
                 render_with_engine(render_engine, spec_16, out_16, aspect_ratio="16:9", fps=30, audio_path=audio_track)
                 rendered_16 = f"/projects/{req.slug}/{req.slug}_youtube_16x9.mp4"
                 emit_step_log(f"Saved {render_engine} 16:9 -> {os.path.basename(out_16)}")
                 total_dur = max(total_dur, float(ffprobe_duration(out_16) or total_dur))
             if want_9:
-                spec_9 = plan_to_engine_scene(plan, aspect_ratio="9:16", durations=durs, audio_path=audio_track, fps=30)
+                spec_9 = plan_to_engine_scene(plan, aspect_ratio="9:16", durations=durs, audio_path=audio_track, fps=30, timing=timing_data)
                 render_with_engine(render_engine, spec_9, out_9, aspect_ratio="9:16", fps=30, audio_path=audio_track)
                 rendered_9 = f"/projects/{req.slug}/{req.slug}_reels_9x16.mp4"
                 emit_step_log(f"Saved {render_engine} 9:16 -> {os.path.basename(out_9)}")

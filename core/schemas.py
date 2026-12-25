@@ -68,7 +68,7 @@ class RetentionAutoFixReq(BaseModel):
 
 class VoiceReq(BaseModel):
     slug: str
-    voice: str = "en-US-ChristopherNeural"
+    voice: str = "en-US-AndrewNeural"
     scenes: list
     lexicon_text: Optional[str] = None
 

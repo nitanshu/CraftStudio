@@ -138,14 +138,13 @@ def module3_script(req: ScriptReq, x_user_token: Optional[str] = Header(default=
     source_block = f"\n\nGrounded Source Material (use exact facts, components, and numbers from this):\n{grounded_notes[:3000]}\n" if grounded_notes else ""
 
     prompt = f"""Create a production-grade visual explainer script for "{req.topic}" (context: "{req.context}", focus angle: "{req.gap_angle}").{source_block}
-Target length: {mins} minute(s) = EXACTLY {est_scenes} scenes of ~10 seconds each (matching Gemini's 8-10s video generation limit).
-Each scene's narration MUST be 22-26 spoken words (~10 seconds at natural pace) with concrete technical depth and smooth flow into the next scene.
-Each scene's visual_prompt MUST be a complete, self-contained, copy-pasteable 10-second Gemini Video Prompt in this exact format:
-"Create a 10-second 16:9 3D isometric technical explainer animation on a deep dark obsidian (#07080c) background with subtle perspective grid, glowing cyan (#66fcf1) and emerald (#10b981) 3D glass server nodes, and crisp sans-serif labels. No logos or watermarks.
-0-3s: <opening camera push-in and exact 3D nodes/labels>
-3-7s: <main animated data flow, glowing packets, exact protocols/numbers>
-7-10s: <resolution/takeaway state and smooth camera settle>
-Voiceover (10s): <the exact 22-26 word narration>"
+Target length: {mins} minute(s) = EXACTLY {est_scenes} scenes (beats) optimized for clean 2D vector ByteByteGo-style HyperFrames animation.
+Each scene's narration MUST be 20-32 spoken words at natural +0% pace with concrete technical depth and smooth flow into the next scene.
+Each scene MUST pick a fitting visual archetype from:
+intro_hero | cluster_hub | roadmap | concept_pill_flow | stacked_anatomy | partition_grid | offset_timeline | comparison_split | outro_summary
+(Avoid repeating the same archetype on consecutive scenes. Start with intro_hero and end with outro_summary.)
+Keep key_points to 3-4 short diagram/card labels (2-5 words each) with zero fluff or hallucinated metrics.
+Each scene's visual_prompt should be a concise visual direction describing the diagram layout and motion.
 
 Return strict JSON:
 {{
@@ -160,9 +159,10 @@ Return strict JSON:
       "id": 1,
       "clip": "1.mp4",
       "scene_title": "Short 3-5 word scene title",
-      "key_points": ["Short bullet 1", "Short bullet 2"],
-      "narration": "22-26 words of concrete technical spoken narration (~10s).",
-      "visual_prompt": "Full 10-second timecoded Gemini prompt (0-3s, 3-7s, 7-10s + Voiceover)"
+      "archetype": "intro_hero",
+      "key_points": ["Short label 1", "Short label 2", "Short label 3"],
+      "narration": "20-32 words of concrete technical spoken narration.",
+      "visual_prompt": "Clean ByteByteGo 2D vector visual direction for this beat."
     }}
   ]
 }}"""

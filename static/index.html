@@ -15,106 +15,132 @@
       background: #09090b;
       color: #f4f4f5;
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      font-size: 15px;
+      font-size: 14px;
       line-height: 1.5;
     }
-    .text-\[10px\] { font-size: 12px !important; line-height: 1.35 !important; }
-    .text-\[11px\] { font-size: 13px !important; line-height: 1.4 !important; }
-    .text-xs { font-size: 13.5px !important; line-height: 1.45 !important; }
     code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
     .glass-card {
-      background: #111114;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 14px;
-    }
-    .glass-card-inner {
-      background: #0b0b0e;
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      border-radius: 10px;
-    }
-    .nav-btn-active {
-      background: rgba(45, 212, 191, 0.12);
-      border-color: rgba(45, 212, 191, 0.45);
-      color: #5eead4;
-    }
-    @keyframes flowDash {
-      to { stroke-dashoffset: -28; }
-    }
-    @keyframes pulseCore {
-      0%, 100% { box-shadow: 0 0 18px rgba(45, 212, 191, 0.25); }
-      50% { box-shadow: 0 0 32px rgba(45, 212, 191, 0.5); }
-    }
-    .flow-active {
-      stroke-dasharray: 8 6;
-      animation: flowDash 0.9s linear infinite;
-    }
-    .core-glow {
-      animation: pulseCore 2.6s ease-in-out infinite;
-    }
-    @keyframes progressIndeterminate {
-      0% { transform: translateX(-100%); }
-      100% { transform: translateX(300%); }
-    }
-    .busy-progress-bar {
-      animation: progressIndeterminate 1.4s ease-in-out infinite;
-    }
-    button:disabled {
-      opacity: 0.55;
-      cursor: not-allowed !important;
-    }
-    ::-webkit-scrollbar { width: 5px; height: 5px; }
-    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 9999px; }
-  </style>
+ background: #121216;
+ border: 1px solid rgba(255, 255, 255, 0.08);
+ border-radius: 14px;
+ }
+ .glass-card-inner {
+ background: #0d0d11;
+ border: 1px solid rgba(255, 255, 255, 0.07);
+ border-radius: 10px;
+ }
+ .nav-btn-active {
+ background: rgba(20, 184, 166, 0.12);
+ border-color: rgba(20, 184, 166, 0.35);
+ color: #5eead4;
+ }
+ .subtab-active {
+ background: rgba(255, 255, 255, 0.10);
+ color: #fafafa;
+ border-color: rgba(255, 255, 255, 0.18);
+ }
+ @keyframes flowDash {
+ to { stroke-dashoffset: -28; }
+ }
+ @keyframes pulseCore {
+ 0%, 100% { box-shadow: 0 0 18px rgba(20, 184, 166, 0.2); }
+ 50% { box-shadow: 0 0 28px rgba(20, 184, 166, 0.4); }
+ }
+ @keyframes toastEnter {
+ from { opacity: 0; transform: translateY(10px) scale(0.98); }
+ to { opacity: 1; transform: translateY(0) scale(1); }
+ }
+ .toast-enter { animation: toastEnter 0.18s ease-out; }
+ .flow-active {
+ stroke-dasharray: 8 6;
+ animation: flowDash 0.9s linear infinite;
+ }
+ .core-glow {
+ animation: pulseCore 2.6s ease-in-out infinite;
+ }
+ @keyframes progressIndeterminate {
+ 0% { transform: translateX(-100%); }
+ 100% { transform: translateX(300%); }
+ }
+ .busy-progress-bar {
+ animation: progressIndeterminate 1.4s ease-in-out infinite;
+ }
+ button:disabled {
+ opacity: 0.5;
+ cursor: not-allowed !important;
+ }
+ ::-webkit-scrollbar { width: 5px; height: 5px; }
+ ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 9999px; }
+ </style>
 </head>
-<body class="min-h-screen flex flex-col lg:flex-row">
-  <!-- Left Studio Sidebar (AI-Content-Studio inspired) -->
-  <aside class="w-full lg:w-64 shrink-0 bg-[#0d0d10] border-b lg:border-b-0 lg:border-r border-white/10 p-4 flex flex-col justify-between gap-4">
-    <div class="space-y-5">
-      <div class="flex items-center gap-3">
-        <img src="/static/craftstudio_logo.png" alt="CraftStudio Logo" class="w-10 h-10 rounded-xl border border-teal-400/35 shadow-[0_0_16px_rgba(45,212,191,0.22)] shrink-0" />
-        <div>
-          <h1 class="text-xl font-extrabold tracking-tight text-white leading-tight">CraftStudio <span class="text-xs font-normal text-zinc-400">v2.2</span></h1>
+<body class="min-h-screen flex bg-[#09090b] text-zinc-100">
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="mobileNavBackdrop" onclick="toggleMobileNav(false)" class="hidden fixed inset-0 z-30 bg-black/70 backdrop-blur-xs lg:hidden"></div>
+
+  <!-- Clean 6-Item Pro Creator Sidebar (Desktop Fixed + Mobile Slide-Over Drawer) -->
+  <aside id="studioSidebar" class="fixed inset-y-0 left-0 z-40 w-60 shrink-0 bg-[#0c0c0f] border-r border-white/[0.08] p-4 flex flex-col justify-between gap-4 transform -translate-x-full transition-transform duration-200 lg:static lg:translate-x-0">
+    <div class="space-y-6">
+      <div class="flex items-center justify-between gap-2 px-1">
+        <div class="flex items-center gap-2.5">
+          <img src="/static/craftstudio_logo.png" alt="CraftStudio Logo" class="w-8 h-8 rounded-lg border border-white/15 shrink-0" />
+          <div class="leading-none">
+            <h1 class="text-base font-bold tracking-tight text-white">CraftStudio</h1>
+            <span class="text-[11px] text-zinc-500">Creator Workspace</span>
+          </div>
         </div>
+        <button onclick="toggleMobileNav(false)" class="lg:hidden p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5" aria-label="Close menu">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
 
-      <div class="space-y-1.5">
-        <button id="navDashboardBtn" onclick="showView('dashboard')" class="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold border transition nav-btn-active">🏠 Dashboard</button>
-      </div>
+      <nav id="primaryNavList" class="space-y-1"></nav>
+    </div>
 
-      <div class="space-y-1.5">
-        <div class="text-[10px] font-semibold uppercase tracking-widest text-zinc-500 px-2">Video Pipeline</div>
-        <nav id="navPipeline" class="grid grid-cols-2 lg:grid-cols-1 gap-1"></nav>
-      </div>
-
-      <div class="space-y-1.5">
-        <div class="text-[10px] font-semibold uppercase tracking-widest text-zinc-500 px-2">Quality &amp; Vault</div>
-        <nav id="navTools" class="grid grid-cols-3 lg:grid-cols-1 gap-1"></nav>
-      </div>
+    <div class="pt-3 border-t border-white/[0.07] px-2 flex items-center justify-between text-[11px] text-zinc-500">
+      <span>Local-first Studio</span>
+      <span class="mono">v2.2</span>
     </div>
   </aside>
 
   <!-- Main Studio Workspace -->
   <div class="flex-1 flex flex-col min-w-0">
-    <!-- Top Header Bar -->
-    <header class="border-b border-white/10 bg-[#0b0b0e]/90 backdrop-blur px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <h2 id="panelTitle" class="text-base font-bold text-white">🏠 Studio Dashboard</h2>
-        <span id="activeSlugBadge" class="text-[11px] mono px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-400">No active project</span>
+    <!-- Calm Top Header Bar -->
+    <header class="sticky top-0 z-20 border-b border-white/[0.08] bg-[#0b0b0e]/90 backdrop-blur px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <button onclick="toggleMobileNav(true)" class="lg:hidden p-2 rounded-lg border border-white/10 text-zinc-300 hover:text-white hover:bg-white/5 shrink-0" aria-label="Open menu">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <h2 id="panelTitle" class="text-sm sm:text-base font-semibold text-white truncate">Home</h2>
+        <span id="activeSlugBadge" class="hidden sm:inline-block text-[11px] mono px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.08] text-zinc-400 truncate max-w-[200px]">No active project</span>
       </div>
 
-      <!-- Primary Creation Actions -->
-      <div class="flex items-center gap-2.5 flex-wrap">
-        <button onclick="openCreateModal('project')" class="text-xs px-3.5 py-2 rounded-lg bg-white/10 border border-white/15 text-white font-semibold hover:bg-white/15 transition">📁 Create Project</button>
-        <button onclick="openCreateModal('video')" class="text-xs px-3.5 py-2 rounded-lg bg-teal-400 text-zinc-950 font-bold hover:bg-teal-300 transition">🎬 Create YouTube Video</button>
-        <button onclick="openCreateModal('automate')" class="text-xs px-3.5 py-2 rounded-lg bg-gradient-to-r from-amber-400 to-rose-400 text-zinc-950 font-bold hover:opacity-90 transition">⚡ Automate YouTube Video</button>
+      <!-- Subtle Utility Controls + Single Primary CTA -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="showView('jobs')" class="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:text-white hover:bg-white/[0.07] transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <span class="hidden sm:inline">Runs</span>
+          <span id="headerJobsBadge" class="hidden text-[10px] px-1.5 py-0.2 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35 mono">0</span>
+        </button>
+        <button id="btnToggleLogs" onclick="toggleAgentLogDrawer()" class="relative inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:text-white hover:bg-white/[0.07] transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
+          <span class="hidden sm:inline">Logs</span>
+          <span id="logUnreadDot" class="hidden absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-teal-400"></span>
+        </button>
+        <button onclick="openCreateModal('choose')" class="inline-flex items-center gap-1.5 text-xs px-3.5 py-2 rounded-lg bg-teal-500 text-zinc-950 font-semibold hover:bg-teal-400 transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          <span>New Video</span>
+        </button>
       </div>
     </header>
 
     <!-- Connected Pipeline Breadcrumb Bar + Global Working Indicator -->
-    <div id="pipelineFlowBar" class="hidden border-b border-white/10 bg-[#0d0d11] px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+    <div id="pipelineFlowBar" class="hidden border-b border-white/[0.08] bg-[#0d0d11] px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
       <div id="pipelineFlowSteps" class="flex flex-wrap items-center gap-1.5"></div>
-      <div id="pipelineFlowMeta" class="mono text-zinc-400 flex items-center gap-2"></div>
+      <div id="pipelineFlowMeta" class="mono text-[11px] text-zinc-400 flex items-center gap-2"></div>
     </div>
+
+    <!-- Creator Tools Horizontal Sub-Tab Bar -->
+    <div id="creatorToolsSubNav" class="hidden border-b border-white/[0.08] bg-[#0d0d11] px-4 sm:px-6 py-2 flex flex-wrap items-center gap-1.5 text-xs"></div>
 
     <div id="globalTaskBanner" class="hidden border-b border-teal-500/35 bg-teal-950/35 px-5 py-2.5 space-y-1.5">
       <div class="flex items-center justify-between gap-3 text-xs">
@@ -132,180 +158,178 @@
       </div>
     </div>
 
-    <!-- Content + Live Log Grid -->
-    <main class="flex-1 p-5 grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-      <section id="mainSection" class="xl:col-span-12 space-y-5">
+    <!-- Full-Width Content Workspace -->
+    <main class="flex-1 p-4 sm:p-6">
+      <section id="mainSection" class="w-full max-w-[1440px] mx-auto space-y-5">
 
-        <!-- VIEW: Dashboard (Full-Width Creator Dashboard — No Live Agent Activity) -->
+        <!-- VIEW: Dashboard (Focused 4-Zone Pro Creator Home) -->
         <div id="view-dashboard" class="view space-y-5">
-          <!-- HERO KPI STRIP: Connected YouTube & Instagram OAuth Stats -->
-          <div class="glass-card p-4 space-y-3 border-teal-500/25">
+          <!-- ZONE 1: Channel Pulse Strip -->
+          <div class="glass-card p-4 space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <div class="text-xs font-bold uppercase tracking-wider text-teal-300">📡 Channel Reach &amp; Audience Stats</div>
-                <div id="socialAccountBar" class="text-[11px] text-zinc-400">Connect YouTube or Instagram via OAuth to pull live channel stats</div>
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Channel Pulse</span>
+                <span id="socialAccountBar" class="text-xs text-zinc-500 truncate">Connect YouTube or Instagram in Settings for live metrics</span>
               </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <button id="btnConnectYt" onclick="connectSocial('youtube')" class="text-[11px] px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-200 hover:bg-rose-500/30 font-semibold">▶ Connect YouTube</button>
-                <button id="btnConnectIg" onclick="connectSocial('instagram')" class="text-[11px] px-3 py-1.5 rounded-lg bg-fuchsia-500/20 border border-fuchsia-500/40 text-fuchsia-200 hover:bg-fuchsia-500/30 font-semibold">📸 Connect Instagram</button>
-                <button onclick="refreshSocialStats()" class="text-[11px] px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-zinc-200 hover:bg-white/10">↻ Sync Stats</button>
+              <div id="socialHeaderActions" class="flex items-center gap-2 shrink-0">
+                <button id="btnConnectYt" onclick="connectSocial('youtube', this)" class="text-xs px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08] transition">Connect YouTube</button>
+                <button id="btnConnectIg" onclick="connectSocial('instagram', this)" class="text-xs px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08] transition">Connect Instagram</button>
+                <button id="btnSyncSocial" onclick="refreshSocialStats(this)" class="hidden text-xs px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08] transition">Sync</button>
               </div>
             </div>
-            <!-- Platform Tabs (Only rendered for connected channels) -->
-            <div id="socialPlatformTabs" class="hidden flex items-center gap-2 border-b border-white/10 pb-2"></div>
 
-            <!-- YouTube Stats Panel (Hidden unless YouTube is connected) -->
-            <div id="ytStatsSection" class="hidden space-y-3">
+            <div id="socialPlatformTabs" class="hidden flex items-center gap-2 border-b border-white/[0.07] pb-2"></div>
+
+            <!-- YouTube KPIs (shown only when connected) -->
+            <div id="ytStatsSection" class="hidden">
               <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div class="glass-card-inner p-3.5 flex items-center gap-3 border-teal-500/25">
-                  <img id="kpiYtAvatar" src="/static/craftstudio_logo.png" alt="" class="w-9 h-9 rounded-full object-cover border border-white/15 shrink-0" />
+                <div class="glass-card-inner p-3.5 flex items-center gap-3">
+                  <img id="kpiYtAvatar" src="/static/craftstudio_logo.png" alt="" class="w-9 h-9 rounded-full object-cover border border-white/10 shrink-0" />
                   <div class="min-w-0">
-                    <div class="text-[10px] text-zinc-400 uppercase font-semibold">Channel Name</div>
-                    <div id="kpiYtChannel" class="text-sm font-extrabold text-teal-300 truncate">—</div>
+                    <div class="text-[11px] text-zinc-500">Channel</div>
+                    <div id="kpiYtChannel" class="text-sm font-semibold text-white truncate">—</div>
                   </div>
                 </div>
-                <div class="glass-card-inner p-3.5 flex items-center gap-3 border-rose-500/25">
-                  <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-base shrink-0">👁</div>
-                  <div>
-                    <div class="text-[10px] text-zinc-400 uppercase font-semibold">Total Views</div>
-                    <div id="kpiYtViews" class="text-lg font-extrabold text-white">—</div>
-                  </div>
+                <div class="glass-card-inner p-3.5">
+                  <div class="text-[11px] text-zinc-500">Total Views</div>
+                  <div id="kpiYtViews" class="text-xl font-bold text-white mt-0.5 tabular-nums">—</div>
                 </div>
-                <div class="glass-card-inner p-3.5 flex items-center gap-3 border-rose-500/25">
-                  <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-base shrink-0">👥</div>
-                  <div>
-                    <div class="text-[10px] text-zinc-400 uppercase font-semibold">Subscribers</div>
-                    <div id="kpiYtSubs" class="text-lg font-extrabold text-rose-300">—</div>
-                  </div>
+                <div class="glass-card-inner p-3.5">
+                  <div class="text-[11px] text-zinc-500">Subscribers</div>
+                  <div id="kpiYtSubs" class="text-xl font-bold text-white mt-0.5 tabular-nums">—</div>
                 </div>
-                <div class="glass-card-inner p-3.5 flex items-center gap-3 border-amber-500/25">
-                  <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-base shrink-0">🎬</div>
-                  <div>
-                    <div class="text-[10px] text-zinc-400 uppercase font-semibold">Total Videos</div>
-                    <div id="kpiYtVideos" class="text-lg font-extrabold text-amber-300">—</div>
-                  </div>
+                <div class="glass-card-inner p-3.5">
+                  <div class="text-[11px] text-zinc-500">Published Videos</div>
+                  <div id="kpiYtVideos" class="text-xl font-bold text-white mt-0.5 tabular-nums">—</div>
                 </div>
-              </div>
-              <div id="dashYtChannelVideos" class="hidden pt-2 border-t border-white/10 space-y-2">
-                <div class="flex items-center justify-between">
-                  <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-300">🎞 Published Videos &amp; Views</span>
-                  <span id="dashYtHandlePill" class="text-[11px] mono text-teal-300"></span>
-                </div>
-                <div id="dashYtVideosGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
               </div>
             </div>
 
-            <!-- Instagram Stats Panel (Hidden unless Instagram is connected) -->
+            <!-- Instagram KPIs (shown only when connected) -->
             <div id="igStatsSection" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div class="glass-card-inner p-3.5 flex items-center gap-3 border-fuchsia-500/25">
-                <div class="w-9 h-9 rounded-xl bg-fuchsia-500/15 border border-fuchsia-500/30 flex items-center justify-center text-base shrink-0">👤</div>
-                <div class="min-w-0">
-                  <div class="text-[10px] text-zinc-400 uppercase font-semibold">Instagram Account</div>
-                  <div id="kpiIgAccount" class="text-sm font-extrabold text-fuchsia-300 truncate">—</div>
-                </div>
+              <div class="glass-card-inner p-3.5">
+                <div class="text-[11px] text-zinc-500">Instagram Account</div>
+                <div id="kpiIgAccount" class="text-sm font-semibold text-white truncate mt-0.5">—</div>
               </div>
-              <div class="glass-card-inner p-3.5 flex items-center gap-3 border-fuchsia-500/25">
-                <div class="w-9 h-9 rounded-xl bg-fuchsia-500/15 border border-fuchsia-500/30 flex items-center justify-center text-base shrink-0">📸</div>
-                <div>
-                  <div class="text-[10px] text-zinc-400 uppercase font-semibold">Instagram Views</div>
-                  <div id="kpiIgViews" class="text-lg font-extrabold text-white">—</div>
-                </div>
+              <div class="glass-card-inner p-3.5">
+                <div class="text-[11px] text-zinc-500">Instagram Views</div>
+                <div id="kpiIgViews" class="text-xl font-bold text-white mt-0.5 tabular-nums">—</div>
               </div>
-              <div class="glass-card-inner p-3.5 flex items-center gap-3 border-fuchsia-500/25">
-                <div class="w-9 h-9 rounded-xl bg-fuchsia-500/15 border border-fuchsia-500/30 flex items-center justify-center text-base shrink-0">💬</div>
-                <div>
-                  <div class="text-[10px] text-zinc-400 uppercase font-semibold">Instagram Comments</div>
-                  <div id="kpiIgComments" class="text-lg font-extrabold text-fuchsia-300">—</div>
-                </div>
+              <div class="glass-card-inner p-3.5">
+                <div class="text-[11px] text-zinc-500">Comments</div>
+                <div id="kpiIgComments" class="text-xl font-bold text-white mt-0.5 tabular-nums">—</div>
               </div>
             </div>
           </div>
 
-          <!-- TOP SECTION: Live on YouTube • Working On • Fixed QA -->
-          <div class="glass-card p-4 space-y-3 border-sky-500/25">
+          <!-- ZONE 2: Continue Working & Spotlight Showcase -->
+          <div class="glass-card p-5 space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <div class="text-xs font-bold uppercase tracking-wider text-sky-300">🚀 Top Showcase: Live • Working On • Fixed</div>
-                <div class="text-[11px] text-zinc-400">Paste any published YouTube URL to play it right inside Live on YouTube, or promote a studio video</div>
+                <h3 class="text-sm font-semibold text-white">Continue Working &amp; Showcase</h3>
+                <p class="text-xs text-zinc-500">Your live release, active studio build, and latest QA-verified render</p>
               </div>
-              <button onclick="loadDashboard()" class="text-[11px] px-2.5 py-1 rounded bg-white/5 border border-white/10 text-zinc-300 hover:bg-white/10 shrink-0">↻ Refresh</button>
+              <div class="flex items-center gap-2 shrink-0">
+                <button onclick="toggleLivePinBar()" class="text-xs px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08]">+ Pin YouTube URL</button>
+                <button id="btnDashRefresh" onclick="loadDashboard(this)" class="text-xs px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-zinc-400 hover:text-white transition">Refresh</button>
+              </div>
             </div>
-            <div class="flex flex-col sm:flex-row gap-2">
-              <input id="liveYtTitleInput" type="text" placeholder="Project title (optional, e.g. Redis Cluster Explained)" class="sm:w-56 px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs focus:outline-none focus:border-rose-400" />
-              <input id="liveYtUrlInput" type="url" placeholder="Paste live YouTube URL (e.g. https://www.youtube.com/watch?v=... or youtu.be/...)" class="flex-1 px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs focus:outline-none focus:border-rose-400" />
-              <button onclick="publishLiveYoutube()" class="px-4 py-2 rounded-lg bg-rose-500 text-white font-semibold text-xs hover:bg-rose-400 shrink-0">▶ Pin &amp; Play Live</button>
-            </div>
-            <div id="dashVideos" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
-          </div>
 
-          <!-- ANALYTICS CHART (HIGHCHARTS) + TRENDING VIDEOS -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div class="lg:col-span-7 glass-card p-4 space-y-2 border-teal-500/25">
-              <div class="flex items-center justify-between">
-                <div class="text-xs font-bold uppercase tracking-wider text-teal-300">📈 Content Momentum &amp; Production Chart</div>
-                <span class="text-[10px] text-zinc-400">Searches • Gaps • Scripts • Fixes</span>
-              </div>
-              <div id="dashChart" class="w-full h-64"></div>
+            <div id="liveYtPinBar" class="hidden glass-card-inner p-3 flex flex-col sm:flex-row gap-2">
+              <input id="liveYtTitleInput" type="text" placeholder="Project title (optional)" class="sm:w-56 px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs focus:outline-none focus:border-teal-400" />
+              <input id="liveYtUrlInput" type="url" placeholder="Paste live YouTube URL (youtube.com/watch?v=... or youtu.be/...)" class="flex-1 px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs focus:outline-none focus:border-teal-400" />
+              <button onclick="publishLiveYoutube(this)" class="px-4 py-2 rounded-lg bg-teal-500 text-zinc-950 font-semibold text-xs hover:bg-teal-400 shrink-0 transition">Pin Live</button>
             </div>
-            <div class="lg:col-span-5 glass-card p-4 space-y-3 border-sky-500/25">
+
+            <div id="dashVideos" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+
+            <!-- Compact Resume Strip for Saved Scripts / Projects -->
+            <div class="pt-3 border-t border-white/[0.07] space-y-2">
               <div class="flex items-center justify-between">
-                <div class="text-xs font-bold uppercase tracking-wider text-sky-300">🔥 Trending Videos Radar</div>
-                <button onclick="showView('1')" class="text-[11px] text-zinc-400 hover:text-sky-300">Scan More →</button>
+                <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Recent Projects</span>
+                <button onclick="showView('3')" class="text-xs text-zinc-400 hover:text-teal-400">Open Studio Pipeline →</button>
               </div>
-              <div id="dashTrendingVideos" class="space-y-2 max-h-64 overflow-y-auto text-xs"></div>
+              <div id="dashTopics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs"></div>
             </div>
           </div>
 
-          <!-- SECOND SECTION: What We Should Work On Next & Project Workflow States -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="glass-card p-4 space-y-3 border-amber-500/25">
-              <div class="flex items-center justify-between">
-                <div class="text-xs font-bold uppercase tracking-wider text-amber-300">📌 What Should We Work On Next</div>
-                <button onclick="showView('1')" class="text-[11px] text-zinc-400 hover:text-amber-300">+ Find Gaps</button>
+          <!-- ZONE 3: Conditional Active Background Runs -->
+          <div id="dashActiveRunsCard" class="hidden glass-card p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                <span class="text-xs font-semibold uppercase tracking-wider text-amber-300">Active Background Runs</span>
               </div>
-              <div id="dashNextQueue" class="space-y-2 text-xs"></div>
+              <button onclick="showView('jobs')" class="text-xs text-zinc-300 hover:text-white">Open Pipeline Monitor →</button>
             </div>
-            <div class="glass-card p-4 space-y-3 border-teal-500/25">
-              <div class="flex items-center justify-between">
-                <div class="text-xs font-bold uppercase tracking-wider text-teal-300">📊 Workflow States</div>
-                <span id="dashStateCount" class="text-[11px] mono text-zinc-400">0 tracked</span>
-              </div>
-              <div id="dashProjectStates" class="space-y-2 text-xs max-h-56 overflow-y-auto"></div>
-            </div>
+            <div id="dashActiveRunsList" class="space-y-2 text-xs"></div>
           </div>
 
-          <!-- THIRD SECTION: Achievements & QA Impact -->
-          <div class="glass-card p-4 space-y-3 border-emerald-500/25">
-            <div class="flex items-center justify-between">
-              <div class="text-xs font-bold uppercase tracking-wider text-emerald-300">🏆 Achievements &amp; QA Impact</div>
-              <button onclick="showView('7')" class="text-[11px] text-zinc-400 hover:text-emerald-300">Open Critic &amp; Fixer →</button>
+          <!-- ZONE 4: 2-Column Bottom (Tabbed Idea Queue + Tabbed Insights & Momentum) -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <!-- Left: Idea Queue -->
+            <div class="lg:col-span-5 glass-card p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
+                <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Idea Queue</span>
+                <div class="flex items-center gap-1 text-[11px]">
+                  <button data-idea-tab="next" onclick="switchDashIdeaTab('next')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white subtab-active">Next Up</button>
+                  <button data-idea-tab="searches" onclick="switchDashIdeaTab('searches')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white">Searches</button>
+                  <button data-idea-tab="gaps" onclick="switchDashIdeaTab('gaps')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white">Used Gaps</button>
+                </div>
+              </div>
+              <div id="dashIdeaPanel-next" class="space-y-2 text-xs">
+                <div id="dashNextQueue" class="space-y-2 text-xs max-h-72 overflow-y-auto"></div>
+              </div>
+              <div id="dashIdeaPanel-searches" class="hidden space-y-2 text-xs">
+                <div id="dashSearches" class="space-y-2 text-xs max-h-72 overflow-y-auto"></div>
+              </div>
+              <div id="dashIdeaPanel-gaps" class="hidden space-y-2 text-xs">
+                <div id="dashGaps" class="space-y-2 text-xs max-h-72 overflow-y-auto"></div>
+              </div>
             </div>
-            <div id="dashAchievementStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs"></div>
-            <div id="dashRecentFixes" class="space-y-2 text-xs"></div>
-          </div>
 
-          <!-- FOURTH SECTION: Recent Searches, Clicked Content Gaps & Recent Scripts -->
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div class="glass-card p-4 space-y-3">
-              <div class="flex items-center justify-between">
-                <div class="text-xs font-bold uppercase tracking-wider text-teal-300">Recent Searches</div>
-                <button onclick="showView('1')" class="text-[11px] text-zinc-400 hover:text-teal-300">+ Search</button>
+            <!-- Right: Insights & Momentum -->
+            <div class="lg:col-span-7 glass-card p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
+                <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Insights &amp; QA</span>
+                <div class="flex flex-wrap items-center gap-1 text-[11px]">
+                  <button data-insight-tab="chart" onclick="switchDashInsightTab('chart')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white subtab-active">Momentum</button>
+                  <button data-insight-tab="trending" onclick="switchDashInsightTab('trending')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white">Trending</button>
+                  <button data-insight-tab="qa" onclick="switchDashInsightTab('qa')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white">QA Impact</button>
+                  <button data-insight-tab="states" onclick="switchDashInsightTab('states')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white">States</button>
+                  <button id="dashInsightTabYtVids" data-insight-tab="ytvids" onclick="switchDashInsightTab('ytvids')" class="hidden px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white">Published</button>
+                </div>
               </div>
-              <div id="dashSearches" class="space-y-2 text-xs"></div>
-            </div>
-            <div class="glass-card p-4 space-y-3">
-              <div class="flex items-center justify-between">
-                <div class="text-xs font-bold uppercase tracking-wider text-emerald-300">Clicked Content Gaps</div>
-                <button onclick="showView('1')" class="text-[11px] text-zinc-400 hover:text-emerald-300">+ Gaps</button>
+              <div id="dashInsightPanel-chart">
+                <div id="dashChart" class="w-full h-64"></div>
               </div>
-              <div id="dashGaps" class="space-y-2 text-xs"></div>
-            </div>
-            <div class="glass-card p-4 space-y-3">
-              <div class="flex items-center justify-between">
-                <div class="text-xs font-bold uppercase tracking-wider text-amber-300">Recent Topics &amp; Scripts</div>
-                <button onclick="showView('3')" class="text-[11px] text-zinc-400 hover:text-amber-300">+ Script</button>
+              <div id="dashInsightPanel-trending" class="hidden space-y-2">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="text-zinc-500">Top videos from recent niche scans</span>
+                  <button onclick="showView('1')" class="text-teal-400 hover:text-teal-300">Scan More →</button>
+                </div>
+                <div id="dashTrendingVideos" class="space-y-2 max-h-64 overflow-y-auto text-xs"></div>
               </div>
-              <div id="dashTopics" class="space-y-2 text-xs"></div>
+              <div id="dashInsightPanel-qa" class="hidden space-y-3">
+                <div id="dashAchievementStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs"></div>
+                <div id="dashRecentFixes" class="space-y-2 text-xs max-h-48 overflow-y-auto"></div>
+              </div>
+              <div id="dashInsightPanel-states" class="hidden space-y-2">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="text-zinc-500">Tracked project lifecycle</span>
+                  <span id="dashStateCount" class="mono text-zinc-400">0 tracked</span>
+                </div>
+                <div id="dashProjectStates" class="space-y-2 text-xs max-h-64 overflow-y-auto"></div>
+              </div>
+              <div id="dashInsightPanel-ytvids" class="hidden space-y-2">
+                <div id="dashYtChannelVideos" class="space-y-2">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="text-zinc-500">Recent YouTube uploads</span>
+                    <span id="dashYtHandlePill" class="mono text-zinc-400"></span>
+                  </div>
+                  <div id="dashYtVideosGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto"></div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -314,7 +338,7 @@
         <div id="view-1" class="view hidden glass-card p-5 space-y-4">
           <div class="flex flex-col sm:flex-row gap-2">
             <input id="ctxInput" type="text" value="System Design" placeholder="Enter context (e.g. System Design, Redis, Kafka, LLM)" class="flex-1 px-3.5 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-sm focus:outline-none focus:border-teal-400" />
-            <button id="btnScanAll" onclick="runBox1()" class="px-5 py-2.5 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-sm hover:bg-teal-300">🔍 Scan Trends &amp; Content Gaps</button>
+            <button id="btnScanAll" onclick="runBox1()" class="px-5 py-2.5 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-sm hover:bg-teal-300">Scan Trends &amp; Gaps</button>
           </div>
           <div id="trendsRecentBar" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
           <div id="gapsRecentBar" class="flex flex-wrap items-center gap-1.5 text-[11px]"></div>
@@ -327,7 +351,7 @@
               <div class="font-bold text-sky-300 uppercase tracking-wider text-[11px]">2. Trending YouTube Videos</div>
               <ul id="videosList" class="space-y-1.5 text-zinc-300 max-h-[420px] overflow-y-auto"></ul>
             </div>
-            <div class="glass-card-inner p-3.5 space-y-2 border-emerald-500/30">
+            <div class="glass-card-inner p-3.5 space-y-2 ">
               <div class="font-bold text-emerald-300 uppercase tracking-wider text-[11px]">3. Missing Content &amp; Demand</div>
               <div id="gapsList" class="space-y-2.5 text-xs max-h-[420px] overflow-y-auto"></div>
             </div>
@@ -336,10 +360,10 @@
 
         <!-- VIEW 3: Script & Prompts + Auto Retention Badge -->
         <div id="view-3" class="view hidden glass-card p-5 space-y-4">
-          <div id="savedScriptsShelf" class="glass-card-inner p-3 space-y-2 border-teal-500/20">
+          <div id="savedScriptsShelf" class="glass-card-inner p-3 space-y-2 ">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300">📚 My Saved Scripts &amp; Projects (Never Lost Across Switches / Refresh)</span>
-              <button onclick="loadSavedProjects()" class="text-[11px] text-zinc-400 hover:text-teal-300">↻ Refresh</button>
+              <button onclick="loadSavedProjects(this)" class="text-[11px] text-zinc-400 hover:text-teal-300">↻ Refresh</button>
             </div>
             <div id="savedScriptsList" class="flex flex-wrap gap-2 text-xs text-zinc-400">Loading saved scripts...</div>
           </div>
@@ -380,10 +404,10 @@
 
         <!-- VIEW 5: Voiceover Sync -->
         <div id="view-5" class="view hidden glass-card p-5 space-y-4">
-          <div id="savedVoicesShelf" class="glass-card-inner p-3 space-y-2 border-teal-500/20">
+          <div id="savedVoicesShelf" class="glass-card-inner p-3 space-y-2 ">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300">🎙 Saved Scripts &amp; Voiceover Sessions</span>
-              <button onclick="loadSavedProjects()" class="text-[11px] text-zinc-400 hover:text-teal-300">↻ Refresh</button>
+              <button onclick="loadSavedProjects(this)" class="text-[11px] text-zinc-400 hover:text-teal-300">↻ Refresh</button>
             </div>
             <div id="savedVoicesList" class="flex flex-wrap gap-2 text-xs text-zinc-400">Loading saved voiceover sessions...</div>
           </div>
@@ -412,7 +436,7 @@
             <textarea id="lexiconInput" rows="4" placeholder="kubectl = kube control&#10;Nginx = engine x" class="w-full p-2 rounded bg-[#09090b] border border-white/10 text-zinc-200 mono text-[11px]"></textarea>
             <div class="flex items-center justify-between">
               <span class="text-[11px] text-zinc-500">Format: <code class="text-zinc-300">term = spoken pronunciation</code> (one per line)</span>
-              <button onclick="saveLexicon()" class="px-3 py-1 rounded bg-white/10 hover:bg-white/15 text-teal-300 text-[11px]">Save Lexicon</button>
+              <button onclick="saveLexicon(this)" class="px-3 py-1 rounded bg-white/10 hover:bg-white/15 text-teal-300 text-[11px]">Save Lexicon</button>
             </div>
           </details>
           <div id="voiceList" class="space-y-2 text-xs"></div>
@@ -421,16 +445,16 @@
         <!-- VIEW 6: Unified Render Studio (2-Step Single-Mode Rendering + Topic/Voiceover Preview + 3-Engine Comparison) -->
         <div id="view-6" class="view hidden glass-card p-5 space-y-4">
           <!-- Saved Topics & Synced Voiceovers Picker -->
-          <div id="renderSavedShelf" class="glass-card-inner p-3 space-y-2 border-teal-500/20 text-xs">
+          <div id="renderSavedShelf" class="glass-card-inner p-3 space-y-2 text-xs">
             <div class="flex items-center justify-between">
               <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300">📚 Select Ready Topic / Project (Script &amp; Synced Voiceovers)</span>
-              <button onclick="loadSavedProjects()" class="text-[11px] text-zinc-400 hover:text-teal-300">↻ Refresh</button>
+              <button onclick="loadSavedProjects(this)" class="text-[11px] text-zinc-400 hover:text-teal-300">↻ Refresh</button>
             </div>
             <div id="renderSavedList" class="flex flex-wrap gap-2 text-xs text-zinc-400">Loading saved projects...</div>
           </div>
 
           <!-- Selected Topic + Scene & Voiceover Blueprint Before Rendering -->
-          <div id="renderQueueCard" class="hidden glass-card-inner p-3.5 space-y-2.5 border-sky-500/25 text-xs">
+          <div id="renderQueueCard" class="hidden glass-card-inner p-3.5 space-y-2.5 text-xs">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div class="min-w-0">
                 <div class="text-[10px] uppercase font-bold text-sky-300">Ready To Render Under Topic</div>
@@ -444,7 +468,7 @@
             </details>
           </div>
 
-          <div class="glass-card-inner p-4 space-y-3.5 text-xs border-teal-500/20">
+          <div class="glass-card-inner p-4 space-y-3.5 text-xs ">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <div class="text-sm font-bold text-teal-300">Render Studio — 2-Step Single-Mode Export</div>
@@ -518,9 +542,9 @@
             </div>
           </details>
           <div id="renderPreview" class="grid grid-cols-1 gap-4"></div>
-          <div id="renderComparisonSection" class="hidden glass-card-inner p-4 space-y-3 border-violet-500/30">
+          <div id="renderComparisonSection" class="hidden glass-card-inner p-4 space-y-3 ">
             <div class="flex items-center justify-between">
-              <div class="text-xs font-extrabold uppercase tracking-wider text-violet-300">⚖️ Engine Look Comparison (hyperframes vs revideo vs inhouse_animated)</div>
+              <div class="text-xs font-extrabold uppercase tracking-wider text-violet-300">Engine Look Comparison</div>
               <span class="text-[11px] text-zinc-400">Saved per engine — switch &amp; compare outputs side-by-side</span>
             </div>
             <div id="renderComparisonGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
@@ -539,7 +563,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <input id="qaUploadFile" type="file" accept="video/mp4" class="hidden" onchange="uploadVideoForCritic()" />
-              <button onclick="document.getElementById('qaUploadFile').click()" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-xs">⬆ Upload Video for Critic</button>
+              <button id="btnUploadCritic" onclick="document.getElementById('qaUploadFile').click()" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-xs">⬆ Upload Video for Critic</button>
             </div>
             <div id="qaVideoPreview"></div>
           </div>
@@ -547,7 +571,7 @@
           <div class="flex flex-wrap gap-2">
             <button id="btnRunCritic" onclick="runCritic()" class="px-4 py-2 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs hover:bg-amber-300">1. Run Critic AI Check</button>
             <button id="btnRunFixer" onclick="runFixer()" disabled class="px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-semibold text-xs opacity-40 cursor-not-allowed">2. Run Fixer Agent</button>
-            <button id="btnApproveUnlock" onclick="approveProject()" disabled class="px-4 py-2 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs opacity-40 cursor-not-allowed">3. Approve &amp; Unlock Publish</button>
+            <button id="btnApproveUnlock" onclick="approveProject(this)" disabled class="px-4 py-2 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs opacity-40 cursor-not-allowed">3. Approve &amp; Unlock Publish</button>
           </div>
           <div id="criticOutput" class="space-y-3 text-xs"></div>
         </div>
@@ -560,8 +584,8 @@
               <p class="text-xs text-zinc-400">Preview mobile/desktop truncation, copy auto-chapters, and download your complete ZIP pack.</p>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button onclick="loadPackagePreview()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-200 text-xs">↻ Load Project</button>
-              <button onclick="saveAndApprovePackage()" class="px-3.5 py-1.5 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs hover:bg-emerald-300">✅ Save &amp; Approve</button>
+              <button onclick="loadPackagePreview(this)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-200 text-xs">↻ Load Project</button>
+              <button onclick="saveAndApprovePackage(this)" class="px-3.5 py-1.5 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs hover:bg-emerald-300">✅ Save &amp; Approve</button>
               <a id="exportZipBtn" href="#" class="hidden px-3.5 py-1.5 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-xs hover:bg-teal-300">📦 Download Export Pack (.zip)</a>
             </div>
           </div>
@@ -603,15 +627,15 @@
               </div>
               <div id="feedSimCard" class="rounded-xl p-3 bg-[#0f0f0f] text-white border border-white/10 space-y-2 transition-all">
                 <div class="aspect-video rounded-lg bg-gradient-to-br from-[#07080c] via-[#0e222a] to-[#07080c] border border-teal-400/30 flex flex-col items-center justify-center p-3 text-center relative overflow-hidden">
-                  <div id="feedSimThumbBadge" class="text-[10px] mono uppercase tracking-widest text-teal-300 mb-1">DISTRIBUTEDCRAFT</div>
+                  <div id="feedSimThumbBadge" class="text-[10px] mono uppercase tracking-widest text-teal-300 mb-1">CRAFTSTUDIO</div>
                   <div id="feedSimThumbTitle" class="text-sm font-extrabold text-white leading-tight line-clamp-2">System Design</div>
                   <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[10px] mono text-white">02:00</span>
                 </div>
                 <div class="flex gap-2.5 items-start">
-                  <div class="w-8 h-8 rounded-full bg-teal-400/20 border border-teal-400/50 flex items-center justify-center text-xs font-bold text-teal-300 shrink-0">DC</div>
+                  <div id="feedSimChannelInitials" class="w-8 h-8 rounded-full bg-teal-500/15 border border-white/15 flex items-center justify-center text-xs font-bold text-teal-300 shrink-0">CS</div>
                   <div class="min-w-0">
                     <div id="feedSimTitle" class="font-semibold text-xs leading-snug break-words">Your YouTube Title</div>
-                    <div id="feedSimMeta" class="text-[11px] opacity-65 mt-0.5">DistributedCraft • 12K views • 2 hours ago</div>
+                    <div id="feedSimMeta" class="text-[11px] opacity-65 mt-0.5">Your Channel • Preview</div>
                   </div>
                 </div>
               </div>
@@ -637,7 +661,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <input id="seoUploadFile" type="file" accept="video/mp4" class="hidden" onchange="uploadForSeo()" />
-              <button onclick="document.getElementById('seoUploadFile').click()" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-xs">⬆ Upload Video to Review</button>
+              <button id="btnUploadSeo" onclick="document.getElementById('seoUploadFile').click()" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-xs">⬆ Upload Video to Review</button>
               <button id="btnRunSeo" onclick="runSeoSuggest()" class="px-4 py-1.5 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-xs hover:bg-teal-300">💡 Suggest Topic, Title &amp; Description</button>
             </div>
             <div id="seoVideoPreview"></div>
@@ -669,8 +693,8 @@
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <input id="thumbUploadFile" type="file" accept="video/mp4" class="hidden" onchange="uploadForThumbs()" />
-              <button onclick="document.getElementById('thumbUploadFile').click()" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-xs">⬆ Upload Video</button>
-              <button onclick="runThumbnailStudio()" class="px-4 py-1.5 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs hover:bg-amber-300">✨ Generate New Set of 3 Thumbnails</button>
+              <button id="btnUploadThumbs" onclick="document.getElementById('thumbUploadFile').click()" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-xs">⬆ Upload Video</button>
+              <button id="btnRunThumbs" onclick="runThumbnailStudio()" class="px-4 py-1.5 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs hover:bg-amber-300">✨ Generate New Set of 3 Thumbnails</button>
             </div>
           </div>
           <div id="thumbsOutput" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs"></div>
@@ -679,12 +703,12 @@
         <!-- VIEW: Rapid Media Tools (Auto-Captioner, Ratio Converter, AI Voice Studio) -->
         <div id="view-tools" class="view hidden space-y-4">
           <div class="glass-card p-4">
-            <div class="text-sm font-bold text-teal-300">🧰 Rapid Media Tools (Auto-Captioner • Ratio Converter • AI Voice Studio)</div>
+            <div class="text-sm font-bold text-teal-300">Rapid Media Tools</div>
             <p class="text-xs text-zinc-400 mt-0.5">Standalone utilities ported from AI Content Studio — free local Whisper/FFmpeg/Edge-TTS or your Gemini API key.</p>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
             <!-- 1. Auto-Captioner -->
-            <div class="glass-card p-4 flex flex-col space-y-3 border-sky-500/25">
+            <div class="glass-card p-4 flex flex-col space-y-3 ">
               <div>
                 <div class="text-xs font-bold text-sky-300 uppercase tracking-wider">1. Auto-Captioner</div>
                 <div class="text-[11px] text-zinc-400">Burn word-highlighted subtitles onto any MP4</div>
@@ -716,7 +740,7 @@
             </div>
 
             <!-- 2. Ratio Converter -->
-            <div class="glass-card p-4 flex flex-col space-y-3 border-fuchsia-500/25">
+            <div class="glass-card p-4 flex flex-col space-y-3 ">
               <div>
                 <div class="text-xs font-bold text-fuchsia-300 uppercase tracking-wider">2. Ratio Converter</div>
                 <div class="text-[11px] text-zinc-400">Reframe MP4 cleanly for Reels, YouTube or Square</div>
@@ -748,7 +772,7 @@
             </div>
 
             <!-- 3. AI Voice Studio -->
-            <div class="glass-card p-4 flex flex-col space-y-3 border-amber-500/25">
+            <div class="glass-card p-4 flex flex-col space-y-3 ">
               <div>
                 <div class="text-xs font-bold text-amber-300 uppercase tracking-wider">3. AI Voice (TTS)</div>
                 <div class="text-[11px] text-zinc-400">Free Edge-TTS or Gemini Studio voices + lexicon</div>
@@ -806,8 +830,8 @@
               <p class="text-xs text-zinc-400">Predicts 3s hook hold, drop-off timestamps, and auto-rewrites weak openings before rendering.</p>
             </div>
             <div class="flex gap-2">
-              <button onclick="runRetentionSim()" class="px-3.5 py-2 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs">Simulate Retention</button>
-              <button onclick="runRetentionAutofix()" class="px-3.5 py-2 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs">✨ 1-Click Auto-Fix</button>
+              <button onclick="runRetentionSim(this)" class="px-3.5 py-2 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs">Simulate Retention</button>
+              <button onclick="runRetentionAutofix(this)" class="px-3.5 py-2 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs">✨ 1-Click Auto-Fix</button>
             </div>
           </div>
           <textarea id="retentionScriptInput" rows="5" placeholder="Paste any draft script here (or leave blank to evaluate your active Script &amp; Prompts project)..." class="w-full p-3 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100"></textarea>
@@ -821,7 +845,7 @@
               <div class="text-sm font-bold text-sky-300">Activity Vault</div>
               <div id="activitiesMeta" class="text-xs text-zinc-400 mt-0.5">Loading...</div>
             </div>
-            <button onclick="loadActivities()" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs text-sky-300 hover:bg-white/10">↻ Refresh</button>
+            <button onclick="loadActivities(this)" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs text-sky-300 hover:bg-white/10">↻ Refresh</button>
           </div>
           <div id="activitiesList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs"></div>
         </div>
@@ -832,22 +856,22 @@
           <div class="glass-card p-5 space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
               <div>
-                <div class="text-sm font-extrabold text-amber-300">⚡ Pipeline Runs (Background Automation Monitor)</div>
+                <div class="text-sm font-extrabold text-amber-300">Pipeline Runs</div>
                 <p class="text-zinc-400 mt-0.5">8-stage pipeline: Script → Visuals → Voiceover → Render → Critic QA → Auto Fixer → Title &amp; SEO → Thumbnails (3×).</p>
               </div>
               <div class="flex items-center gap-2 shrink-0">
                 <button onclick="openCreateModal('automate')" class="px-3.5 py-1.5 rounded-lg bg-amber-400 text-zinc-950 font-bold hover:bg-amber-300">+ New Automated Video</button>
-                <button onclick="loadJobs()" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-zinc-200 hover:bg-white/10">↻ Refresh</button>
+                <button onclick="loadJobs(this)" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-zinc-200 hover:bg-white/10">↻ Refresh</button>
               </div>
             </div>
             <div id="jobsList" class="space-y-4"></div>
           </div>
 
           <!-- Separate Box 1: Step-by-Step Execution Logs -->
-          <div id="jobLogsBox" class="hidden glass-card p-5 space-y-3 border-teal-500/25">
+          <div id="jobLogsBox" class="hidden glass-card p-5 space-y-3 ">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-2.5">
               <div>
-                <div class="text-sm font-extrabold text-teal-300">📋 Step-by-Step Execution Logs</div>
+                <div class="text-sm font-extrabold text-teal-300">Step-by-Step Execution Logs</div>
                 <div id="jobLogsSubtitle" class="text-[11px] text-zinc-400">Live logs stream into each step as it runs — expand any step below</div>
               </div>
               <div id="jobLogStepTabs" class="flex flex-wrap gap-1.5"></div>
@@ -856,7 +880,7 @@
           </div>
 
           <!-- Separate Box 2: Preview Box (Videos, Title/SEO & Thumbnails) -->
-          <div id="jobPreviewBox" class="hidden glass-card p-5 space-y-4 border-emerald-500/25">
+          <div id="jobPreviewBox" class="hidden glass-card p-5 space-y-4 ">
             <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
               <div>
                 <div class="text-sm font-extrabold text-emerald-300">🎬 Preview &amp; Export Box</div>
@@ -869,11 +893,11 @@
 
         <!-- VIEW: Video Reverse-Engineer & Analyzer (YouTube / Instagram / MP4) -->
         <div id="view-analyzer" class="view hidden space-y-5 text-xs pb-8">
-          <div class="glass-card p-5 space-y-4 border-teal-500/25">
+          <div class="glass-card p-5 space-y-4 ">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
                 <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/25 text-[10px] font-bold uppercase tracking-wider mb-1.5">
-                  🔍 Reference Reverse-Engineering
+                  Reference Reverse-Engineering
                 </div>
                 <h3 class="text-xl font-extrabold text-white tracking-tight">Video Analyzer (YouTube, Instagram Reels &amp; MP4)</h3>
                 <p class="text-zinc-400 mt-0.5">Paste any YouTube or Instagram link (or upload an MP4) to extract keyframes, speech transcript, pacing/cuts, visual components, and inferred motion / animation stack.</p>
@@ -915,7 +939,7 @@
 
         <!-- VIEW: Simple YouTube Video (Explainroo Engine) -->
         <div id="view-simple" class="view hidden space-y-5 text-xs pb-8">
-          <div class="glass-card p-5 space-y-4 border-teal-500/25">
+          <div class="glass-card p-5 space-y-4 ">
             <div class="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-3">
               <div>
                 <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/25 text-[10px] font-bold uppercase tracking-wider mb-1.5">
@@ -1010,7 +1034,7 @@
 
             <div id="simpleStatusBox" class="hidden p-3 rounded-lg bg-[#09090b] border border-teal-500/30 text-teal-200 mono text-[11px]"></div>
 
-            <div id="simpleLivePanel" class="hidden glass-card-inner p-3.5 space-y-2.5 border border-teal-500/30">
+            <div id="simpleLivePanel" class="hidden glass-card-inner p-3.5 space-y-2.5 border ">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
                   <span id="simpleLiveSpinner" class="inline-block w-3 h-3 rounded-full border-2 border-teal-400 border-t-transparent animate-spin"></span>
@@ -1040,7 +1064,7 @@
             </details>
           </div>
 
-          <div id="simpleResultBox" class="hidden glass-card p-5 space-y-4 border-emerald-500/30"></div>
+          <div id="simpleResultBox" class="hidden glass-card p-5 space-y-4 "></div>
 
           <div class="glass-card p-5 space-y-4">
             <div class="flex items-center justify-between">
@@ -1048,7 +1072,7 @@
                 <h3 class="text-sm font-bold text-white">📚 Saved &amp; Sample Simple Videos (Explainroo)</h3>
                 <p class="text-[11px] text-zinc-400 mt-0.5">Preview/download your generated videos or load an Explainroo starter sample straight into the studio.</p>
               </div>
-              <button onclick="loadSimpleHistory()" class="px-2.5 py-1 rounded bg-white/5 hover:bg-white/10 text-[11px] text-zinc-300">↻ Refresh</button>
+              <button onclick="loadSimpleHistory(this)" class="px-2.5 py-1 rounded bg-white/5 hover:bg-white/10 text-[11px] text-zinc-300">↻ Refresh</button>
             </div>
             <div id="simpleHistoryList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-[11px] text-zinc-400">
               Loading saved videos...
@@ -1063,7 +1087,7 @@
         <!-- VIEW: Platform Settings & APIs -->
         <div id="view-settings" class="view hidden space-y-5 text-xs pb-8">
           <!-- Page Header -->
-          <div class="glass-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border-teal-500/20">
+          <div class="glass-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 ">
             <div>
               <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/25 text-[10px] font-bold uppercase tracking-wider mb-2">
                 🛡️ System Configuration
@@ -1075,21 +1099,21 @@
               <div class="flex items-center gap-1.5 bg-[#09090b] border border-white/10 rounded-lg px-3 py-1.5">
                 <span class="text-[11px] text-zinc-400">Workspace Token</span>
                 <input id="userTokenInput" type="text" placeholder="e.g. dc_nitanshu" class="bg-transparent text-xs text-teal-300 w-28 focus:outline-none mono" />
-                <button onclick="applyToken()" class="text-[11px] px-2.5 py-0.5 rounded-md bg-white/10 text-white font-semibold hover:bg-white/20">Switch</button>
+                <button onclick="applyToken(this)" class="text-[11px] px-2.5 py-0.5 rounded-md bg-white/10 text-white font-semibold hover:bg-white/20">Switch</button>
               </div>
               <span id="settingsSaveFeedback" class="hidden text-emerald-400 font-semibold">✓ Saved</span>
-              <button onclick="saveSettings()" class="px-5 py-2.5 rounded-lg bg-teal-400 text-zinc-950 font-bold text-xs hover:bg-teal-300 shadow-[0_0_18px_rgba(45,212,191,0.25)]">
+              <button onclick="saveSettings(this)" class="px-5 py-2.5 rounded-lg bg-teal-400 text-zinc-950 font-bold text-xs hover:bg-teal-300 shadow-[0_0_18px_rgba(45,212,191,0.25)]">
                 💾 Save Configuration
               </button>
             </div>
           </div>
 
           <!-- 1. Engine Health Diagnostics -->
-          <div class="glass-card p-5 space-y-4 border-teal-500/25">
+          <div class="glass-card p-5 space-y-4 ">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
               <div>
                 <div class="text-sm font-extrabold text-white uppercase tracking-wider flex items-center gap-2">
-                  <span>🩺 Engine Health Diagnostics</span>
+                  <span>Engine Health Diagnostics</span>
                   <span id="healthSummaryBadge" class="text-[11px] mono px-2 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-teal-300">— / — Ready</span>
                 </div>
                 <p class="text-zinc-400 mt-1">Verify local $0 engines (Ollama, Edge-TTS, Whisper, FFmpeg GPU, HyperFrames, Revideo, Explainroo, yt-dlp) and connected APIs in 1 click.</p>
@@ -1104,11 +1128,11 @@
           </div>
 
           <!-- 2. Free-Tier Essentials -->
-          <div class="glass-card p-5 space-y-5 border-emerald-500/25">
+          <div class="glass-card p-5 space-y-5 ">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/10">
               <div>
                 <div class="flex items-center gap-2">
-                  <span class="text-sm font-extrabold text-white uppercase tracking-wider">🔑 Free-Tier Essentials</span>
+                  <span class="text-sm font-extrabold text-white uppercase tracking-wider">Free-Tier Essentials</span>
                   <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold uppercase">$0 • No Credit Card Required</span>
                 </div>
                 <p class="text-zinc-400 mt-1">Stored per token securely and masked. Pair these free keys with Ollama, Edge-TTS, HyperFrames &amp; Explainroo for $0/mo production.</p>
@@ -1156,7 +1180,7 @@
             <!-- Free Channel OAuth Sub-section -->
             <div class="pt-4 border-t border-white/10 space-y-3">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                <div class="font-bold text-zinc-200 uppercase tracking-wider text-[11px]">📡 Channel OAuth Credentials (Free — Analytics &amp; Publishing)</div>
+                <div class="font-bold text-zinc-200 uppercase tracking-wider text-[11px]">Channel OAuth Credentials</div>
                 <span class="text-[10px] mono text-teal-300">Callback: /api/social/youtube/callback</span>
               </div>
               <div class="p-2.5 rounded-lg bg-[#09090b] border border-white/10 text-[11px] text-zinc-400">
@@ -1190,11 +1214,11 @@
           </div>
 
           <!-- 3. Optional Pro Cinema & Cloud Billing -->
-          <div class="glass-card p-5 space-y-4 border-amber-500/25">
+          <div class="glass-card p-5 space-y-4 ">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/10">
               <div>
                 <div class="flex items-center gap-2">
-                  <span class="text-sm font-extrabold text-white uppercase tracking-wider">✨ Optional Pro Cinema &amp; Cloud Billing</span>
+                  <span class="text-sm font-extrabold text-white uppercase tracking-wider">Optional Pro Cinema &amp; Cloud Billing</span>
                   <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold uppercase">Optional • Paid Providers</span>
                 </div>
                 <p class="text-zinc-400 mt-1">Only needed if you want cloud AI-generated video clips (Veo 3 / Kling) instead of free local HyperFrames / Explainroo &amp; stock.</p>
@@ -1221,7 +1245,7 @@
           </div>
 
           <!-- 4. Local-First Mode & API Credit Guard -->
-          <div class="glass-card p-5 space-y-5 border-teal-500/25">
+          <div class="glass-card p-5 space-y-5 ">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/10">
               <div>
                 <div class="flex items-center gap-2">
@@ -1233,7 +1257,7 @@
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <label class="glass-card-inner p-4 flex items-start justify-between gap-3 cursor-pointer hover:border-teal-500/35">
+              <label class="glass-card-inner p-4 flex items-start justify-between gap-3 cursor-pointer hover:">
                 <div>
                   <div class="font-bold text-white">Local-First Cascade (Ollama First)</div>
                   <div class="text-[11px] text-zinc-400 mt-1">When ON: tries free local Ollama first and escalates to Google AI Studio only if Ollama is offline. When OFF: uses Google AI Studio first.</div>
@@ -1241,7 +1265,7 @@
                 <input id="localFirstToggle" type="checkbox" checked class="mt-1 h-4 w-4 accent-teal-400 shrink-0" />
               </label>
 
-              <label class="glass-card-inner p-4 flex items-start justify-between gap-3 cursor-pointer hover:border-teal-500/35">
+              <label class="glass-card-inner p-4 flex items-start justify-between gap-3 cursor-pointer hover:">
                 <div>
                   <div class="font-bold text-white">Smart Response Cache ($0 Repeat Hits)</div>
                   <div class="text-[11px] text-zinc-400 mt-1">Caches identical LLM prompts for 24 hours so retries and re-runs return instantly without spending API quota.</div>
@@ -1288,57 +1312,108 @@
           </div>
 
           <div class="flex justify-end">
-            <button onclick="saveSettings()" class="px-6 py-2.5 rounded-lg bg-teal-400 text-zinc-950 font-bold text-xs hover:bg-teal-300 shadow-[0_0_20px_rgba(45,212,191,0.3)]">
+            <button onclick="saveSettings(this)" class="px-6 py-2.5 rounded-lg bg-teal-400 text-zinc-950 font-bold text-xs hover:bg-teal-300 shadow-[0_0_20px_rgba(45,212,191,0.3)]">
               💾 Save Configuration
             </button>
           </div>
         </div>
 
       </section>
-
-      <!-- Right 4 cols: Live Agent Log (Hidden on Dashboard) -->
-      <aside id="agentLogAside" class="hidden xl:col-span-4 glass-card p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <div class="text-xs font-bold uppercase tracking-wider text-teal-300">Live Agent Activity</div>
-          <span class="text-[10px] mono text-zinc-500">real-time</span>
-        </div>
-        <div id="agentLog" class="text-xs mono space-y-1.5 max-h-[560px] overflow-y-auto text-zinc-300"></div>
-      </aside>
     </main>
   </div>
 
-  <!-- Quick Launch Modal (Create Project • Create YouTube Video • Automate YouTube Video) -->
+  <!-- Slide-Over Live Agent Activity Drawer (Hidden by default) -->
+  <div id="agentLogBackdrop" onclick="toggleAgentLogDrawer(false)" class="hidden fixed inset-0 z-30 bg-black/60"></div>
+  <aside id="agentLogAside" class="fixed inset-y-0 right-0 z-40 w-80 sm:w-96 bg-[#0d0d11] border-l border-white/[0.08] p-4 flex flex-col gap-3 shadow-2xl transform translate-x-full transition-transform duration-200">
+    <div class="flex items-center justify-between border-b border-white/[0.07] pb-3">
+      <div>
+        <div class="text-xs font-semibold uppercase tracking-wider text-zinc-200">Activity Log</div>
+        <div class="text-[11px] text-zinc-500">Real-time actions &amp; API events</div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="document.getElementById('agentLog').innerHTML=''" class="text-[11px] px-2 py-1 rounded bg-white/[0.04] hover:bg-white/10 text-zinc-400">Clear</button>
+        <button onclick="toggleAgentLogDrawer(false)" class="p-1.5 rounded text-zinc-400 hover:text-white hover:bg-white/10" aria-label="Close logs">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="agentLog" class="flex-1 text-xs mono space-y-1.5 overflow-y-auto text-zinc-300"></div>
+  </aside>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 w-80 max-w-[calc(100vw-2.5rem)] pointer-events-none"></div>
+
+  <!-- Unified + New Video Modal (3 Clear Paths -> Focused Form) -->
   <div id="quickLaunchModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="glass-card w-full max-w-lg p-6 space-y-4 border-teal-500/35 shadow-2xl">
-      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+    <div class="glass-card w-full max-w-xl p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-white/[0.08] pb-3">
         <div>
-          <h3 id="qlTitle" class="text-base font-extrabold text-white">Create Video</h3>
-          <p id="qlSubtitle" class="text-xs text-zinc-400 mt-0.5"></p>
+          <h3 id="qlTitle" class="text-base font-semibold text-white">New Video</h3>
+          <p id="qlSubtitle" class="text-xs text-zinc-400 mt-0.5">Choose how you want to create your video</p>
         </div>
-        <button onclick="closeCreateModal()" class="text-zinc-400 hover:text-white text-sm px-2 py-1 rounded bg-white/5">✕</button>
+        <button onclick="closeCreateModal()" class="text-zinc-400 hover:text-white p-1.5 rounded-lg hover:bg-white/5" aria-label="Close modal">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
 
-      <div class="space-y-3 text-xs">
+      <!-- Mode: Chooser (3 Clear Doors) -->
+      <div id="qlChooserBody" class="grid grid-cols-1 gap-2.5 text-xs">
+        <button onclick="pickLaunchPath('simple')" class="text-left glass-card-inner p-4 hover:border-teal-500/50 transition flex items-start justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="font-semibold text-white text-sm">Quick 2D Explainer</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/15 text-teal-300 border border-teal-500/30 font-medium">Recommended</span>
+            </div>
+            <p class="text-zinc-400 leading-relaxed">Enter a topic or notes and get a narrated 2D diagram video end-to-end with Explainroo + Whisper sync.</p>
+          </div>
+          <span class="text-zinc-500 mt-1">→</span>
+        </button>
+        <button onclick="pickLaunchPath('video')" class="text-left glass-card-inner p-4 hover:border-white/25 transition flex items-start justify-between gap-3">
+          <div class="space-y-1">
+            <span class="font-semibold text-white text-sm">Studio Pipeline Video</span>
+            <p class="text-zinc-400 leading-relaxed">Full control over research, script, voiceover, HyperFrames / Revideo render, Critic QA, and publishing.</p>
+          </div>
+          <span class="text-zinc-500 mt-1">→</span>
+        </button>
+        <button onclick="pickLaunchPath('analyzer')" class="text-left glass-card-inner p-4 hover:border-white/25 transition flex items-start justify-between gap-3">
+          <div class="space-y-1">
+            <span class="font-semibold text-white text-sm">Clone from YouTube / Reel URL</span>
+            <p class="text-zinc-400 leading-relaxed">Analyze pacing, transcript, and visual style of a reference video, then recreate it cleanly.</p>
+          </div>
+          <span class="text-zinc-500 mt-1">→</span>
+        </button>
+        <div class="pt-1 flex items-center justify-between text-[11px] text-zinc-500">
+          <span>Starting a multi-video series?</span>
+          <button onclick="pickLaunchPath('project')" class="text-zinc-300 hover:text-teal-400">Create empty project →</button>
+        </div>
+      </div>
+
+      <!-- Mode: Form (Studio Step-by-Step / Automated / Empty Project) -->
+      <div id="qlFormBody" class="hidden space-y-3 text-xs">
+        <div id="qlPipelineModeToggle" class="flex items-center gap-1 p-1 rounded-lg bg-[#09090b] border border-white/[0.08]">
+          <button id="qlModeEditorBtn" onclick="openCreateModal('video')" class="flex-1 py-1.5 rounded-md text-xs font-medium transition">Step-by-Step Editor</button>
+          <button id="qlModeAutoBtn" onclick="openCreateModal('automate')" class="flex-1 py-1.5 rounded-md text-xs font-medium transition">Auto Run in Background</button>
+        </div>
         <div>
-          <label id="qlNameLabel" class="block font-semibold text-zinc-300 mb-1">Topic / Project Name</label>
-          <input id="qlNameInput" type="text" placeholder="e.g. System Design Flavors or Kafka Partitioning" class="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400" />
+          <label id="qlNameLabel" class="block font-medium text-zinc-300 mb-1">Topic / Project Name</label>
+          <input id="qlNameInput" type="text" placeholder="e.g. Kafka Partitioning Explained" class="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400" />
         </div>
         <div id="qlContextWrap">
-          <label class="block font-semibold text-zinc-300 mb-1">Niche / Focus Angle</label>
+          <label class="block font-medium text-zinc-300 mb-1">Niche / Focus Angle</label>
           <input id="qlAngleInput" type="text" placeholder="e.g. System Design • Visual architecture walkthrough" class="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400" />
         </div>
         <div id="qlVideoOpts" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label class="block font-semibold text-zinc-300 mb-1">Render Engine</label>
+            <label class="block font-medium text-zinc-300 mb-1">Visual Style</label>
             <select id="qlEngineSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10">
-              <option value="hyperframes" selected>hyperframes (HTML + GSAP)</option>
-              <option value="revideo">revideo (TS Scene2D)</option>
-              <option value="comfyui_wan22">comfyui_wan22 (Wan 2.2 ComfyUI)</option>
-              <option value="inhouse_animated">inhouse_animated (2.5D CPU)</option>
+              <option value="hyperframes" selected>Motion Graphics Web (HyperFrames)</option>
+              <option value="revideo">Animated Scene Canvas (Revideo)</option>
+              <option value="comfyui_wan22">AI Generated Video (Wan 2.2)</option>
+              <option value="inhouse_animated">Fast 2.5D CPU Animator</option>
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-zinc-300 mb-1">Platform Output</label>
+            <label class="block font-medium text-zinc-300 mb-1">Platform Output</label>
             <select id="qlPlatformSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10">
               <option value="both" selected>YouTube (16:9) + Reel (9:16)</option>
               <option value="youtube">YouTube Video (16:9)</option>
@@ -1346,7 +1421,7 @@
             </select>
           </div>
           <div>
-            <label class="block font-semibold text-zinc-300 mb-1">Target Duration</label>
+            <label class="block font-medium text-zinc-300 mb-1">Target Duration</label>
             <select id="qlDurationSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10">
               <option value="1">~1 min (Shorts / Reels)</option>
               <option value="2" selected>~2 min (Explainer)</option>
@@ -1357,16 +1432,19 @@
         <div id="qlProgressBox" class="hidden glass-card-inner p-3 space-y-1.5 mono text-xs"></div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-2 border-t border-white/10">
-        <button onclick="closeCreateModal()" class="px-4 py-2 rounded-lg bg-white/5 text-zinc-300 text-xs hover:bg-white/10">Cancel</button>
-        <button id="qlSubmitBtn" onclick="submitCreateModal()" class="px-5 py-2 rounded-lg bg-teal-400 text-zinc-950 font-bold text-xs hover:bg-teal-300">Start</button>
+      <div id="qlFooter" class="hidden flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
+        <button onclick="openCreateModal('choose')" class="px-3 py-2 rounded-lg text-zinc-400 text-xs hover:text-white">← Back</button>
+        <div class="flex items-center gap-2">
+          <button onclick="closeCreateModal()" class="px-4 py-2 rounded-lg bg-white/5 text-zinc-300 text-xs hover:bg-white/10">Cancel</button>
+          <button id="qlSubmitBtn" onclick="submitCreateModal()" class="px-5 py-2 rounded-lg bg-teal-500 text-zinc-950 font-semibold text-xs hover:bg-teal-400">Start</button>
+        </div>
       </div>
     </div>
   </div>
 
   <!-- GPU / RAM Confirmation Dialog Before Scene Generation or Final Rendering -->
   <div id="renderConfirmModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="glass-card w-full max-w-md p-6 space-y-4 border-amber-500/40 shadow-2xl">
+    <div class="glass-card w-full max-w-md p-6 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between border-b border-white/10 pb-3">
         <div>
           <h3 class="text-base font-extrabold text-amber-300">⚠️ Confirm Scene Generation &amp; Render</h3>
@@ -1383,56 +1461,179 @@
   </div>
 
   <script>
+    const PRIMARY_NAV = [
+      { id: "dashboard", label: "Home", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>' },
+      { id: "studio", label: "Studio Pipeline", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>' },
+      { id: "simple", label: "Quick Explainer", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>' },
+      { id: "analyzer", label: "Video Analyzer", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>' },
+      { id: "tools", label: "Creator Tools", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>' },
+      { id: "settings", label: "Settings", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>' }
+    ];
     const PIPELINE_MODS = [
-      { id: "1", label: "🔍 Trends & Content Gaps" },
-      { id: "3", label: "✍️ Script & Prompts" },
-      { id: "5", label: "🎙 Voiceover Sync" },
-      { id: "6", label: "🎞 Render Studio (16:9 / 9:16)" },
-      { id: "7", label: "🧪 Critic & Fixer" },
-      { id: "8", label: "🚀 Publish & Memory" }
+      { id: "1", label: "Research & Gaps" },
+      { id: "3", label: "Script & Prompts" },
+      { id: "5", label: "Voiceover Sync" },
+      { id: "6", label: "Render Studio" },
+      { id: "7", label: "Critic & Fixer" },
+      { id: "8", label: "Publish & Pack" }
     ];
     const TOOL_MODS = [
-      { id: "jobs", label: "⚡ Pipeline Runs" },
-      { id: "simple", label: "🎬 Simple YouTube Video" },
-      { id: "analyzer", label: "🔍 Video Analyzer" },
-      { id: "tools", label: "🧰 Auto-Caption, Ratio & Voice" },
-      { id: "retention", label: "⚡ Retention Lab" },
-      { id: "7", label: "🧪 Critic & Fixer" },
-      { id: "seo", label: "💡 Title & SEO Suggester" },
-      { id: "thumbs", label: "🖼 Thumbnail Studio (3×)" },
-      { id: "activities", label: "📜 Activity Vault" },
-      { id: "settings", label: "⚙️ Settings & APIs" }
+      { id: "tools", label: "Media Tools" },
+      { id: "retention", label: "Retention Lab" },
+      { id: "seo", label: "Title & SEO" },
+      { id: "thumbs", label: "Thumbnails (3×)" },
+      { id: "activities", label: "Activity History" }
     ];
+    const VIEW_TITLES = {
+      dashboard: "Home",
+      jobs: "Pipeline Runs",
+      simple: "Quick Explainer",
+      analyzer: "Video Analyzer",
+      settings: "Settings",
+      "1": "Research & Content Gaps",
+      "3": "Script & Prompts",
+      "5": "Voiceover Sync",
+      "6": "Render Studio",
+      "7": "Critic & Fixer QA",
+      "8": "Publish & Export Pack",
+      tools: "Creator Tools — Media Utilities",
+      retention: "Creator Tools — Retention Lab",
+      seo: "Creator Tools — Title & SEO",
+      thumbs: "Creator Tools — Thumbnail Studio",
+      activities: "Creator Tools — Activity History"
+    };
 
     let currentView = "dashboard";
+    let lastPipelineStep = "1";
+    let agentLogOpen = false;
     let state = { context: "System Design", trends: [], videos: [], gaps: [], usedGapTitles: new Set(), usedSearchContexts: new Set(), plan: null, voiceSegments: [], clipItems: [], engineRenders: [], scenesGenerated: false, scenesAspect: "16:9", scenesEngine: "hyperframes", issues: [], plannedFixes: [], qaSlug: "", sourceUrl: "", sourceNotes: "", feedSimMode: "desktop", feedSimTheme: "dark" };
 
     function getToken() {
       return (localStorage.getItem("craft_token") || "default").trim() || "default";
     }
 
+    const BTN_SPINNER_SVG = `<svg class="w-3.5 h-3.5 animate-spin shrink-0" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-opacity="0.25"></circle><path d="M22 12a10 10 0 0 1-10 10" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path></svg>`;
+
+    function _resolveTriggerBtn(btnOrId) {
+      if (typeof btnOrId === "string") return document.getElementById(btnOrId);
+      if (btnOrId && typeof btnOrId === "object" && btnOrId.nodeType === 1) return btnOrId;
+      return null;
+    }
+
+    async function withBtnLoader(btnOrId, busyLabel, asyncFn, opts = {}) {
+      const btn = _resolveTriggerBtn(btnOrId);
+      if (btn && btn.dataset.loading === "1") return;
+      let origHtml = "";
+      let origDisabled = false;
+      if (btn) {
+        origHtml = btn.innerHTML;
+        origDisabled = btn.disabled;
+        btn.dataset.loading = "1";
+        btn.disabled = true;
+        btn.innerHTML = `<span class="inline-flex items-center justify-center gap-1.5">${BTN_SPINNER_SVG}<span>${escHtml(busyLabel)}</span></span>`;
+      }
+      try {
+        return await asyncFn();
+      } catch (err) {
+        if (opts.toastError !== false) showToast(err?.message || String(err), "error");
+        if (!opts.swallowError) throw err;
+      } finally {
+        if (btn) {
+          btn.disabled = typeof opts.keepDisabled === "boolean" ? opts.keepDisabled : origDisabled;
+          btn.innerHTML = origHtml;
+          delete btn.dataset.loading;
+        }
+      }
+    }
+
+    function showToast(message, type = "info") {
+      const box = document.getElementById("toastContainer");
+      if (!box) return;
+      const styles = {
+        info: "border-white/15 bg-[#16161c] text-zinc-100",
+        success: "border-emerald-500/40 bg-[#0d1f18] text-emerald-200",
+        warning: "border-amber-500/40 bg-[#1f190c] text-amber-200",
+        error: "border-rose-500/45 bg-[#210f14] text-rose-200"
+      };
+      const el = document.createElement("div");
+      el.className = `toast-enter pointer-events-auto rounded-xl border px-3.5 py-2.5 text-xs shadow-2xl flex items-start justify-between gap-2.5 ${styles[type] || styles.info}`;
+      el.innerHTML = `<span class="leading-snug">${escHtml(String(message || ""))}</span><button onclick="this.parentElement?.remove()" class="text-zinc-400 hover:text-white shrink-0">✕</button>`;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), type === "error" ? 6000 : 4000);
+    }
+
+    function toggleMobileNav(open) {
+      const sb = document.getElementById("studioSidebar");
+      const bd = document.getElementById("mobileNavBackdrop");
+      if (!sb || !bd) return;
+      const show = typeof open === "boolean" ? open : sb.classList.contains("-translate-x-full");
+      sb.classList.toggle("-translate-x-full", !show);
+      bd.classList.toggle("hidden", !show);
+    }
+
+    function toggleAgentLogDrawer(open) {
+      const aside = document.getElementById("agentLogAside");
+      const bd = document.getElementById("agentLogBackdrop");
+      const dot = document.getElementById("logUnreadDot");
+      if (!aside || !bd) return;
+      agentLogOpen = typeof open === "boolean" ? open : !agentLogOpen;
+      aside.classList.toggle("translate-x-full", !agentLogOpen);
+      bd.classList.toggle("hidden", !agentLogOpen);
+      if (agentLogOpen && dot) dot.classList.add("hidden");
+    }
+
     function log(msg) {
       const el = document.getElementById("agentLog");
-      if (!el) return;
-      el.innerHTML = `<div class="p-2 rounded-lg bg-[#09090b] border border-white/5">[${new Date().toLocaleTimeString()}] ${msg}</div>` + el.innerHTML;
+      if (el) {
+        el.innerHTML = `<div class="p-2 rounded-lg bg-[#09090b] border border-white/[0.06]"><span class="text-zinc-500">[${new Date().toLocaleTimeString()}]</span> ${escHtml(String(msg || ""))}</div>` + el.innerHTML;
+      }
+      if (!agentLogOpen) {
+        document.getElementById("logUnreadDot")?.classList.remove("hidden");
+      }
+    }
+
+    function switchDashIdeaTab(tab) {
+      ["next", "searches", "gaps"].forEach(k => {
+        document.getElementById(`dashIdeaPanel-${k}`)?.classList.toggle("hidden", k !== tab);
+      });
+      document.querySelectorAll("[data-idea-tab]").forEach(btn => {
+        btn.classList.toggle("subtab-active", btn.dataset.ideaTab === tab);
+        btn.classList.toggle("text-white", btn.dataset.ideaTab === tab);
+        btn.classList.toggle("text-zinc-400", btn.dataset.ideaTab !== tab);
+      });
+    }
+
+    function switchDashInsightTab(tab) {
+      ["chart", "trending", "qa", "states", "ytvids"].forEach(k => {
+        document.getElementById(`dashInsightPanel-${k}`)?.classList.toggle("hidden", k !== tab);
+      });
+      document.querySelectorAll("[data-insight-tab]").forEach(btn => {
+        btn.classList.toggle("subtab-active", btn.dataset.insightTab === tab);
+        btn.classList.toggle("text-white", btn.dataset.insightTab === tab);
+        btn.classList.toggle("text-zinc-400", btn.dataset.insightTab !== tab);
+      });
+    }
+
+    function toggleLivePinBar() {
+      const bar = document.getElementById("liveYtPinBar");
+      if (!bar) return;
+      const willShow = bar.classList.contains("hidden");
+      bar.classList.toggle("hidden", !willShow);
+      if (willShow) document.getElementById("liveYtUrlInput")?.focus();
     }
 
     function showView(id) {
-      if (String(id) === "4") id = "6"; // Legacy view-4 redirects directly into unified Render Studio (view-6)
+      if (String(id) === "4") id = "6";
+      if (String(id) === "studio") id = state.plan?.slug ? (lastPipelineStep === "1" ? "3" : lastPipelineStep) : lastPipelineStep;
       currentView = String(id);
+      if (["1", "3", "5", "6", "7", "8"].includes(currentView)) lastPipelineStep = currentView;
       document.querySelectorAll(".view").forEach(v => v.classList.toggle("hidden", v.id !== `view-${currentView}`));
-      const isFull = currentView === "dashboard" || currentView === "jobs" || currentView === "analyzer" || currentView === "simple";
-      const mainSec = document.getElementById("mainSection");
-      const aside = document.getElementById("agentLogAside");
-      if (mainSec) {
-        mainSec.classList.toggle("xl:col-span-12", isFull);
-        mainSec.classList.toggle("xl:col-span-8", !isFull);
-      }
-      if (aside) aside.classList.toggle("hidden", isFull);
-      const found = [{ id: "dashboard", label: "🏠 Studio Dashboard" }, ...PIPELINE_MODS, ...TOOL_MODS].find(m => m.id === currentView);
-      document.getElementById("panelTitle").textContent = found ? found.label : "CraftStudio";
+      const titleEl = document.getElementById("panelTitle");
+      if (titleEl) titleEl.textContent = VIEW_TITLES[currentView] || "CraftStudio";
       renderNav();
       updatePipelineFlowBar();
+      renderCreatorToolsSubNav();
+      toggleMobileNav(false);
       if (currentView === "dashboard") loadDashboard();
       if (currentView === "jobs") loadJobs();
       if (currentView === "simple") loadSimpleHistory();
@@ -1450,6 +1651,18 @@
         loadSettings();
         runHealthCheck();
       }
+    }
+
+    function renderCreatorToolsSubNav() {
+      const bar = document.getElementById("creatorToolsSubNav");
+      if (!bar) return;
+      const inTools = ["tools", "retention", "seo", "thumbs", "activities"].includes(currentView);
+      bar.classList.toggle("hidden", !inTools);
+      if (!inTools) return;
+      bar.innerHTML = TOOL_MODS.map(t => {
+        const active = t.id === currentView;
+        return `<button onclick="showView('${t.id}')" class="px-3 py-1.5 rounded-lg border transition ${active ? "subtab-active font-medium" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/[0.04]"}">${t.label}</button>`;
+      }).join("");
     }
 
     let _busyTimer = null;
@@ -1661,12 +1874,12 @@
     }
 
     function continueToVoiceover() {
-      if (!state.plan) return alert("Synthesize a script first.");
+      if (!state.plan) return showToast("Synthesize a script first.", "warning");
       showView("5");
     }
 
     function continueToRenderer() {
-      if (!state.plan) return alert("Synthesize a script first.");
+      if (!state.plan) return showToast("Synthesize a script first.", "warning");
       const selEng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
       if (state.scenesGenerated && state.scenesEngine && state.scenesEngine !== selEng) {
         state.scenesGenerated = false;
@@ -1680,8 +1893,8 @@
     let _pendingRenderMode = null;
 
     function requestRenderConfirmation(mode) {
-      if (!state.plan) return alert("Generate or select a script first.");
-      if (mode === "stitch" && !state.scenesGenerated) return alert("Please run Step 1 (Generate Scenes) first.");
+      if (!state.plan) return showToast("Generate or select a script first.", "warning");
+      if (mode === "stitch" && !state.scenesGenerated) return showToast("Please run Step 1 (Generate Scenes) first.", "warning");
       _pendingRenderMode = mode;
       const eng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
       const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
@@ -1719,16 +1932,19 @@
     let activeJobsCount = 0;
 
     function renderNav() {
-      const dBtn = document.getElementById("navDashboardBtn");
-      if (dBtn) dBtn.className = `w-full text-left px-3 py-2 rounded-lg text-xs font-semibold border transition ${currentView === "dashboard" ? "nav-btn-active" : "bg-transparent border-transparent text-zinc-400 hover:bg-white/5 hover:text-zinc-100"}`;
-      const mkBtn = m => {
-        const badge = (m.id === "jobs" && activeJobsCount > 0)
-          ? ` <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40">${activeJobsCount} running</span>`
-          : "";
-        return `<button onclick="showView('${m.id}')" class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium border transition ${m.id === currentView ? "nav-btn-active" : "bg-transparent border-transparent text-zinc-400 hover:bg-white/5 hover:text-zinc-100"}">${m.label}${badge}</button>`;
-      };
-      document.getElementById("navPipeline").innerHTML = PIPELINE_MODS.map(mkBtn).join("");
-      document.getElementById("navTools").innerHTML = TOOL_MODS.map(mkBtn).join("");
+      const list = document.getElementById("primaryNavList");
+      if (!list) return;
+      const isPipeline = ["1", "3", "5", "6", "7", "8"].includes(currentView);
+      const isTools = ["tools", "retention", "seo", "thumbs", "activities"].includes(currentView);
+      list.innerHTML = PRIMARY_NAV.map(m => {
+        const active = (m.id === "studio" && isPipeline) || (m.id === "tools" && isTools) || m.id === currentView;
+        return `<button onclick="showView('${m.id}')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-[13px] font-medium border transition ${active ? "nav-btn-active" : "bg-transparent border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100"}">${m.icon}<span>${m.label}</span></button>`;
+      }).join("");
+      const hdrBadge = document.getElementById("headerJobsBadge");
+      if (hdrBadge) {
+        hdrBadge.textContent = String(activeJobsCount);
+        hdrBadge.classList.toggle("hidden", activeJobsCount <= 0);
+      }
     }
 
     async function api(path, body) {
@@ -1800,22 +2016,24 @@
       );
     }
 
-    async function pickGap(title, angle) {
-      document.getElementById("topicInput").value = title;
-      document.getElementById("angleInput").value = angle;
-      state.usedGapTitles.add((title || "").toLowerCase());
-      state.usedSearchContexts.add((state.context || "").toLowerCase());
-      renderGapsCards(state.gaps);
-      try {
-        await api("/api/module2/select", { context: state.context, title, angle });
-      } catch (e) {}
-      updatePipelineFlowBar();
-      showView("3");
+    async function pickGap(title, angle, btn = null) {
+      return withBtnLoader(btn, "Opening...", async () => {
+        document.getElementById("topicInput").value = title;
+        document.getElementById("angleInput").value = angle;
+        state.usedGapTitles.add((title || "").toLowerCase());
+        state.usedSearchContexts.add((state.context || "").toLowerCase());
+        renderGapsCards(state.gaps);
+        try {
+          await api("/api/module2/select", { context: state.context, title, angle });
+        } catch (e) {}
+        updatePipelineFlowBar();
+        showView("3");
+      }, { swallowError: true });
     }
 
     async function ingestUrl() {
       const url = document.getElementById("sourceUrlInput").value.trim();
-      if (!url) return alert("Enter a GitHub repo or article URL first");
+      if (!url) return showToast("Enter a GitHub repo or article URL first", "warning");
       const st = document.getElementById("ingestStatus");
       st.classList.remove("hidden");
       st.textContent = "Fetching & extracting grounded notes...";
@@ -1894,7 +2112,7 @@
 
     function copyActiveScript() {
       const scenes = state.plan?.scenes || [];
-      if (!scenes.length) return alert("No active script yet. Synthesize or load one from Saved Scripts.");
+      if (!scenes.length) return showToast("No active script yet. Synthesize or load one from Saved Scripts.", "warning");
       const txt = `${state.plan?.topic || "Script"}\n${"=".repeat(36)}\n\n` + scenes.map((s, i) => `Scene ${i + 1} (${s.scene_title || s.clip}):\n${s.narration}`).join("\n\n");
       navigator.clipboard.writeText(txt);
       log(`Copied full script (${scenes.length} scenes) for "${state.plan?.topic || state.plan?.slug}".`);
@@ -1978,7 +2196,7 @@
     }
 
     async function generateInhouseClips() {
-      if (!state.plan) return alert("Generate or select a script first.");
+      if (!state.plan) return showToast("Generate or select a script first.", "warning");
       const mode = document.getElementById("renderEngineSelect")?.value || "hyperframes";
       const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
       const statusEl = document.getElementById("uploadStatus");
@@ -2009,7 +2227,7 @@
     }
 
     async function compareAll3Engines() {
-      if (!state.plan) return alert("Generate or select a script first.");
+      if (!state.plan) return showToast("Generate or select a script first.", "warning");
       const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
       const statusEl = document.getElementById("uploadStatus");
       statusEl.className = "text-xs text-violet-300";
@@ -2043,7 +2261,7 @@
     }
 
     async function uploadClips() {
-      if (!state.plan) return alert("Generate a script in Script & Prompts first.");
+      if (!state.plan) return showToast("Generate a script in Script & Prompts first.", "warning");
       const input = document.getElementById("clipFiles");
       const files = input.files;
       if (!files.length) return;
@@ -2067,14 +2285,17 @@
       } catch {}
     }
 
-    async function saveLexicon() {
-      const lexicon_text = document.getElementById("lexiconInput").value;
-      await api("/api/module5/lexicon", { lexicon_text });
-      log("Saved spoken-only pronunciation lexicon.");
+    async function saveLexicon(btn = null) {
+      return withBtnLoader(btn, "Saving...", async () => {
+        const lexicon_text = document.getElementById("lexiconInput").value;
+        await api("/api/module5/lexicon", { lexicon_text });
+        showToast("Pronunciation lexicon saved.", "success");
+        log("Saved spoken-only pronunciation lexicon.");
+      }, { swallowError: true });
     }
 
     async function runBox5() {
-      if (!state.plan) return alert("Generate a script in Script & Prompts first.");
+      if (!state.plan) return showToast("Generate a script in Script & Prompts first.", "warning");
       const voice = document.getElementById("voiceSelect").value;
       const lexicon_text = document.getElementById("lexiconInput")?.value;
       const st = document.getElementById("voiceStatusBanner");
@@ -2120,7 +2341,7 @@
     }
 
     async function runBox6() {
-      if (!state.plan) return alert("Generate a script in Script & Prompts first.");
+      if (!state.plan) return showToast("Generate a script in Script & Prompts first.", "warning");
       const master_audio = document.getElementById("masterAudioChk")?.checked ?? true;
       const use_bgm = document.getElementById("useBgmChk")?.checked ?? true;
       const renderEngine = document.getElementById("renderEngineSelect")?.value || "hyperframes";
@@ -2195,68 +2416,84 @@
       const input = document.getElementById("qaUploadFile");
       const file = input.files[0];
       if (!file) return;
-      const fd = new FormData();
-      fd.append("file", file);
-      document.getElementById("qaTargetSlug").textContent = `Uploading ${file.name}...`;
-      log(`Uploading "${file.name}" for 4-level Critic inspection...`);
-      const res = await uploadApi("/api/module7/upload", fd);
-      input.value = "";
-      state.qaSlug = res.slug;
-      state.qaOriginalUrl = res.video_url;
-      state.issues = [];
-      state.plannedFixes = [];
-      setQaButtons(true, false, false);
-      document.getElementById("qaTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
-      document.getElementById("qaVideoPreview").innerHTML = `<video controls class="w-full max-h-52 rounded-lg bg-black mt-2" src="${res.video_url}"></video>`;
-      document.getElementById("criticOutput").innerHTML = `<div class="glass-card-inner p-3 text-teal-300">Video uploaded. Click <strong>1. Run Critic AI Check</strong> to inspect Diagrams, Voiceover Sync, Content, and Motion.</div>`;
-      loadActivities();
+      return withBtnLoader("btnUploadCritic", "Uploading...", async () => {
+        const fd = new FormData();
+        fd.append("file", file);
+        document.getElementById("qaTargetSlug").textContent = `Uploading ${file.name}...`;
+        log(`Uploading "${file.name}" for 4-level Critic inspection...`);
+        const res = await uploadApi("/api/module7/upload", fd);
+        input.value = "";
+        state.qaSlug = res.slug;
+        state.qaOriginalUrl = res.video_url;
+        state.issues = [];
+        state.plannedFixes = [];
+        setQaButtons(true, false, false);
+        document.getElementById("qaTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
+        document.getElementById("qaVideoPreview").innerHTML = `<video controls class="w-full max-h-52 rounded-lg bg-black mt-2" src="${res.video_url}"></video>`;
+        document.getElementById("criticOutput").innerHTML = `<div class="glass-card-inner p-3 text-teal-300">Video uploaded. Click <strong>1. Run Critic AI Check</strong> to inspect Diagrams, Voiceover Sync, Content, and Motion.</div>`;
+        showToast(`Uploaded ${res.filename}.`, "success");
+        loadActivities();
+      }, { swallowError: true });
     }
 
     async function runCritic() {
       const targetSlug = state.qaSlug || state.plan?.slug;
-      if (!targetSlug) return alert("Upload a video above or render a project first.");
+      if (!targetSlug) return showToast("Upload a video above or render a project first.", "warning");
+      const cBtn = document.getElementById("btnRunCritic");
+      const cOrig = cBtn ? cBtn.innerHTML : "";
       setQaButtons(false, false, false);
+      if (cBtn) cBtn.innerHTML = `<span class="inline-flex items-center gap-1.5">${BTN_SPINNER_SVG}<span>Checking...</span></span>`;
       log(`Running 4-level Critic on "${targetSlug}"...`);
-      document.getElementById("criticOutput").innerHTML = `<div class="glass-card-inner p-3 text-amber-300">⏳ Running 4-level inspection (Diagrams → Voiceover Sync → Content → Motion)...</div>`;
-      const res = await api("/api/module7/critic", { slug: targetSlug });
-      state.issues = res.issues || [];
-      state.plannedFixes = res.planned_fixes || [];
-      if (!state.qaOriginalUrl && res.video_url) state.qaOriginalUrl = res.video_url;
+      document.getElementById("criticOutput").innerHTML = `<div class="glass-card-inner p-3 text-amber-300">Running 4-level inspection (Diagrams → Voiceover Sync → Content → Motion)...</div>`;
+      try {
+        const res = await api("/api/module7/critic", { slug: targetSlug });
+        state.issues = res.issues || [];
+        state.plannedFixes = res.planned_fixes || [];
+        if (!state.qaOriginalUrl && res.video_url) state.qaOriginalUrl = res.video_url;
 
-      const levelsHtml = (res.levels || []).map(lv => `
-        <div class="glass-card-inner p-3 space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-white">${lv.name}</span>
-            <span class="text-[11px] px-2 py-0.5 rounded ${lv.passed ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}">${lv.passed ? "✓ Passed" : `⚠ ${lv.issues.length} Issue(s)`}</span>
-          </div>
-          ${lv.issues.map(i => `<div class="text-amber-300">• ${i.detail}</div>`).join("") || `<div class="text-zinc-500">No issues found at this level.</div>`}
-        </div>`).join("");
+        const levelsHtml = (res.levels || []).map(lv => `
+          <div class="glass-card-inner p-3 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-white">${lv.name}</span>
+              <span class="text-[11px] px-2 py-0.5 rounded ${lv.passed ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}">${lv.passed ? "✓ Passed" : `⚠ ${lv.issues.length} Issue(s)`}</span>
+            </div>
+            ${lv.issues.map(i => `<div class="text-amber-300">• ${i.detail}</div>`).join("") || `<div class="text-zinc-500">No issues found at this level.</div>`}
+          </div>`).join("");
 
-      const planHtml = state.plannedFixes.length ? `
-        <div class="glass-card-inner p-3 border-sky-500/40 space-y-2">
-          <div class="font-bold text-sky-300">Fixer Agent Plan (${state.plannedFixes.length} step(s) — will run one by one):</div>
-          <div id="fixStepsList" class="space-y-1.5">
-            ${state.plannedFixes.map((f, idx) => `
-              <div id="fixStep-${idx}" class="flex items-center justify-between gap-2 p-2 rounded bg-[#09090b] border border-white/5">
-                <span class="text-zinc-300">${idx + 1}. ${f}</span>
-                <span id="fixBadge-${idx}" class="text-[11px] mono text-zinc-500 shrink-0">Pending</span>
-              </div>`).join("")}
-          </div>
-        </div>` : `<div class="glass-card-inner p-3 text-emerald-400 font-bold">✅ All 4 Critic levels passed! Publish is unlocked.</div>`;
+        const planHtml = state.plannedFixes.length ? `
+          <div class="glass-card-inner p-3 space-y-2">
+            <div class="font-bold text-sky-300">Fixer Agent Plan (${state.plannedFixes.length} step(s) — will run one by one):</div>
+            <div id="fixStepsList" class="space-y-1.5">
+              ${state.plannedFixes.map((f, idx) => `
+                <div id="fixStep-${idx}" class="flex items-center justify-between gap-2 p-2 rounded bg-[#09090b] border border-white/5">
+                  <span class="text-zinc-300">${idx + 1}. ${f}</span>
+                  <span id="fixBadge-${idx}" class="text-[11px] mono text-zinc-500 shrink-0">Pending</span>
+                </div>`).join("")}
+            </div>
+          </div>` : `<div class="glass-card-inner p-3 text-emerald-400 font-bold">All 4 Critic levels passed! Publish is unlocked.</div>`;
 
-      document.getElementById("criticOutput").innerHTML = levelsHtml + planHtml;
-      setQaButtons(true, !res.passed, res.passed || Boolean(state.plan));
-      log(`Critic finished: ${state.issues.length} issue(s) across 4 levels.`);
+        document.getElementById("criticOutput").innerHTML = levelsHtml + planHtml;
+        setQaButtons(true, !res.passed, res.passed || Boolean(state.plan));
+        log(`Critic finished: ${state.issues.length} issue(s) across 4 levels.`);
+      } catch (e) {
+        setQaButtons(true, false, false);
+        showToast(`Critic failed: ${e.message}`, "error");
+      } finally {
+        if (cBtn) cBtn.innerHTML = cOrig;
+      }
     }
 
     async function runFixer() {
       const targetSlug = state.qaSlug || state.plan?.slug;
-      if (!targetSlug) return alert("Run Critic first");
+      if (!targetSlug) return showToast("Run Critic first", "warning");
       const steps = state.plannedFixes.length ? state.plannedFixes : ["Normalize audio, trim dead-air gaps, and standardize 1280x720."];
       if (!confirm(`Do you want to apply these ${steps.length} fix(es) one by one?\n\n• ${steps.join("\n• ")}`)) return;
 
       // Disable both Critic AI Check & Fixer Agent while fixes are running
+      const fBtn = document.getElementById("btnRunFixer");
+      const fOrig = fBtn ? fBtn.innerHTML : "";
       setQaButtons(false, false, false);
+      if (fBtn) fBtn.innerHTML = `<span class="inline-flex items-center gap-1.5">${BTN_SPINNER_SVG}<span>Fixing...</span></span>`;
       log(`Fixer Agent started (${steps.length} step(s))...`);
 
       let fixedUrl = null;
@@ -2289,10 +2526,10 @@
                 <div class="text-[11px] font-bold text-zinc-400 uppercase">Previous Video (Before Fix)</div>
                 <video controls class="w-full max-h-52 rounded bg-black" src="${origUrl}"></video>
               </div>
-              <div class="glass-card-inner p-2.5 border-emerald-500/40 space-y-1.5">
+              <div class="glass-card-inner p-2.5 space-y-1.5">
                 <div class="flex items-center justify-between">
                   <span class="text-[11px] font-bold text-emerald-300 uppercase">Fixed Video (After Fix)</span>
-                  <a href="${fixedUrl}" download="${targetSlug}_fixed.mp4" class="px-2.5 py-1 rounded bg-emerald-400 text-zinc-950 font-semibold text-[11px] hover:bg-emerald-300">⬇ Download Fixed</a>
+                  <a href="${fixedUrl}" download="${targetSlug}_fixed.mp4" class="px-2.5 py-1 rounded bg-emerald-400 text-zinc-950 font-semibold text-[11px] hover:bg-emerald-300">Download Fixed</a>
                 </div>
                 <video controls class="w-full max-h-52 rounded bg-black" src="${fixedUrl}?t=${Date.now()}"></video>
               </div>
@@ -2300,6 +2537,7 @@
         }
         log("All Fixer steps complete! Compare Before vs After above.");
       } finally {
+        if (fBtn) fBtn.innerHTML = fOrig;
         setQaButtons(true, false, Boolean(state.plan));
       }
     }
@@ -2319,24 +2557,29 @@
       updateFeedSim();
     }
 
-    async function loadPackagePreview() {
-      if (!state.plan) return alert("Load or create a project in Script & Prompts first.");
-      const res = await api("/api/module8/package", { slug: state.plan.slug, approve: false });
-      _populatePackageUI(res);
-      log("Loaded packaging & auto-chapters.");
+    async function loadPackagePreview(btn = null) {
+      if (!state.plan) return showToast("Load or create a project in Script & Prompts first.", "warning");
+      return withBtnLoader(btn, "Loading...", async () => {
+        const res = await api("/api/module8/package", { slug: state.plan.slug, approve: false });
+        _populatePackageUI(res);
+        log("Loaded packaging & auto-chapters.");
+      }, { swallowError: true });
     }
 
-    async function saveAndApprovePackage() {
-      if (!state.plan) return alert("Load or create a project in Script & Prompts first.");
-      const res = await api("/api/module8/package", {
-        slug: state.plan.slug,
-        approve: true,
-        youtube_title: document.getElementById("pkgTitleInput").value,
-        youtube_description: document.getElementById("pkgDescInput").value,
-        youtube_tags: document.getElementById("pkgTagsInput").value,
-      });
-      _populatePackageUI(res);
-      log(`Saved & approved "${state.plan.slug}". Export Pack ZIP ready.`);
+    async function saveAndApprovePackage(btn = null) {
+      if (!state.plan) return showToast("Load or create a project in Script & Prompts first.", "warning");
+      return withBtnLoader(btn, "Saving...", async () => {
+        const res = await api("/api/module8/package", {
+          slug: state.plan.slug,
+          approve: true,
+          youtube_title: document.getElementById("pkgTitleInput").value,
+          youtube_description: document.getElementById("pkgDescInput").value,
+          youtube_tags: document.getElementById("pkgTagsInput").value,
+        });
+        _populatePackageUI(res);
+        showToast("Package saved & approved.", "success");
+        log(`Saved & approved "${state.plan.slug}". Export Pack ZIP ready.`);
+      }, { swallowError: true });
     }
 
     function copyChapters() {
@@ -2368,14 +2611,21 @@
       const dispTitle = state.feedSimMode === "mobile" && rawTitle.length > 60 ? rawTitle.slice(0, 57) + "..." : rawTitle;
       document.getElementById("feedSimTitle").textContent = dispTitle;
       document.getElementById("feedSimThumbTitle").textContent = state.plan?.header_title || rawTitle.slice(0, 28);
-      document.getElementById("feedSimThumbBadge").textContent = state.plan?.header_badge || "DISTRIBUTEDCRAFT";
+      const chName = (lastSocialData?.youtube?.connected && lastSocialData.youtube.account_name) || "";
+      document.getElementById("feedSimThumbBadge").textContent = state.plan?.header_badge || (chName ? chName.toUpperCase() : "CRAFTSTUDIO");
+      const metaEl = document.getElementById("feedSimMeta");
+      if (metaEl) metaEl.textContent = chName ? `${chName} • Preview` : "Your Channel • Preview";
+      const initEl = document.getElementById("feedSimChannelInitials");
+      if (initEl) initEl.textContent = chName ? chName.slice(0, 2).toUpperCase() : "CS";
     }
 
-    async function approveProject() {
-      if (!state.plan) return alert("Approve & Publish applies to a CraftStudio project (generate in Script & Prompts first).");
-      const res = await api("/api/module8/package", { slug: state.plan.slug, approve: true });
-      _populatePackageUI(res);
-      showView("8");
+    async function approveProject(btn = null) {
+      if (!state.plan) return showToast("Approve & Publish applies to a CraftStudio project (generate in Script & Prompts first).", "warning");
+      return withBtnLoader(btn, "Approving...", async () => {
+        const res = await api("/api/module8/package", { slug: state.plan.slug, approve: true });
+        _populatePackageUI(res);
+        showView("8");
+      }, { swallowError: true });
     }
 
     function renderRetentionUI(r) {
@@ -2394,51 +2644,58 @@
         <div class="space-y-2">${(r.persona_verdicts || []).map(p => `<div class="glass-card-inner p-3"><div class="font-bold text-white">${p.persona_name} <span class="text-teal-300">(Hook ${p.hook_score}%)</span></div><div class="text-zinc-400 mt-1">${p.drop_off_reason}</div><div class="text-emerald-300 mt-1">Fix: ${p.exact_fix}</div></div>`).join("")}</div>`;
     }
 
-    async function runRetentionSim() {
+    async function runRetentionSim(btn = null) {
       const topic = state.plan?.topic || document.getElementById("topicInput").value.trim() || state.context;
       const script_text = document.getElementById("retentionScriptInput").value.trim();
-      const res = await api("/api/retention/simulate", { topic, script_text, slug: state.plan?.slug || "" });
-      renderRetentionUI(res);
-      log(`Retention score: ${res.overall_retention_score}/100 (3s hold ${res.predicted_3s_hold_pct}%).`);
+      return withBtnLoader(btn, "Simulating...", async () => {
+        const res = await api("/api/retention/simulate", { topic, script_text, slug: state.plan?.slug || "" });
+        renderRetentionUI(res);
+        log(`Retention score: ${res.overall_retention_score}/100 (3s hold ${res.predicted_3s_hold_pct}%).`);
+      }, { swallowError: true });
     }
 
-    async function runRetentionAutofix() {
+    async function runRetentionAutofix(btn = null) {
       const topic = state.plan?.topic || document.getElementById("topicInput").value.trim() || state.context;
       const script_text = document.getElementById("retentionScriptInput").value.trim();
-      const res = await api("/api/retention/autofix", { topic, script_text, slug: state.plan?.slug || "" });
-      document.getElementById("retentionScriptInput").value = res.rewritten_script;
-      renderRetentionUI(res.after);
-      log(`Auto-fix boosted retention: ${res.before.overall_retention_score} → ${res.after.overall_retention_score}!`);
+      return withBtnLoader(btn, "Auto-Fixing...", async () => {
+        const res = await api("/api/retention/autofix", { topic, script_text, slug: state.plan?.slug || "" });
+        document.getElementById("retentionScriptInput").value = res.rewritten_script;
+        renderRetentionUI(res.after);
+        showToast(`Retention boosted: ${res.before.overall_retention_score} → ${res.after.overall_retention_score}`, "success");
+        log(`Auto-fix boosted retention: ${res.before.overall_retention_score} → ${res.after.overall_retention_score}!`);
+      }, { swallowError: true });
     }
 
     function escHtml(str) {
       return String(str ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[m]));
     }
 
-    async function applyToken() {
-      const tok = document.getElementById("userTokenInput").value.trim() || "default";
-      localStorage.setItem("craft_token", tok);
-      const data = await fetch("/api/auth/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok }) }).then(r => r.json());
-      log(`Token "${data.user.token}" active (${data.recent_count} activities).`);
-      loadDashboard();
-      loadActivities();
-      loadSettings();
-      restoreLastActiveProject();
-      if (currentView === "settings") runHealthCheck();
+    async function applyToken(btn = null) {
+      return withBtnLoader(btn, "Switching...", async () => {
+        const tok = document.getElementById("userTokenInput").value.trim() || "default";
+        localStorage.setItem("craft_token", tok);
+        const data = await fetch("/api/auth/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: tok }) }).then(r => r.json());
+        showToast(`Workspace token switched to "${data.user.token}".`, "success");
+        log(`Token "${data.user.token}" active (${data.recent_count} activities).`);
+        await Promise.allSettled([loadDashboard(), loadActivities(), loadSettings(), restoreLastActiveProject()]);
+        if (currentView === "settings") await runHealthCheck();
+      }, { swallowError: true });
     }
 
-    async function loadActivities() {
-      const data = await fetch("/api/activities?limit=30", { headers: { "X-User-Token": getToken() } }).then(r => r.json());
-      document.getElementById("activitiesMeta").textContent = `Token: ${data.user.token} • Saved activities: ${data.count}`;
-      document.getElementById("activitiesList").innerHTML = (data.activities || []).map(a => `
-        <div class="glass-card-inner p-3 flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="font-bold text-sky-300 truncate">${a.module} • ${a.action}</div>
-            <div class="text-zinc-300 truncate">${a.topic_or_context || a.slug || "-"}</div>
-            <div class="text-[10px] text-zinc-500">${a.created_at}</div>
-          </div>
-          ${(a.module === "module1_trends" || a.module === "module3_script") ? `<button onclick="restoreActivity(${a.id})" class="px-2.5 py-1 rounded bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[11px] shrink-0">Load</button>` : ""}
-        </div>`).join("") || `<div class="text-zinc-400">No activities recorded yet.</div>`;
+    async function loadActivities(btn = null) {
+      return withBtnLoader(btn, "Refreshing...", async () => {
+        const data = await fetch("/api/activities?limit=30", { headers: { "X-User-Token": getToken() } }).then(r => r.json());
+        document.getElementById("activitiesMeta").textContent = `Token: ${data.user.token} • Saved activities: ${data.count}`;
+        document.getElementById("activitiesList").innerHTML = (data.activities || []).map(a => `
+          <div class="glass-card-inner p-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-bold text-sky-300 truncate">${a.module} • ${a.action}</div>
+              <div class="text-zinc-300 truncate">${a.topic_or_context || a.slug || "-"}</div>
+              <div class="text-[10px] text-zinc-500">${a.created_at}</div>
+            </div>
+            ${(a.module === "module1_trends" || a.module === "module3_script") ? `<button onclick="restoreActivity(${a.id}, this)" class="px-2.5 py-1 rounded bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[11px] shrink-0">Load</button>` : ""}
+          </div>`).join("") || `<div class="text-zinc-400">No activities recorded yet.</div>`;
+      }, { swallowError: true });
     }
 
     function applyProjectSnapshot(snap, targetView = null) {
@@ -2484,32 +2741,30 @@
       if (targetView) showView(targetView);
     }
 
-    async function loadSavedProjectBySlug(slug, targetView = "3") {
-      try {
+    async function loadSavedProjectBySlug(slug, targetView = "3", btn = null) {
+      return withBtnLoader(btn, "Loading...", async () => {
         const snap = await fetch(`/api/projects/${encodeURIComponent(slug)}/detail`, { headers: { "X-User-Token": getToken() } }).then(r => {
           if (!r.ok) throw new Error("Project not found");
           return r.json();
         });
         applyProjectSnapshot(snap, targetView);
         log(`Resumed "${snap.topic}" (${snap.scene_count} scenes, ${snap.voiceover_count} saved voiceover tracks).`);
-      } catch (e) {
-        log(`Could not load "${slug}": ${e.message}`);
-      }
+      }, { swallowError: true });
     }
 
     async function copySavedScriptBySlug(slug) {
       try {
         const snap = await fetch(`/api/projects/${encodeURIComponent(slug)}/detail`, { headers: { "X-User-Token": getToken() } }).then(r => r.json());
-        if (!snap.full_transcript) return alert("No transcript found for this script.");
+        if (!snap.full_transcript) return showToast("No transcript found for this script.", "warning");
         navigator.clipboard.writeText(`${snap.topic}\n${"=".repeat(36)}\n\n${snap.full_transcript}`);
         log(`Copied saved script for "${snap.topic}"!`);
       } catch (e) {
-        alert(`Copy failed: ${e.message}`);
+        showToast(`Copy failed: ${e.message}`, "warning");
       }
     }
 
-    async function loadSavedProjects() {
-      try {
+    async function loadSavedProjects(btn = null) {
+      return withBtnLoader(btn, "Refreshing...", async () => {
         const data = await fetch("/api/projects/saved", { headers: { "X-User-Token": getToken() } }).then(r => r.json());
         const items = data.items || [];
         window._savedProjectsMap = {};
@@ -2520,11 +2775,11 @@
               const isAct = state.plan?.slug === it.slug;
               return `
                 <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ${isAct ? "bg-teal-500/15 border-teal-400/60" : "bg-[#09090b] border-white/10"}">
-                  <button onclick="loadSavedProjectBySlug('${escHtml(it.slug)}', '${targetView}')" class="text-left hover:text-teal-300 font-semibold text-zinc-100 max-w-[200px] truncate" title="Resume ${escHtml(it.topic)}">
-                    ${isAct ? "🟢 " : "📝 "}${escHtml(it.topic)}
+                  <button onclick="loadSavedProjectBySlug('${escHtml(it.slug)}', '${targetView}', this)" class="text-left hover:text-teal-300 font-semibold text-zinc-100 max-w-[200px] truncate" title="Resume ${escHtml(it.topic)}">
+                    ${isAct ? "● " : ""}${escHtml(it.topic)}
                   </button>
-                  <span class="text-[10px] mono text-zinc-400">${it.scene_count}sc${it.voiceover_count ? ` • 🎙${it.voiceover_count}` : ""}${it.scenes_generated ? " • 🎞" : ""}</span>
-                  <button onclick="copySavedScriptBySlug('${escHtml(it.slug)}')" class="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] text-teal-300" title="Copy full script">📋</button>
+                  <span class="text-[10px] mono text-zinc-400">${it.scene_count}sc${it.voiceover_count ? ` • ${it.voiceover_count}a` : ""}${it.scenes_generated ? " • ready" : ""}</span>
+                  <button onclick="copySavedScriptBySlug('${escHtml(it.slug)}')" class="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] text-teal-300" title="Copy full script">Copy</button>
                 </div>`;
             }).join("")
           : `<span class="text-zinc-500">${emptyMsg}</span>`;
@@ -2536,9 +2791,7 @@
         if (vEl) vEl.innerHTML = renderChips("No saved scripts yet.", "5");
         if (rEl) rEl.innerHTML = renderChips("No saved scripts yet. Create a script & voiceover first!", "6");
         return items;
-      } catch {
-        return [];
-      }
+      }, { toastError: false, swallowError: true }).then(res => res || []);
     }
 
     async function restoreLastActiveProject() {
@@ -2551,27 +2804,29 @@
       }
     }
 
-    async function restoreActivity(id) {
-      const a = await fetch(`/api/activities/${id}`, { headers: { "X-User-Token": getToken() } }).then(r => r.json());
-      if (a.module === "module1_trends" && a.payload) {
-        state.context = a.payload.context || a.topic_or_context;
-        state.trends = a.payload.trends || [];
-        state.videos = a.payload.videos || [];
-        document.getElementById("ctxInput").value = state.context;
-        document.getElementById("trendsList").innerHTML = state.trends.map(t => `<li class="p-2 rounded bg-[#111114] border border-white/5">🔥 ${t.topic}</li>`).join("") || "<li>No trends found</li>";
-        document.getElementById("videosList").innerHTML = state.videos.map(v => `<li class="p-2 rounded bg-[#111114] border border-white/5">▶ <strong>${v.title}</strong><br><span class="text-zinc-400">${v.channel}</span></li>`).join("") || "<li>No videos found</li>";
-        showView("1");
-        document.getElementById("gapsList").innerHTML = `<div class="text-emerald-300 animate-pulse">⏳ Loading missing content gaps...</div>`;
-        const gData = await api("/api/module2/gaps", { context: state.context, trends: state.trends, videos: state.videos });
-        renderGapsCards(gData.gaps || []);
-      } else if (a.module === "module3_script") {
-        const slug = a.slug || a.payload?.slug;
-        if (slug) {
-          await loadSavedProjectBySlug(slug, "3");
-        } else if (a.payload) {
-          applyProjectSnapshot({ slug: a.payload.slug || "", topic: a.payload.topic, context: a.payload.context, plan: a.payload, voiceover_segments: a.payload.voiceover_segments || [] }, "3");
+    async function restoreActivity(id, btn = null) {
+      return withBtnLoader(btn, "Loading...", async () => {
+        const a = await fetch(`/api/activities/${id}`, { headers: { "X-User-Token": getToken() } }).then(r => r.json());
+        if (a.module === "module1_trends" && a.payload) {
+          state.context = a.payload.context || a.topic_or_context;
+          state.trends = a.payload.trends || [];
+          state.videos = a.payload.videos || [];
+          document.getElementById("ctxInput").value = state.context;
+          document.getElementById("trendsList").innerHTML = state.trends.map(t => `<li class="p-2 rounded bg-[#111114] border border-white/5">${t.topic}</li>`).join("") || "<li>No trends found</li>";
+          document.getElementById("videosList").innerHTML = state.videos.map(v => `<li class="p-2 rounded bg-[#111114] border border-white/5"><strong>${v.title}</strong><br><span class="text-zinc-400">${v.channel}</span></li>`).join("") || "<li>No videos found</li>";
+          showView("1");
+          document.getElementById("gapsList").innerHTML = `<div class="text-emerald-300 animate-pulse">Loading missing content gaps...</div>`;
+          const gData = await api("/api/module2/gaps", { context: state.context, trends: state.trends, videos: state.videos });
+          renderGapsCards(gData.gaps || []);
+        } else if (a.module === "module3_script") {
+          const slug = a.slug || a.payload?.slug;
+          if (slug) {
+            await loadSavedProjectBySlug(slug, "3");
+          } else if (a.payload) {
+            applyProjectSnapshot({ slug: a.payload.slug || "", topic: a.payload.topic, context: a.payload.context, plan: a.payload, voiceover_segments: a.payload.voiceover_segments || [] }, "3");
+          }
         }
-      }
+      }, { swallowError: true });
     }
 
     async function loadSettings() {
@@ -2608,11 +2863,9 @@
     }
 
     async function runHealthCheck() {
-      const btn = document.getElementById("btnHealthCheck");
       const grid = document.getElementById("healthChecksGrid");
       const badge = document.getElementById("healthSummaryBadge");
-      if (btn) { btn.disabled = true; btn.textContent = "⏳ Testing Engines..."; }
-      try {
+      return withBtnLoader("btnHealthCheck", "Testing...", async () => {
         const data = await fetch("/api/settings/health-check", { headers: { "X-User-Token": getToken() } }).then(r => r.json());
         if (badge) badge.textContent = `${data.ready_count} / ${data.total_count} Ready`;
         const groups = [
@@ -2641,42 +2894,41 @@
             </div>
           `;
         }).join("");
-      } catch (e) {
-        if (grid) grid.innerHTML = `<div class="text-rose-400">Failed to run diagnostics: ${escHtml(String(e))}</div>`;
-      } finally {
-        if (btn) { btn.disabled = false; btn.textContent = "⚡ Test All Connections"; }
-      }
+      }, { toastError: false, swallowError: true });
     }
 
-    async function saveSettings() {
-      const capRaw = document.getElementById("budgetCapInput").value.trim();
-      const payload = {
-        google_ai_studio_key: document.getElementById("googleKeyInput").value,
-        pixabay_api_key: document.getElementById("pixabayKeyInput").value,
-        stock_api_key: document.getElementById("stockKeyInput").value,
-        fal_api_key: document.getElementById("falKeyInput").value,
-        vertex_project_id: document.getElementById("vertexProjectInput").value,
-        youtube_client_id: document.getElementById("ytClientIdInput").value,
-        youtube_client_secret: document.getElementById("ytClientSecretInput").value,
-        instagram_client_id: document.getElementById("igClientIdInput").value,
-        instagram_client_secret: document.getElementById("igClientSecretInput").value,
-        local_first_mode: document.getElementById("localFirstToggle").checked,
-        enable_llm_cache: document.getElementById("llmCacheToggle").checked,
-        ollama_base_url: document.getElementById("ollamaUrlInput").value.trim() || "http://127.0.0.1:11434",
-        ollama_model: document.getElementById("ollamaModelInput").value.trim() || "qwen2.5:7b",
-        api_budget_cap_usd: capRaw === "" ? null : parseFloat(capRaw),
-        clear_budget_cap: capRaw === ""
-      };
-      await api("/api/settings", payload);
-      ["googleKeyInput", "pixabayKeyInput", "stockKeyInput", "falKeyInput", "ytClientIdInput", "ytClientSecretInput", "igClientIdInput", "igClientSecretInput"].forEach(id => document.getElementById(id).value = "");
-      await loadSettings();
-      await runHealthCheck();
-      const fb = document.getElementById("settingsSaveFeedback");
-      if (fb) {
-        fb.classList.remove("hidden");
-        setTimeout(() => fb.classList.add("hidden"), 2500);
-      }
-      log("Saved configuration & refreshed engine diagnostics.");
+    async function saveSettings(btn = null) {
+      return withBtnLoader(btn, "Saving...", async () => {
+        const capRaw = document.getElementById("budgetCapInput").value.trim();
+        const payload = {
+          google_ai_studio_key: document.getElementById("googleKeyInput").value,
+          pixabay_api_key: document.getElementById("pixabayKeyInput").value,
+          stock_api_key: document.getElementById("stockKeyInput").value,
+          fal_api_key: document.getElementById("falKeyInput").value,
+          vertex_project_id: document.getElementById("vertexProjectInput").value,
+          youtube_client_id: document.getElementById("ytClientIdInput").value,
+          youtube_client_secret: document.getElementById("ytClientSecretInput").value,
+          instagram_client_id: document.getElementById("igClientIdInput").value,
+          instagram_client_secret: document.getElementById("igClientSecretInput").value,
+          local_first_mode: document.getElementById("localFirstToggle").checked,
+          enable_llm_cache: document.getElementById("llmCacheToggle").checked,
+          ollama_base_url: document.getElementById("ollamaUrlInput").value.trim() || "http://127.0.0.1:11434",
+          ollama_model: document.getElementById("ollamaModelInput").value.trim() || "qwen2.5:7b",
+          api_budget_cap_usd: capRaw === "" ? null : parseFloat(capRaw),
+          clear_budget_cap: capRaw === ""
+        };
+        await api("/api/settings", payload);
+        ["googleKeyInput", "pixabayKeyInput", "stockKeyInput", "falKeyInput", "ytClientIdInput", "ytClientSecretInput", "igClientIdInput", "igClientSecretInput"].forEach(id => document.getElementById(id).value = "");
+        await loadSettings();
+        await runHealthCheck();
+        const fb = document.getElementById("settingsSaveFeedback");
+        if (fb) {
+          fb.classList.remove("hidden");
+          setTimeout(() => fb.classList.add("hidden"), 2500);
+        }
+        showToast("Configuration saved & engine health refreshed.", "success");
+        log("Saved configuration & refreshed engine diagnostics.");
+      }, { swallowError: true });
     }
 
     function fmtNum(v) {
@@ -2684,20 +2936,27 @@
       return Number(v).toLocaleString();
     }
 
-    async function connectSocial(platform) {
-      const res = await fetch(`/api/social/${platform}/auth`, { headers: { "X-User-Token": getToken() } });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.detail || `Configure ${platform} OAuth credentials in API Keys first.`);
-        showView("settings");
-        return;
-      }
-      window.location.href = data.auth_url;
+    async function connectSocial(platform, btn = null) {
+      return withBtnLoader(btn, "Connecting...", async () => {
+        const res = await fetch(`/api/social/${platform}/auth`, { headers: { "X-User-Token": getToken() } });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || `Configure ${platform} OAuth credentials in API Keys first.`, "warning");
+          showView("settings");
+          return;
+        }
+        window.location.href = data.auth_url;
+      }, { swallowError: true });
     }
 
-    async function refreshSocialStats() {
-      const res = await fetch("/api/social/refresh", { method: "POST", headers: { "X-User-Token": getToken() } }).then(r => r.json());
-      renderSocialStats(res);
+    async function refreshSocialStats(btn = "btnSyncSocial") {
+      return withBtnLoader(btn, "Syncing...", async () => {
+        const resp = await fetch("/api/social/refresh", { method: "POST", headers: { "X-User-Token": getToken() } });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+        renderSocialStats(data);
+        showToast("Channel stats synced.", "success");
+      }, { swallowError: true });
     }
 
     let activeSocialTab = "youtube";
@@ -2714,15 +2973,19 @@
       const ig = lastSocialData.instagram || {};
       const ytBtn = document.getElementById("btnConnectYt");
       const igBtn = document.getElementById("btnConnectIg");
-      if (ytBtn) ytBtn.textContent = yt.connected ? `✓ ${yt.account_name || "YouTube"}` : "▶ Connect YouTube";
-      if (igBtn) igBtn.textContent = ig.connected ? `✓ @${ig.account_name || "Instagram"}` : "📸 Connect Instagram";
+      const syncBtn = document.getElementById("btnSyncSocial");
+      if (ytBtn) ytBtn.textContent = yt.connected ? `YouTube: ${yt.account_name || "Connected"}` : "Connect YouTube";
+      if (igBtn) igBtn.textContent = ig.connected ? `IG: @${ig.account_name || "Connected"}` : "Connect Instagram";
+      if (syncBtn) syncBtn.classList.toggle("hidden", !(yt.connected || ig.connected));
+      const ytTabBtn = document.getElementById("dashInsightTabYtVids");
+      if (ytTabBtn) ytTabBtn.classList.toggle("hidden", !(yt.connected && (yt.recent_videos || []).length));
 
       const bar = document.getElementById("socialAccountBar");
       if (bar) {
         const parts = [];
         if (yt.connected) parts.push(`YouTube: ${yt.account_name || "Connected"}`);
         if (ig.connected) parts.push(`Instagram: @${ig.account_name || "Connected"}`);
-        bar.textContent = parts.length ? `Connected • ${parts.join(" • ")}` : "Connect YouTube or Instagram to see live channel stats";
+        bar.textContent = parts.length ? parts.join(" • ") : "Connect YouTube or Instagram in Settings for live metrics";
       }
 
       if (activeSocialTab === "youtube" && !yt.connected && ig.connected) activeSocialTab = "instagram";
@@ -2776,7 +3039,7 @@
                     <span>💬 ${fmtNum(v.comments)}</span>
                   </div>
                   <div class="flex items-center gap-2 pt-0.5">
-                    <button onclick='markProjectState(${JSON.stringify("yt_" + v.id)}, "live", ${JSON.stringify(v.title)}, "", ${JSON.stringify(v.url)})' class="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500/30">▶ Play Live</button>
+                    <button onclick='markProjectState(${JSON.stringify("yt_" + v.id)}, "live", ${JSON.stringify(v.title)}, "", ${JSON.stringify(v.url)}, this)' class="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500/30">Play Live</button>
                     <a href="${v.url}" target="_blank" rel="noopener" class="text-[10px] text-teal-300 hover:underline">↗ YouTube</a>
                   </div>
                 </div>
@@ -2834,21 +3097,28 @@
       return m ? m[1] : "";
     }
 
-    async function publishLiveYoutube() {
+    async function publishLiveYoutube(btn = null) {
       const ytUrl = document.getElementById("liveYtUrlInput").value.trim();
       const ytId = extractYouTubeId(ytUrl);
-      if (!ytId) return alert("Paste a valid YouTube link (youtube.com/watch?v=..., youtu.be/..., or /shorts/...).");
-      const rawTitle = document.getElementById("liveYtTitleInput").value.trim() || state.plan?.topic || `YouTube Live (${ytId})`;
-      const slug = state.plan?.slug || `yt_${ytId.toLowerCase()}`;
-      await api("/api/projects/state", { slug, status: "live", title: rawTitle, youtube_url: ytUrl, video_url: "" });
-      document.getElementById("liveYtUrlInput").value = "";
-      document.getElementById("liveYtTitleInput").value = "";
-      log(`Pinned YouTube video (${ytId}) to Live showcase!`);
+      if (!ytId) return showToast("Paste a valid YouTube link (youtube.com/watch?v=..., youtu.be/..., or /shorts/...).", "warning");
+      return withBtnLoader(btn, "Pinning...", async () => {
+        const rawTitle = document.getElementById("liveYtTitleInput").value.trim() || state.plan?.topic || `YouTube Live (${ytId})`;
+        const slug = state.plan?.slug || `yt_${ytId.toLowerCase()}`;
+        await api("/api/projects/state", { slug, status: "live", title: rawTitle, youtube_url: ytUrl, video_url: "" });
+        document.getElementById("liveYtUrlInput").value = "";
+        document.getElementById("liveYtTitleInput").value = "";
+        document.getElementById("liveYtPinBar")?.classList.add("hidden");
+        showToast(`Pinned YouTube video (${ytId}) to Live showcase.`, "success");
+        log(`Pinned YouTube video (${ytId}) to Live showcase!`);
+      }, { swallowError: true });
     }
 
-    async function markProjectState(slug, status, title = "", video_url = "", youtube_url = "") {
-      await api("/api/projects/state", { slug, status, title, video_url, youtube_url });
-      log(`Moved "${title || slug}" → ${status.toUpperCase()} (moved to top of Dashboard).`);
+    async function markProjectState(slug, status, title = "", video_url = "", youtube_url = "", btn = null) {
+      return withBtnLoader(btn, "Updating...", async () => {
+        await api("/api/projects/state", { slug, status, title, video_url, youtube_url });
+        showToast(`Moved "${title || slug}" to ${status.replaceAll("_", " ")}.`, "success");
+        log(`Moved "${title || slug}" → ${status.toUpperCase()} (moved to top of Dashboard).`);
+      }, { swallowError: true });
     }
 
     function startTopicFromState(title, angle = "") {
@@ -2857,30 +3127,41 @@
       showView("3");
     }
 
-    async function loadDashboard() {
-      const d = await fetch("/api/dashboard", { headers: { "X-User-Token": getToken() } }).then(r => r.json());
-      renderSocialStats(d.social_stats);
-      renderDashboardChart(d.chart_series);
+    async function loadDashboard(btn = null) {
+      return withBtnLoader(btn, "Refreshing...", async () => {
+        const resp = await fetch("/api/dashboard", { headers: { "X-User-Token": getToken() } });
+        if (!resp.ok) throw new Error(`Dashboard refresh failed (HTTP ${resp.status})`);
+        const d = await resp.json();
+        renderSocialStats(d.social_stats);
+        renderDashboardChart(d.chart_series);
       const tvEl = document.getElementById("dashTrendingVideos");
       if (tvEl) {
         const tVids = d.trending_videos || [];
         tvEl.innerHTML = tVids.map(tv => `
           <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
             <div class="min-w-0">
-              <div class="font-semibold text-white truncate">🔥 ${tv.title}</div>
+              <div class="font-semibold text-white truncate">${tv.title}</div>
               <div class="text-[10px] text-zinc-400 truncate">${tv.channel || "YouTube"} ${tv.views ? "• " + tv.views : ""}</div>
             </div>
             ${tv.url ? `<a href="${tv.url}" target="_blank" rel="noopener" class="px-2 py-1 rounded bg-sky-500/15 border border-sky-500/35 text-sky-300 text-[10px] shrink-0">Watch</a>` : ""}
           </div>`).join("") || `<div class="text-zinc-500 py-6 text-center">No trending videos scanned yet. Click <strong>Scan More →</strong> to scan your niche.</div>`;
       }
       const sp = d.spotlight || {};
-      const slots = [
-        { key: "live", badge: "🟢 LIVE ON YOUTUBE", border: "border-rose-500/50", pill: "bg-rose-500/15 text-rose-300 border-rose-500/30", vid: sp.live, empty: "No YouTube-published video yet. Paste a YouTube link above to play it here!" },
-        { key: "working", badge: "🎬 WORKING ON", border: "border-sky-500/40", pill: "bg-sky-500/15 text-sky-300 border-sky-500/30", vid: sp.working, empty: "Start a topic in Trends & Content Gaps." },
-        { key: "fixed", badge: "🔧 FIXED & QA PASSED", border: "border-emerald-500/40", pill: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30", vid: sp.fixed, empty: "Run Critic & Fixer to generate a fixed video." }
+      const allSlots = [
+        { key: "live", badge: "LIVE ON YOUTUBE", border: "border-rose-500/50", pill: "bg-rose-500/15 text-rose-300 border-rose-500/30", vid: sp.live, empty: "No YouTube-published video yet. Paste a YouTube link above to play it here!" },
+        { key: "working", badge: "IN PROGRESS", border: "border-sky-500/40", pill: "bg-sky-500/15 text-sky-300 border-sky-500/30", vid: sp.working, empty: "Start a topic in Trends & Content Gaps." },
+        { key: "fixed", badge: "QA PASSED", border: "border-emerald-500/40", pill: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30", vid: sp.fixed, empty: "Run Critic & Fixer to generate a fixed video." }
       ];
+      const activeSlots = allSlots.filter(sl => Boolean(sl.vid));
+      const slots = activeSlots.length ? activeSlots : [allSlots[1]];
+      const gridEl = document.getElementById("dashVideos");
+      const gridClass = slots.length === 1
+        ? "grid grid-cols-1 gap-4 max-w-2xl"
+        : (slots.length === 2 ? "grid grid-cols-1 md:grid-cols-2 gap-4" : "grid grid-cols-1 md:grid-cols-3 gap-4");
+      const playerSizeClass = slots.length === 1 ? "aspect-video max-h-80" : (slots.length === 2 ? "h-52" : "h-48");
+      gridEl.className = gridClass;
 
-      document.getElementById("dashVideos").innerHTML = slots.map(sl => {
+      gridEl.innerHTML = slots.map(sl => {
         if (!sl.vid) {
           return `
           <div class="glass-card-inner p-3 space-y-2 flex flex-col justify-between">
@@ -2891,21 +3172,24 @@
         const ytUrl = sl.vid.youtube_url || (extractYouTubeId(sl.vid.url) ? sl.vid.url : "");
         const ytId = extractYouTubeId(ytUrl);
         const playerHtml = ytId
-          ? `<iframe class="w-full rounded-lg bg-black h-48" src="https://www.youtube.com/embed/${ytId}?rel=0" title="${sl.vid.title}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`
-          : `<video controls preload="metadata" class="w-full rounded-lg bg-black h-48" src="${sl.vid.url}"></video>`;
+          ? `<iframe class="w-full rounded-lg bg-black ${playerSizeClass}" src="https://www.youtube.com/embed/${ytId}?rel=0" title="${sl.vid.title}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`
+          : `<video controls preload="metadata" class="w-full rounded-lg bg-black ${playerSizeClass}" src="${sl.vid.url}"></video>`;
         const actionRight = ytUrl
-          ? `<a href="${ytUrl}" target="_blank" rel="noopener" class="text-[10px] px-2.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500/30 shrink-0">↗ Watch on YouTube</a>`
+          ? `<a href="${ytUrl}" target="_blank" rel="noopener" class="text-[10px] px-2.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500/30 shrink-0">Watch on YouTube</a>`
           : (sl.vid.url ? `<a href="${sl.vid.url}" download class="text-[10px] px-2 py-0.5 rounded bg-white/10 text-zinc-200 hover:bg-white/20 shrink-0">⬇ Save</a>` : "");
+        const actionLabel = sl.vid.last_action === "hyperframes_bytebytego_showcase"
+          ? "HyperFrames • ByteByteGo"
+          : (sl.vid.last_action ? sl.vid.last_action.replaceAll("_", " ") : "");
         return `
         <div class="glass-card-inner p-3 space-y-2 ${sl.border}">
           <div class="flex items-center justify-between gap-2">
             <span class="text-[10px] font-bold px-2 py-0.5 rounded border ${sl.pill}">${sl.badge}</span>
-            <span class="text-[10px] mono text-zinc-400">${ytId ? "YouTube Embed" : (sl.vid.size_mb ? sl.vid.size_mb + " MB" : (sl.vid.last_action || ""))}</span>
+            <span class="text-[10px] mono text-zinc-400 truncate">${ytId ? "YouTube Embed" : (sl.vid.size_mb ? sl.vid.size_mb + " MB" : actionLabel)}</span>
           </div>
           <div class="font-semibold text-white text-xs truncate">${sl.vid.title}</div>
           ${playerHtml}
           <div class="flex items-center justify-between gap-1.5">
-            ${sl.key !== "live" && (sl.vid.slug || sl.vid.project) ? `<button onclick='markProjectState(${JSON.stringify(sl.vid.slug || sl.vid.project)}, "live", ${JSON.stringify(sl.vid.title)}, ${JSON.stringify(sl.vid.url || "")})' class="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500/30">🚀 Mark Live</button>` : `<span class="text-[10px] mono text-zinc-500 truncate">${ytId ? "ID: " + ytId : (sl.vid.filename || "")}</span>`}
+            ${sl.key !== "live" && (sl.vid.slug || sl.vid.project) ? `<button onclick='markProjectState(${JSON.stringify(sl.vid.slug || sl.vid.project)}, "live", ${JSON.stringify(sl.vid.title)}, ${JSON.stringify(sl.vid.url || "")}, "", this)' class="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500/30">Mark Live</button>` : `<span class="text-[10px] mono text-zinc-500 truncate">${ytId ? "ID: " + ytId : (sl.vid.filename || "")}</span>`}
             ${actionRight}
           </div>
         </div>`;
@@ -2913,9 +3197,9 @@
 
       const nextQ = d.next_to_work_on || [];
       document.getElementById("dashNextQueue").innerHTML = nextQ.map(q => `
-        <div class="glass-card-inner p-2.5 border-amber-500/30 flex items-center justify-between gap-2">
+        <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
           <div class="min-w-0">
-            <div class="font-semibold text-white truncate">📌 ${q.title}</div>
+            <div class="font-semibold text-white truncate">${q.title}</div>
             <div class="text-[10px] text-zinc-400 truncate">${(q.meta && (q.meta.angle || q.meta.context)) || q.last_action}</div>
           </div>
           <button onclick='startTopicFromState(${JSON.stringify(q.title)}, ${JSON.stringify((q.meta && q.meta.angle) || "")})' class="px-2.5 py-1 rounded bg-amber-400 text-zinc-950 font-semibold text-[11px] shrink-0">Start Script →</button>
@@ -2937,7 +3221,7 @@
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <span class="text-[10px] px-2 py-0.5 rounded border ${stColors[ps.status] || stColors.working_on}">${ps.status.replaceAll("_", " ").toUpperCase()}</span>
-            ${ps.status !== "live" && ps.video_url ? `<button onclick='markProjectState(${JSON.stringify(ps.slug)}, "live", ${JSON.stringify(ps.title)}, ${JSON.stringify(ps.video_url)})' class="text-[10px] px-2 py-0.5 rounded bg-white/10 text-zinc-200 hover:bg-rose-500/30">Go Live</button>` : ""}
+            ${ps.status !== "live" && ps.video_url ? `<button onclick='markProjectState(${JSON.stringify(ps.slug)}, "live", ${JSON.stringify(ps.title)}, ${JSON.stringify(ps.video_url)}, "", this)' class="text-[10px] px-2 py-0.5 rounded bg-white/10 text-zinc-200 hover:bg-rose-500/30">Go Live</button>` : ""}
           </div>
         </div>`).join("") || `<div class="text-zinc-500">No project states yet.</div>`;
 
@@ -2949,12 +3233,12 @@
         <div class="glass-card-inner p-2.5"><div class="text-[10px] text-zinc-400">Issues Fixed</div><div class="text-lg font-extrabold text-teal-300">${ach.issues_fixed_total}</div></div>`;
 
       document.getElementById("dashRecentFixes").innerHTML = (ach.recent_fixes || []).map(fx => `
-        <div class="glass-card-inner p-2.5 border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="glass-card-inner p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div class="min-w-0">
-            <div class="font-semibold text-white truncate">✅ Fixed: ${fx.title} <span class="text-emerald-300">(${fx.issues_count} issue(s) resolved)</span></div>
+            <div class="font-semibold text-white truncate">Fixed: ${fx.title} <span class="text-emerald-300">(${fx.issues_count} issue(s) resolved)</span></div>
             <div class="text-[11px] text-zinc-400 truncate">${(fx.actions_fixed || []).join(" • ")}</div>
           </div>
-          ${fx.video_url ? `<a href="${fx.video_url}" download class="px-2.5 py-1 rounded bg-emerald-400 text-zinc-950 font-semibold text-[11px] shrink-0">⬇ Download Fixed</a>` : ""}
+          ${fx.video_url ? `<a href="${fx.video_url}" download class="px-2.5 py-1 rounded bg-emerald-400 text-zinc-950 font-semibold text-[11px] shrink-0">Download Fixed</a>` : ""}
         </div>`).join("") || `<div class="text-zinc-500">No fixed videos yet. Upload a video in Critic &amp; Fixer to unlock your first achievement!</div>`;
 
       const searches = d.recent_searches || [];
@@ -2968,10 +3252,10 @@
       document.getElementById("dashSearches").innerHTML = searches.map(s => `
         <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2 ${s.used ? "border-emerald-500/40" : ""}">
           <div class="min-w-0">
-            <div class="font-semibold text-white truncate">🔍 ${s.context} ${s.used ? '<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">✓ Used</span>' : ""}</div>
+            <div class="font-semibold text-white truncate">${s.context} ${s.used ? '<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">✓ Used</span>' : ""}</div>
             <div class="text-[10px] text-zinc-500">${s.trends_count} trends • ${s.videos_count} videos • ${s.created_at}</div>
           </div>
-          <button onclick="restoreActivity(${s.id})" class="px-2.5 py-1 rounded bg-teal-500/15 border border-teal-500/40 text-teal-300 text-[11px] shrink-0">Open</button>
+          <button onclick="restoreActivity(${s.id}, this)" class="px-2.5 py-1 rounded bg-teal-500/15 border border-teal-500/40 text-teal-300 text-[11px] shrink-0">Open</button>
         </div>`).join("") || `<div class="text-zinc-500">No searches yet for token "${d.user.token}".</div>`;
 
       document.getElementById("trendsRecentBar").innerHTML = searches.length
@@ -2979,54 +3263,55 @@
         : "";
 
       document.getElementById("dashGaps").innerHTML = gaps.map(g => `
-        <div class="glass-card-inner p-2.5 border-emerald-500/40 flex items-center justify-between gap-2">
+        <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
           <div class="min-w-0">
-            <div class="font-semibold text-white truncate">✅ ${g.title} <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Used</span></div>
+            <div class="font-semibold text-white truncate">${g.title} <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Used</span></div>
             <div class="text-[10px] text-zinc-500 truncate">${g.angle || g.context}</div>
           </div>
-          <button onclick='pickGap(${JSON.stringify(g.title)}, ${JSON.stringify(g.angle || "")})' class="px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] shrink-0">Open</button>
+          <button onclick='pickGap(${JSON.stringify(g.title)}, ${JSON.stringify(g.angle || "")}, this)' class="px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] shrink-0">Open</button>
         </div>`).join("") || `<div class="text-zinc-500">No content gaps used yet.</div>`;
 
       document.getElementById("gapsRecentBar").innerHTML = gaps.length
-        ? `<span class="text-zinc-500 mr-1">Used topics from gaps:</span>` + gaps.map(g => `<button onclick='pickGap(${JSON.stringify(g.title)}, ${JSON.stringify(g.angle || "")})' class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/50 text-emerald-300 hover:bg-emerald-500/25">✅ ${g.title}</button>`).join("")
+        ? `<span class="text-zinc-500 mr-1">Used topics from gaps:</span>` + gaps.map(g => `<button onclick='pickGap(${JSON.stringify(g.title)}, ${JSON.stringify(g.angle || "")})' class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/50 text-emerald-300 hover:bg-emerald-500/25">${g.title}</button>`).join("")
         : "";
 
       document.getElementById("dashTopics").innerHTML = topics.map(t => `
         <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
           <div class="min-w-0">
-            <div class="font-semibold text-white truncate">📝 ${escHtml(t.topic)}</div>
+            <div class="font-semibold text-white truncate">${escHtml(t.topic)}</div>
             <div class="text-[10px] text-zinc-500">${t.scene_count} scenes ${t.retention_score != null ? `• Retention ${t.retention_score}/100` : ""} • ${t.created_at}</div>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
-            <button onclick="copySavedScriptBySlug('${escHtml(t.slug)}')" class="px-2 py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-[11px]" title="Copy full script">📋</button>
-            <button onclick="loadSavedProjectBySlug('${escHtml(t.slug)}', '3')" class="px-2.5 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px]">Resume</button>
+            <button onclick="copySavedScriptBySlug('${escHtml(t.slug)}')" class="px-2 py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-[11px]" title="Copy full script">Copy</button>
+            <button onclick="loadSavedProjectBySlug('${escHtml(t.slug)}', '3', this)" class="px-2.5 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px]">Resume</button>
           </div>
         </div>`).join("") || `<div class="text-zinc-500">No scripts generated yet for token "${d.user.token}".</div>`;
+      }, { toastError: false, swallowError: true });
     }
 
     async function uploadForSeo() {
       const input = document.getElementById("seoUploadFile");
       const file = input.files[0];
       if (!file) return;
-      const fd = new FormData();
-      fd.append("file", file);
-      document.getElementById("seoTargetSlug").textContent = `Uploading ${file.name}...`;
-      const res = await uploadApi("/api/module7/upload", fd);
-      input.value = "";
-      state.qaSlug = res.slug;
-      document.getElementById("seoTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
-      document.getElementById("thumbTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
-      document.getElementById("seoVideoPreview").innerHTML = `<video controls class="w-full max-h-44 rounded-lg bg-black mt-2" src="${res.video_url}"></video>`;
-      await runSeoSuggest();
+      return withBtnLoader("btnUploadSeo", "Uploading...", async () => {
+        const fd = new FormData();
+        fd.append("file", file);
+        document.getElementById("seoTargetSlug").textContent = `Uploading ${file.name}...`;
+        const res = await uploadApi("/api/module7/upload", fd);
+        input.value = "";
+        state.qaSlug = res.slug;
+        document.getElementById("seoTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
+        document.getElementById("thumbTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
+        document.getElementById("seoVideoPreview").innerHTML = `<video controls class="w-full max-h-44 rounded-lg bg-black mt-2" src="${res.video_url}"></video>`;
+        await runSeoSuggest();
+      }, { swallowError: true });
     }
 
     async function runSeoSuggest() {
       const targetSlug = state.qaSlug || state.plan?.slug;
-      if (!targetSlug) return alert("Upload a video first or generate one in CraftStudio.");
-      const btn = document.getElementById("btnRunSeo");
-      btn.disabled = true; btn.textContent = "⏳ Reviewing Video...";
+      if (!targetSlug) return showToast("Upload a video first or generate one in CraftStudio.", "warning");
       document.getElementById("seoOutput").innerHTML = `<div class="glass-card-inner p-3 text-teal-300">Reviewing video audio &amp; generating topic names, titles, descriptions &amp; tags...</div>`;
-      try {
+      return withBtnLoader("btnRunSeo", "Reviewing...", async () => {
         const res = await api("/api/module9/suggest_metadata", { slug: targetSlug, hint_topic: state.plan?.topic || "" });
         const bestTitle = res.titles?.[0]?.title || res.detected_topic || "";
         document.getElementById("thumbHeadlineInput").value = res.detected_topic || bestTitle;
@@ -3040,21 +3325,19 @@
             ${(res.titles || []).map(t => `
               <div class="flex items-center justify-between gap-2 p-2 rounded bg-[#09090b] border border-white/5">
                 <div><span class="text-[10px] text-teal-300 uppercase mr-2">[${t.style}]</span><strong class="text-white">${t.title}</strong></div>
-                <button onclick='navigator.clipboard.writeText(${JSON.stringify(t.title)}); log("Copied title!");' class="px-2 py-0.5 rounded bg-white/10 text-zinc-200 text-[11px] shrink-0">📋 Copy</button>
+                <button onclick='navigator.clipboard.writeText(${JSON.stringify(t.title)}); log("Copied title!");' class="px-2 py-0.5 rounded bg-white/10 text-zinc-200 text-[11px] shrink-0">Copy</button>
               </div>`).join("")}
           </div>
           <div class="glass-card-inner p-3.5 space-y-2">
             <div class="flex items-center justify-between">
               <span class="font-bold text-teal-300">Suggested YouTube Description</span>
-              <button onclick='navigator.clipboard.writeText(${JSON.stringify(res.youtube_description || "")}); log("Copied description!");' class="px-2 py-0.5 rounded bg-white/10 text-zinc-200 text-[11px]">📋 Copy Description</button>
+              <button onclick='navigator.clipboard.writeText(${JSON.stringify(res.youtube_description || "")}); log("Copied description!");' class="px-2 py-0.5 rounded bg-white/10 text-zinc-200 text-[11px]">Copy Description</button>
             </div>
             <pre class="whitespace-pre-wrap text-zinc-300 bg-[#09090b] p-2.5 rounded border border-white/5">${res.youtube_description}</pre>
             <div class="text-zinc-400"><strong class="text-zinc-200">Tags:</strong> ${res.youtube_tags}</div>
           </div>`;
         log(`Title & SEO suggestions ready for "${res.detected_topic}".`);
-      } finally {
-        btn.disabled = false; btn.textContent = "💡 Suggest Topic, Title & Description";
-      }
+      }, { swallowError: true });
     }
 
     function sendToThumbnailStudio(headline) {
@@ -3067,14 +3350,16 @@
       const input = document.getElementById("thumbUploadFile");
       const file = input.files[0];
       if (!file) return;
-      const fd = new FormData();
-      fd.append("file", file);
-      document.getElementById("thumbTargetSlug").textContent = `Uploading ${file.name}...`;
-      const res = await uploadApi("/api/module7/upload", fd);
-      input.value = "";
-      state.qaSlug = res.slug;
-      document.getElementById("thumbTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
-      await runThumbnailStudio();
+      return withBtnLoader("btnUploadThumbs", "Uploading...", async () => {
+        const fd = new FormData();
+        fd.append("file", file);
+        document.getElementById("thumbTargetSlug").textContent = `Uploading ${file.name}...`;
+        const res = await uploadApi("/api/module7/upload", fd);
+        input.value = "";
+        state.qaSlug = res.slug;
+        document.getElementById("thumbTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
+        await runThumbnailStudio();
+      }, { swallowError: true });
     }
 
     async function runThumbnailStudio() {
@@ -3082,133 +3367,168 @@
       const headline = document.getElementById("thumbHeadlineInput").value.trim() || state.plan?.topic || "System Design Architecture";
       const subtext = document.getElementById("thumbSubInput").value.trim() || "SYSTEM DESIGN";
       const source = document.getElementById("thumbSourceSelect")?.value || "auto";
-      document.getElementById("thumbsOutput").innerHTML = `<div class="col-span-3 glass-card-inner p-4 text-amber-300">⏳ Generating 3 fresh AI thumbnails (${source}) at 1280×720...</div>`;
-      const res = await api("/api/module10/thumbnails", { slug: targetSlug, headline, subtext, source });
-      document.getElementById("thumbsOutput").innerHTML = (res.thumbnails || []).map(th => `
-        <div class="glass-card-inner p-3 space-y-2 border-amber-500/30">
-          <div class="font-bold text-amber-300 text-xs truncate">${th.name}</div>
-          <img src="${th.url}?t=${Date.now()}" alt="${th.name}" class="w-full rounded-lg border border-white/10" />
-          <a href="${th.url}" download="${targetSlug}_thumb_${th.id}.png" class="block text-center py-1.5 rounded bg-amber-400 text-zinc-950 font-semibold text-xs hover:bg-amber-300">⬇ Download PNG</a>
-        </div>`).join("");
-      log(`Generated 3 fresh thumbnails (seed ${res.seed}) for "${res.headline}".`);
+      document.getElementById("thumbsOutput").innerHTML = `<div class="col-span-3 glass-card-inner p-4 text-amber-300">Generating 3 fresh AI thumbnails (${source}) at 1280×720...</div>`;
+      return withBtnLoader("btnRunThumbs", "Generating...", async () => {
+        const res = await api("/api/module10/thumbnails", { slug: targetSlug, headline, subtext, source });
+        document.getElementById("thumbsOutput").innerHTML = (res.thumbnails || []).map(th => `
+          <div class="glass-card-inner p-3 space-y-2 ">
+            <div class="font-bold text-amber-300 text-xs truncate">${th.name}</div>
+            <img src="${th.url}?t=${Date.now()}" alt="${th.name}" class="w-full rounded-lg border border-white/10" />
+            <a href="${th.url}" download="${targetSlug}_thumb_${th.id}.png" class="block text-center py-1.5 rounded bg-amber-400 text-zinc-950 font-semibold text-xs hover:bg-amber-300">Download PNG</a>
+          </div>`).join("");
+        log(`Generated 3 fresh thumbnails (seed ${res.seed}) for "${res.headline}".`);
+      }, { swallowError: true });
     }
 
     async function runToolCaption() {
       const f = document.getElementById("toolCapFile").files[0];
-      if (!f) return alert("Choose an MP4 video first.");
-      const btn = document.getElementById("btnToolCap");
+      if (!f) return showToast("Choose an MP4 video first.", "warning");
       const out = document.getElementById("toolCapOutput");
-      btn.disabled = true; btn.textContent = "⏳ Transcribing & Burning...";
       out.innerHTML = `<div class="text-sky-300">Running Whisper word-sync &amp; FFmpeg...</div>`;
-      try {
-        const fd = new FormData();
-        fd.append("file", f);
-        fd.append("style", document.getElementById("toolCapStyle").value);
-        fd.append("language", document.getElementById("toolCapLang").value);
-        const res = await uploadApi("/api/tools/caption", fd);
-        out.innerHTML = `
-          <div class="text-emerald-300 font-semibold">✓ ${res.message} (${res.duration}s)</div>
-          <video controls class="w-full max-h-44 rounded-lg bg-black" src="${res.video_url}"></video>
-          <a href="${res.video_url}" download class="block text-center py-1.5 rounded bg-emerald-400 text-zinc-950 font-semibold">⬇ Download Captioned MP4</a>`;
-        log(res.message);
-      } catch (e) {
-        out.innerHTML = `<div class="text-rose-400">Error: ${e.message}</div>`;
-      } finally {
-        btn.disabled = false; btn.textContent = "💬 Burn Auto-Captions";
-      }
+      return withBtnLoader("btnToolCap", "Burning...", async () => {
+        try {
+          const fd = new FormData();
+          fd.append("file", f);
+          fd.append("style", document.getElementById("toolCapStyle").value);
+          fd.append("language", document.getElementById("toolCapLang").value);
+          const res = await uploadApi("/api/tools/caption", fd);
+          out.innerHTML = `
+            <div class="text-emerald-300 font-semibold">✓ ${res.message} (${res.duration}s)</div>
+            <video controls class="w-full max-h-44 rounded-lg bg-black" src="${res.video_url}"></video>
+            <a href="${res.video_url}" download class="block text-center py-1.5 rounded bg-emerald-400 text-zinc-950 font-semibold">Download Captioned MP4</a>`;
+          log(res.message);
+        } catch (e) {
+          out.innerHTML = `<div class="text-rose-400">Error: ${escHtml(e.message)}</div>`;
+          throw e;
+        }
+      }, { swallowError: true });
     }
 
     async function runToolRatio() {
       const f = document.getElementById("toolArFile").files[0];
-      if (!f) return alert("Choose an MP4 video first.");
-      const btn = document.getElementById("btnToolAr");
+      if (!f) return showToast("Choose an MP4 video first.", "warning");
       const out = document.getElementById("toolArOutput");
-      btn.disabled = true; btn.textContent = "⏳ Converting Ratio...";
       out.innerHTML = `<div class="text-fuchsia-300">Reframing video via FFmpeg...</div>`;
-      try {
-        const fd = new FormData();
-        fd.append("file", f);
-        fd.append("target_ar", document.getElementById("toolArTarget").value);
-        fd.append("fit_mode", document.getElementById("toolArFit").value);
-        const res = await uploadApi("/api/tools/convert", fd);
-        out.innerHTML = `
-          <div class="text-emerald-300 font-semibold">✓ ${res.message}</div>
-          <video controls class="w-full max-h-44 rounded-lg bg-black" src="${res.video_url}"></video>
-          <a href="${res.video_url}" download class="block text-center py-1.5 rounded bg-emerald-400 text-zinc-950 font-semibold">⬇ Download Converted MP4</a>`;
-        log(res.message);
-      } catch (e) {
-        out.innerHTML = `<div class="text-rose-400">Error: ${e.message}</div>`;
-      } finally {
-        btn.disabled = false; btn.textContent = "📐 Convert Aspect Ratio";
-      }
+      return withBtnLoader("btnToolAr", "Converting...", async () => {
+        try {
+          const fd = new FormData();
+          fd.append("file", f);
+          fd.append("target_ar", document.getElementById("toolArTarget").value);
+          fd.append("fit_mode", document.getElementById("toolArFit").value);
+          const res = await uploadApi("/api/tools/convert", fd);
+          out.innerHTML = `
+            <div class="text-emerald-300 font-semibold">✓ ${res.message}</div>
+            <video controls class="w-full max-h-44 rounded-lg bg-black" src="${res.video_url}"></video>
+            <a href="${res.video_url}" download class="block text-center py-1.5 rounded bg-emerald-400 text-zinc-950 font-semibold">Download Converted MP4</a>`;
+          log(res.message);
+        } catch (e) {
+          out.innerHTML = `<div class="text-rose-400">Error: ${escHtml(e.message)}</div>`;
+          throw e;
+        }
+      }, { swallowError: true });
     }
 
     async function runToolTts() {
       const text = document.getElementById("toolTtsText").value.trim();
-      if (!text) return alert("Enter script text first.");
-      const btn = document.getElementById("btnToolTts");
+      if (!text) return showToast("Enter script text first.", "warning");
       const out = document.getElementById("toolTtsOutput");
-      btn.disabled = true; btn.textContent = "⏳ Synthesizing Voice...";
-      try {
-        const res = await api("/api/tools/tts", {
-          text,
-          voice: document.getElementById("toolTtsVoice").value,
-          rate: document.getElementById("toolTtsRate").value,
-          pitch: document.getElementById("toolTtsPitch").value,
-          use_lexicon: document.getElementById("toolTtsLexicon").checked
-        });
-        out.innerHTML = `
-          <div class="text-emerald-300 font-semibold">✓ ${res.message}</div>
-          <audio controls class="w-full" src="${res.audio_url}"></audio>
-          <a href="${res.audio_url}" download class="block text-center py-1.5 rounded bg-emerald-400 text-zinc-950 font-semibold">⬇ Download Voiceover</a>`;
-        log(res.message);
-      } catch (e) {
-        out.innerHTML = `<div class="text-rose-400">Error: ${e.message}</div>`;
-      } finally {
-        btn.disabled = false; btn.textContent = "🎙 Generate AI Voiceover";
-      }
+      return withBtnLoader("btnToolTts", "Synthesizing...", async () => {
+        try {
+          const res = await api("/api/tools/tts", {
+            text,
+            voice: document.getElementById("toolTtsVoice").value,
+            rate: document.getElementById("toolTtsRate").value,
+            pitch: document.getElementById("toolTtsPitch").value,
+            use_lexicon: document.getElementById("toolTtsLexicon").checked
+          });
+          out.innerHTML = `
+            <div class="text-emerald-300 font-semibold">✓ ${res.message}</div>
+            <audio controls class="w-full" src="${res.audio_url}"></audio>
+            <a href="${res.audio_url}" download class="block text-center py-1.5 rounded bg-emerald-400 text-zinc-950 font-semibold">Download Voiceover</a>`;
+          log(res.message);
+        } catch (e) {
+          out.innerHTML = `<div class="text-rose-400">Error: ${escHtml(e.message)}</div>`;
+          throw e;
+        }
+      }, { swallowError: true });
     }
 
     let qlMode = "video";
 
-    function openCreateModal(mode) {
+    function pickLaunchPath(path) {
+      if (path === "simple") {
+        closeCreateModal();
+        showView("simple");
+        setTimeout(() => document.getElementById("simpleTopicInput")?.focus(), 80);
+        return;
+      }
+      if (path === "analyzer") {
+        closeCreateModal();
+        showView("analyzer");
+        setTimeout(() => document.getElementById("analyzerUrlInput")?.focus(), 80);
+        return;
+      }
+      openCreateModal(path);
+    }
+
+    function openCreateModal(mode = "choose") {
       qlMode = mode;
       const modal = document.getElementById("quickLaunchModal");
       const title = document.getElementById("qlTitle");
       const sub = document.getElementById("qlSubtitle");
+      const chooser = document.getElementById("qlChooserBody");
+      const formBody = document.getElementById("qlFormBody");
+      const footer = document.getElementById("qlFooter");
+      const modeToggle = document.getElementById("qlPipelineModeToggle");
+      const edBtn = document.getElementById("qlModeEditorBtn");
+      const autoBtn = document.getElementById("qlModeAutoBtn");
       const nameLbl = document.getElementById("qlNameLabel");
       const vOpts = document.getElementById("qlVideoOpts");
       const pBox = document.getElementById("qlProgressBox");
       const btn = document.getElementById("qlSubmitBtn");
-      pBox.classList.add("hidden");
-      pBox.innerHTML = "";
-      btn.disabled = false;
+      if (pBox) { pBox.classList.add("hidden"); pBox.innerHTML = ""; }
+      if (btn) btn.disabled = false;
 
-      if (mode === "project") {
-        title.textContent = "📁 Create Project / Channel Flavor";
-        sub.textContent = "Start a dedicated series or content flavor (e.g. System Design Flavors) tracked on your Dashboard.";
-        nameLbl.textContent = "Project / Flavor Name";
-        document.getElementById("qlNameInput").placeholder = "e.g. System Design Flavors";
+      const isChoose = mode === "choose";
+      chooser?.classList.toggle("hidden", !isChoose);
+      formBody?.classList.toggle("hidden", isChoose);
+      footer?.classList.toggle("hidden", isChoose);
+
+      if (isChoose) {
+        title.textContent = "New Video";
+        sub.textContent = "Choose one workflow to start cleanly";
+      } else if (mode === "project") {
+        title.textContent = "Create Empty Project";
+        sub.textContent = "Track a dedicated topic series on your Home dashboard.";
+        modeToggle?.classList.add("hidden");
+        nameLbl.textContent = "Project Name";
+        document.getElementById("qlNameInput").placeholder = "e.g. System Design Series";
         vOpts.classList.add("hidden");
-        btn.textContent = "Create Project & Open Radar →";
+        btn.textContent = "Create Project →";
       } else if (mode === "automate") {
-        title.textContent = "⚡ Automate YouTube Video / Reel";
-        sub.textContent = "Runs Script → Visuals → Voiceover → Render → Critic QA → Fixer → Title & SEO → 3× Thumbnails in background.";
+        title.textContent = "Studio Pipeline Video";
+        sub.textContent = "Runs all 8 stages automatically in the background.";
+        modeToggle?.classList.remove("hidden");
+        if (edBtn) edBtn.className = "flex-1 py-1.5 rounded-md text-xs font-medium text-zinc-400 hover:text-white transition";
+        if (autoBtn) autoBtn.className = "flex-1 py-1.5 rounded-md text-xs font-medium bg-white/10 text-white transition";
         nameLbl.textContent = "Video Topic";
         document.getElementById("qlNameInput").placeholder = "e.g. How Kafka Handles 1M Events/Sec";
         vOpts.classList.remove("hidden");
         document.getElementById("qlEngineSelect").value = "hyperframes";
         document.getElementById("qlPlatformSelect").value = "both";
-        btn.textContent = "⚡ Run Full Automation";
+        btn.textContent = "Start Background Run";
       } else {
-        title.textContent = "🎬 Create YouTube Video / Reel";
-        sub.textContent = "Generate a script & 10s visual prompts tailored for YouTube or Instagram Reels.";
+        title.textContent = "Studio Pipeline Video";
+        sub.textContent = "Generate a script & scenes to review step-by-step.";
+        modeToggle?.classList.remove("hidden");
+        if (edBtn) edBtn.className = "flex-1 py-1.5 rounded-md text-xs font-medium bg-white/10 text-white transition";
+        if (autoBtn) autoBtn.className = "flex-1 py-1.5 rounded-md text-xs font-medium text-zinc-400 hover:text-white transition";
         nameLbl.textContent = "Video Topic";
         document.getElementById("qlNameInput").placeholder = "e.g. Redis Cluster Sharding Explained";
         vOpts.classList.remove("hidden");
         document.getElementById("qlEngineSelect").value = "hyperframes";
         document.getElementById("qlPlatformSelect").value = "both";
-        btn.textContent = "🎬 Synthesize Script →";
+        btn.textContent = "Draft Script →";
       }
       modal.classList.remove("hidden");
     }
@@ -3219,61 +3539,61 @@
 
     async function submitCreateModal() {
       const name = document.getElementById("qlNameInput").value.trim();
-      if (!name) return alert("Enter a name or topic first.");
+      if (!name) return showToast("Enter a name or topic first.", "warning");
       const angle = document.getElementById("qlAngleInput").value.trim() || "Visual 3D architecture breakdown";
       const mins = parseInt(document.getElementById("qlDurationSelect").value, 10) || 2;
       const btn = document.getElementById("qlSubmitBtn");
       const pBox = document.getElementById("qlProgressBox");
 
       if (qlMode === "project") {
-        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "project";
-        await api("/api/projects/state", { slug, status: "working_on", title: name, video_url: "" });
-        document.getElementById("ctxInput").value = name;
-        document.getElementById("activeSlugBadge").textContent = slug;
-        closeCreateModal();
-        showView("1");
-        return;
+        return withBtnLoader("qlSubmitBtn", "Creating...", async () => {
+          const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "project";
+          await api("/api/projects/state", { slug, status: "working_on", title: name, video_url: "" });
+          document.getElementById("ctxInput").value = name;
+          document.getElementById("activeSlugBadge").textContent = slug;
+          closeCreateModal();
+          showView("1");
+        }, { swallowError: true });
       }
 
       if (qlMode === "video") {
-        document.getElementById("topicInput").value = name;
-        document.getElementById("angleInput").value = angle;
-        document.getElementById("lenSelect").value = String(mins);
-        closeCreateModal();
-        showView("3");
-        await runBox3();
-        return;
+        return withBtnLoader("qlSubmitBtn", "Drafting...", async () => {
+          document.getElementById("topicInput").value = name;
+          document.getElementById("angleInput").value = angle;
+          document.getElementById("lenSelect").value = String(mins);
+          closeCreateModal();
+          showView("3");
+          await runBox3();
+        }, { swallowError: true });
       }
 
       // Queue background Automate YouTube Video / Reel job immediately (8-module CraftStudio pipeline)
       const platform = document.getElementById("qlPlatformSelect")?.value || "both";
       const renderEngine = document.getElementById("qlEngineSelect")?.value || "hyperframes";
-      btn.disabled = true;
-      btn.textContent = "⏳ Queuing...";
-      try {
-        const res = await api("/api/jobs/automate", {
-          topic: name,
-          angle,
-          target_minutes: mins,
-          platform,
-          renderEngine,
-          visual_mode: renderEngine,
-          voice: "en-US-AndrewNeural"
-        });
-        document.getElementById("qlNameInput").value = "";
-        selectedJobId = res.job.id;
-        selectedJobStepFilter = "all";
-        closeCreateModal();
-        showView("jobs");
-        startJobsPoller();
-        log(`Queued background pipeline job #${res.job.id} for "${name}".`);
-      } catch (e) {
-        pBox.classList.remove("hidden");
-        pBox.innerHTML = `<div class="text-rose-400">Error: ${escHtml(e.message)}</div>`;
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "⚡ Run Full Automation";
-      }
+      return withBtnLoader("qlSubmitBtn", "Queuing...", async () => {
+        try {
+          const res = await api("/api/jobs/automate", {
+            topic: name,
+            angle,
+            target_minutes: mins,
+            platform,
+            renderEngine,
+            visual_mode: renderEngine,
+            voice: "en-US-AndrewNeural"
+          });
+          document.getElementById("qlNameInput").value = "";
+          selectedJobId = res.job.id;
+          selectedJobStepFilter = "all";
+          closeCreateModal();
+          showView("jobs");
+          startJobsPoller();
+          log(`Queued background pipeline job #${res.job.id} for "${name}".`);
+        } catch (e) {
+          pBox.classList.remove("hidden");
+          pBox.innerHTML = `<div class="text-rose-400">Error: ${escHtml(e.message)}</div>`;
+          throw e;
+        }
+      }, { swallowError: true });
     }
 
     let jobsPollTimer = null;
@@ -3311,12 +3631,14 @@
       renderJobsPanels();
     }
 
-    async function retryAutomationJob(jobId) {
-      const res = await api(`/api/jobs/${jobId}/retry`, {});
-      if (res && res.job && res.job.id) selectedJobId = res.job.id;
-      selectedJobStepFilter = "all";
-      await loadJobs();
-      startJobsPoller();
+    async function retryAutomationJob(jobId, btn = null) {
+      return withBtnLoader(btn, "Retrying...", async () => {
+        const res = await api(`/api/jobs/${jobId}/retry`, {});
+        if (res && res.job && res.job.id) selectedJobId = res.job.id;
+        selectedJobStepFilter = "all";
+        await loadJobs();
+        startJobsPoller();
+      }, { swallowError: true });
     }
 
     function renderJobsPanels() {
@@ -3330,6 +3652,32 @@
       const prevContent = document.getElementById("jobPreviewContent");
       const prevSub = document.getElementById("jobPreviewSubtitle");
       if (!el) return;
+
+      const dRunsCard = document.getElementById("dashActiveRunsCard");
+      const dRunsList = document.getElementById("dashActiveRunsList");
+      if (dRunsCard && dRunsList) {
+        const showJobs = jobs.filter(j => j.status === "running" || j.status === "queued" || j.status === "failed").slice(0, 3);
+        dRunsCard.classList.toggle("hidden", showJobs.length === 0);
+        if (showJobs.length) {
+          dRunsList.innerHTML = showJobs.map(j => {
+            const stArr = j.steps || [];
+            const doneC = stArr.filter(s => s.status === "done").length;
+            const pct = Math.round((doneC / Math.max(1, stArr.length)) * 100);
+            const cls = j.status === "failed" ? "text-rose-300 border-rose-500/35" : "text-amber-300 border-amber-500/30";
+            return `
+              <div class="glass-card-inner p-3 flex items-center justify-between gap-3">
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex items-center gap-2">
+                    <span class="font-medium text-white truncate">#${j.id} ${escHtml(j.topic)}</span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded border ${cls} uppercase">${escHtml(j.status)}</span>
+                  </div>
+                  <div class="w-full h-1 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full ${j.status === "failed" ? "bg-rose-400" : "bg-teal-400"}" style="width:${pct}%"></div></div>
+                </div>
+                <button onclick="selectJobRun(${j.id}); showView('jobs');" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-200 text-xs shrink-0">View</button>
+              </div>`;
+          }).join("");
+        }
+      }
 
       if (!jobs.length) {
         el.innerHTML = `<div class="glass-card-inner p-8 text-center text-zinc-400">No background automation runs yet. Click <strong class="text-amber-300">⚡ Automate YouTube Video</strong> in the header to queue one!</div>`;
@@ -3459,7 +3807,7 @@
               </div>
               <div class="text-[11px] text-zinc-400 mt-0.5">8-Point Circular State Architecture • Click any node to inspect &amp; expand its logs below</div>
             </div>
-            ${activeJob.status !== "running" && activeJob.status !== "queued" ? `<button onclick="retryAutomationJob(${activeJob.id})" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold shrink-0">↻ Retry Run</button>` : ""}
+            ${activeJob.status !== "running" && activeJob.status !== "queued" ? `<button onclick="retryAutomationJob(${activeJob.id}, this)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold shrink-0">↻ Retry Run</button>` : ""}
           </div>
           <div class="overflow-x-auto pb-2">
             <div class="relative mx-auto min-w-[840px] max-w-[1040px] h-[610px] rounded-2xl bg-[#07080c] border border-white/10">
@@ -3567,7 +3915,7 @@
                   <video controls preload="metadata" class="w-full max-h-52 rounded bg-black" src="${res.video_16x9}?t=${Date.now()}"></video>
                   <div class="flex gap-2">
                     <a href="${res.video_16x9}" download class="flex-1 text-center py-1.5 rounded bg-emerald-400 text-zinc-950 font-bold hover:bg-emerald-300">⬇ Download 16:9</a>
-                    <button onclick='markProjectState(${JSON.stringify(activeJob.slug || res.slug || "")}, "live", ${JSON.stringify(activeJob.topic)}, ${JSON.stringify(res.video_16x9)})' class="px-2.5 py-1.5 rounded bg-rose-500/20 border border-rose-400/50 text-rose-200 font-semibold">🚀 Live</button>
+                    <button onclick='markProjectState(${JSON.stringify(activeJob.slug || res.slug || "")}, "live", ${JSON.stringify(activeJob.topic)}, ${JSON.stringify(res.video_16x9)}, "", this)' class="px-2.5 py-1.5 rounded bg-rose-500/20 border border-rose-400/50 text-rose-200 font-semibold">🚀 Live</button>
                   </div>
                 </div>` : ""}
               ${res.video_9x16 ? `
@@ -3580,7 +3928,7 @@
                 <div class="p-2.5 rounded-xl bg-[#09090b] border border-emerald-500/40 space-y-2">
                   <div class="font-bold text-emerald-300 text-xs">🔧 QA Fixed Render</div>
                   <video controls preload="metadata" class="w-full max-h-52 rounded bg-black" src="${res.video_fixed}?t=${Date.now()}"></video>
-                  <a href="${res.video_fixed}" download class="block text-center py-1.5 rounded bg-emerald-400 text-zinc-950 font-bold hover:bg-emerald-300">⬇ Download Fixed</a>
+                  <a href="${res.video_fixed}" download class="block text-center py-1.5 rounded bg-emerald-400 text-zinc-950 font-bold hover:bg-emerald-300">Download Fixed</a>
                 </div>` : ""}
             </div>
           </div>` : `<div class="p-5 rounded-xl bg-[#09090b] border border-white/10 text-center text-zinc-400">${activeJob.status === "failed" ? `Pipeline stopped at <strong>${escHtml(activeJob.failed_step)}</strong> before preview output.` : "⏳ Video preview, SEO titles &amp; thumbnails will appear here once Render &amp; Packaging complete..."}</div>`;
@@ -3621,8 +3969,8 @@
       }
     }
 
-    async function loadJobs() {
-      try {
+    async function loadJobs(btn = null) {
+      return withBtnLoader(btn, "Refreshing...", async () => {
         const data = await fetch("/api/jobs", { headers: { "X-User-Token": getToken() } }).then(r => r.json());
         cachedJobs = data.jobs || [];
         const prevCount = activeJobsCount;
@@ -3631,9 +3979,7 @@
         if (activeJobsCount > 0 && !jobsPollTimer) startJobsPoller();
         renderJobsPanels();
         return activeJobsCount;
-      } catch {
-        return 0;
-      }
+      }, { toastError: false, swallowError: true }).then(c => c || 0);
     }
 
     let lastAnalysisData = null;
@@ -3642,7 +3988,11 @@
       const urlBtn = document.getElementById("analyzerUrlBtn");
       const upBtn = document.getElementById("analyzerUploadBtn");
       const st = document.getElementById("analyzerStatus");
-      if (urlBtn) { urlBtn.disabled = busy; urlBtn.textContent = busy ? "⏳ Analyzing..." : "🔍 Analyze Link"; }
+      if (urlBtn) {
+        if (!urlBtn.dataset.origHtml) urlBtn.dataset.origHtml = urlBtn.innerHTML;
+        urlBtn.disabled = busy;
+        urlBtn.innerHTML = busy ? `<span class="inline-flex items-center justify-center gap-1.5">${BTN_SPINNER_SVG}<span>Analyzing...</span></span>` : urlBtn.dataset.origHtml;
+      }
       if (upBtn) upBtn.disabled = busy;
       if (st) {
         if (msg) { st.classList.remove("hidden"); st.textContent = msg; }
@@ -3672,7 +4022,7 @@
         </div>`;
 
       box.innerHTML = `
-        <div class="glass-card p-5 space-y-4 border-teal-500/25">
+        <div class="glass-card p-5 space-y-4 ">
           <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-white/10 pb-3">
             <div class="min-w-0">
               <div class="text-lg font-extrabold text-white truncate">${escHtml(meta.title || data.slug || "Analyzed Video")}</div>
@@ -3908,7 +4258,7 @@
 
     async function runVideoAnalyzerUrl() {
       const url = (document.getElementById("analyzerUrlInput")?.value || "").trim();
-      if (!url) return alert("Paste a YouTube or Instagram video link first.");
+      if (!url) return showToast("Paste a YouTube or Instagram video link first.", "warning");
       const focus_question = (document.getElementById("analyzerFocusInput")?.value || "").trim();
       setAnalyzerBusy(true, "Downloading reference clip (<=720p), extracting keyframes, transcribing audio, and analyzing visual & 3D stack...");
       try {
@@ -3944,7 +4294,7 @@
     }
 
     async function initiateSimilarVideo(action = "start_automation") {
-      if (!lastAnalysisData) return alert("Analyze a video first.");
+      if (!lastAnalysisData) return showToast("Analyze a video first.", "warning");
       const rec = lastAnalysisData?.analysis?.recreate_in_craftstudio || {};
       const topic = (document.getElementById("recTopicInput")?.value || rec.suggested_topic || "Similar Video").trim();
       const angle = (document.getElementById("recAngleInput")?.value || rec.suggested_angle || "").trim();
@@ -3959,10 +4309,13 @@
       const b1 = document.getElementById("btnRecInitiateAuto");
       const b2 = document.getElementById("btnRecLoadStudio");
       const b3 = document.getElementById("btnQuickInitiate");
+      const activeInitBtn = action === "load_studio" ? b2 : b1;
+      const activeInitOrig = activeInitBtn ? activeInitBtn.innerHTML : "";
       [b1, b2, b3].forEach(b => { if (b) b.disabled = true; });
+      if (activeInitBtn) activeInitBtn.innerHTML = `<span class="inline-flex items-center gap-1.5">${BTN_SPINNER_SVG}<span>Starting...</span></span>`;
       if (stEl) {
         stEl.classList.remove("hidden");
-        stEl.textContent = `⏳ Preparing ${engine} (${aspect_ratio}) project from analyzed script, diagrams & audio...`;
+        stEl.textContent = `Preparing ${engine} (${aspect_ratio}) project from analyzed script, diagrams & audio...`;
       }
 
       try {
@@ -4035,6 +4388,7 @@
           stEl.textContent = `⚠️ Failed to initiate: ${e.message}`;
         }
       } finally {
+        if (activeInitBtn) activeInitBtn.innerHTML = activeInitOrig;
         [b1, b2, b3].forEach(b => { if (b) b.disabled = false; });
       }
     }
@@ -4074,7 +4428,7 @@
 
     async function previewSimpleScript() {
       const topic = document.getElementById("simpleTopicInput").value.trim();
-      if (!topic) return alert("Enter a Video Topic / Title first.");
+      if (!topic) return showToast("Enter a Video Topic / Title first.", "warning");
       const content = document.getElementById("simpleContentInput").value.trim();
       const angle = document.getElementById("simpleAngleInput").value.trim();
       const target_seconds = parseInt(document.getElementById("simpleDurationSelect").value, 10) || 60;
@@ -4304,7 +4658,7 @@
 
     async function generateSimpleVideoNow() {
       const topic = document.getElementById("simpleTopicInput").value.trim();
-      if (!topic) return alert("Enter a Video Topic / Title first.");
+      if (!topic) return showToast("Enter a Video Topic / Title first.", "warning");
       const content = document.getElementById("simpleContentInput").value.trim();
       const angle = document.getElementById("simpleAngleInput").value.trim();
       const theme = document.getElementById("simpleThemeSelect").value || "studio";
@@ -4381,7 +4735,7 @@
       if (autoGenerate) generateSimpleVideoNow();
     }
 
-    async function loadSimpleHistory() {
+    async function loadSimpleHistory(btn = null) {
       const wrap = document.getElementById("simpleHistoryList");
       const samplesWrap = document.getElementById("simpleSamplesWrap");
       const samplesList = document.getElementById("simpleSamplesList");
@@ -4393,12 +4747,13 @@
         _pollSimpleRun(activeRunId);
       }
 
-      try {
-        const resp = await fetch("/api/simple-video/history", {
-          headers: { "X-User-Token": getToken() }
-        });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+      return withBtnLoader(btn, "Refreshing...", async () => {
+        try {
+          const resp = await fetch("/api/simple-video/history", {
+            headers: { "X-User-Token": getToken() }
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
 
         const items = data.items || [];
         _simpleHistoryCache = items;
@@ -4442,9 +4797,10 @@
             </div>
           `).join("");
         }
-      } catch (e) {
-        wrap.innerHTML = `<div class="col-span-full text-rose-400">Failed to load saved simple videos: ${escHtml(e.message)}</div>`;
-      }
+        } catch (e) {
+          wrap.innerHTML = `<div class="col-span-full text-rose-400">Failed to load saved simple videos: ${escHtml(e.message)}</div>`;
+        }
+      }, { toastError: false, swallowError: true });
     }
 
     document.getElementById("userTokenInput").value = getToken();

@@ -210,10 +210,14 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
             _mark(0, "done", f"Saved {result['scene_count']} scenes" + (f" • Retention {ret_score}/100" if ret_score is not None else ""))
 
         # STEP 2: 3D & Stock Visuals
-        _mark(1, "running", f"Generating {result['scene_count']} clips ({eng_mode})...", f"Visual engine selected: {eng_mode} ({vis_ar})")
-        _log(1, f"Rendering {result['scene_count']} dark-obsidian (#07080c) scenes via {eng_mode}...")
+        vis_mode = "hyperframes_unified" if eng_mode == "hyperframes" else eng_mode
+        _mark(1, "running", f"Preparing {result['scene_count']} beats ({eng_mode})...", f"Visual engine selected: {eng_mode} ({vis_ar})")
+        if eng_mode == "hyperframes":
+            _log(1, f"Preparing {result['scene_count']} ByteByteGo 2D vector HyperFrames (#212121) storyboard beats for audio-first unified render...")
+        else:
+            _log(1, f"Rendering {result['scene_count']} scenes via {eng_mode}...")
         _sync("visuals", "running")
-        vis = module4_generate(GenerateVisualsReq(slug=slug, renderEngine=eng_mode, aspectRatio=vis_ar, mode=eng_mode), x_user_token=token)
+        vis = module4_generate(GenerateVisualsReq(slug=slug, renderEngine=eng_mode, aspectRatio=vis_ar, mode=vis_mode), x_user_token=token)
         clips = vis.get("clips") or []
         for c in clips[:12]:
             _log(1, f"Saved {c.get('filename')} ({c.get('duration')}s) -> {c.get('url')}")
@@ -221,7 +225,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
             "engine": vis.get("renderEngine", vis.get("mode", eng_mode)),
             "clips": clips,
         }
-        _mark(1, "done", f"Saved {len(clips)} clips ({vis.get('renderEngine', eng_mode)})")
+        _mark(1, "done", f"Prepared {len(clips)} beats ({vis.get('renderEngine', eng_mode)})" if eng_mode == "hyperframes" else f"Saved {len(clips)} clips ({vis.get('renderEngine', eng_mode)})")
 
         # STEP 3: Voiceover Sync (or preserve extracted reference audio tracks)
         import os
@@ -261,7 +265,8 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
 
         # STEP 4: Render 16:9 / 9:16
         enc_info = detect_video_encoder()
-        _mark(3, "running", f"Rendering {target_ar} MP4 ({eng_mode})...", f"Engine: {eng_mode} ({target_ar}) • Audio: -14 LUFS loudnorm + BGM ducking")
+        render_audio_desc = "ByteByteGo 2D vector HyperFrames (#212121) • audio-first timing.json • -16 LUFS loudnorm" if eng_mode == "hyperframes" else f"Engine: {eng_mode} ({target_ar}) • Audio: -14 LUFS loudnorm + BGM ducking"
+        _mark(3, "running", f"Rendering {target_ar} MP4 ({eng_mode})...", render_audio_desc)
         _sync("render", "running")
         ren = module6_render(RenderReq(slug=slug, renderEngine=eng_mode, aspectRatio=target_ar, master_audio=True, use_bgm=True), x_user_token=token)
         result["video_16x9"] = ren.get("video_16x9", "")
