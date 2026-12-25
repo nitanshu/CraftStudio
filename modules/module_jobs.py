@@ -18,7 +18,6 @@ from core.db import (
 )
 from core.schemas import FixerReq, GenerateVisualsReq, RenderReq, ScriptReq, VoiceReq
 from engines import normalize_render_engine
-from engines.explainroo import build_explainroo_files, generate_explainroo_video
 from modules.module3_script import module3_script
 from modules.module4_visuals import module4_generate
 from modules.module5_voiceover import module5_voiceover
@@ -43,15 +42,12 @@ PIPELINE_STAGES = [
 
 class AutomateJobReq(BaseModel):
     topic: str
-    angle: str = "Simple visual explainer"
-    content: str = ""
-    target_minutes: int = 1
-    platform: str = "youtube"
+    angle: str = "Visual architecture walkthrough"
+    target_minutes: int = 2
+    platform: str = "both"
     renderEngine: Optional[str] = None
     visual_mode: str = "three_webgl"
-    theme: str = "studio"
-    quality: str = "fast"
-    voice: str = "af_heart"
+    voice: str = "en-US-AndrewNeural"
 
 
 def _now_iso() -> str:
@@ -132,103 +128,10 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
             else f"Cloud-First Gemini 2.5 Flash → Ollama ({ukeys.get('ollama_model') or 'qwen2.5:7b'})"
         )
 
-        # Decide whether this automation run uses Explainroo (Simple YouTube Video engine) or standard multi-module flow
         eng_mode = req_data.get("render_engine") or req_data["visual_mode"]
-        if eng_mode == "explainroo":
-            import json
-            import os
 
-            slug = slugify(req_data["topic"])
-            result["slug"] = slug
-            plat = (req_data.get("platform") or "youtube").lower()
-            target_ar = "9:16" if plat == "reel" else "16:9"
-            target_sec = max(30, min(240, int(req_data.get("target_minutes") or 1) * 60))
-            look = req_data.get("theme") or "studio"
-            er_voice = req_data.get("voice") or "af_heart"
-            if er_voice.startswith("en-US-"):
-                er_voice = "af_heart"
-
-            # STEP 1: Author Explainroo script.md & scenes.js
-            _mark(0, "running", "Authoring Explainroo script.md & scenes.js...", f"Routing: {llm_route} -> Explainroo narrated-explainer")
-            _sync("script", "running")
-            authored = build_explainroo_files(
-                topic=req_data["topic"],
-                content=req_data.get("content") or "",
-                angle=req_data.get("angle") or "",
-                target_seconds=target_sec,
-                token=token,
-            )
-            pdir = os.path.join(PROJECTS_DIR, slug)
-            os.makedirs(pdir, exist_ok=True)
-            sb_scenes = (authored.get("storyboard") or {}).get("scenes") or []
-            result["scene_count"] = len(sb_scenes)
-            plan = {
-                "slug": slug,
-                "topic": req_data["topic"],
-                "context": req_data.get("angle") or "Simple Video",
-                "renderEngine": "explainroo",
-                "aspectRatio": target_ar,
-                "scenes": [
-                    {
-                        "id": idx + 1,
-                        "clip": f"{idx + 1}.mp4",
-                        "scene_title": sc.get("heading") or sc.get("id") or f"Scene {idx + 1}",
-                        "narration": sc.get("speech") or "",
-                        "visual_prompt": f"Explainroo ({look}): {sc.get('kind', 'steps')}",
-                    }
-                    for idx, sc in enumerate(sb_scenes)
-                ],
-            }
-            with open(os.path.join(pdir, "plan.json"), "w") as f:
-                json.dump(plan, f, indent=2)
-            _log(0, f"Authored script.md ({len(authored['script_md'])} chars) & scenes.js ({len(sb_scenes)} scenes)")
-            steps[0]["trace"] = {
-                "engine": "explainroo",
-                "theme": look,
-                "script_md": authored["script_md"],
-                "scenes_js": authored["scenes_js"],
-            }
-            _mark(0, "done", f"Authored {len(sb_scenes)} Explainroo scenes")
-
-            # STEP 2-4: Run Explainroo Voice (Kokoro + Whisper), Check + Stills, and Chrome/FFmpeg Render
-            _mark(1, "running", f"Running Explainroo ({look} • {target_ar})...", "Step 2/4: Kokoro TTS + Whisper word-sync + Layout check + Render...")
-            _sync("visuals", "running")
-            er_out = generate_explainroo_video(
-                slug=slug,
-                topic=req_data["topic"],
-                content=req_data.get("content") or "",
-                angle=req_data.get("angle") or "",
-                theme=look,
-                aspect_ratio=target_ar,
-                voice=er_voice,
-                target_seconds=target_sec,
-                quality=req_data.get("quality") or "fast",
-                custom_script_md=authored["script_md"],
-                custom_scenes_js=authored["scenes_js"],
-                token=token,
-            )
-            steps[1]["trace"] = {"stills": er_out.get("stills") or [], "check": er_out.get("check") or {}}
-            _mark(1, "done", f"Layout verified + {len(er_out.get('stills') or [])} stills captured")
-
-            _mark(2, "running", f"Kokoro 82M + Whisper timing ({er_voice})...", "Word-level timestamps synced for cue reveals")
-            steps[2]["trace"] = {"voice": er_voice, "voice_info": er_out.get("voice_info") or {}}
-            _mark(2, "done", f"Kokoro ({er_voice}) synced")
-
-            _mark(3, "running", f"Finalized Explainroo {target_ar} MP4", f"Rendered {er_out.get('width')}x{er_out.get('height')} MP4 + SRT + Chapters + Cover")
-            result["video_16x9"] = er_out.get("video_16x9") or (er_out.get("video_url") if target_ar == "16:9" else "")
-            result["video_9x16"] = er_out.get("video_9x16") or (er_out.get("video_url") if target_ar == "9:16" else "")
-            result["explainroo"] = er_out
-            steps[3]["trace"] = {
-                "video_url": er_out.get("video_url"),
-                "cover_url": er_out.get("cover_url"),
-                "srt_url": er_out.get("srt_url"),
-                "chapters_url": er_out.get("chapters_url"),
-                "verify": er_out.get("verify"),
-            }
-            _mark(3, "done", f"Explainroo MP4 ready ({er_out.get('duration')}s)")
-            ren = {"video_16x9": result["video_16x9"], "video_9x16": result["video_9x16"]}
-        else:
-            # STEP 1: Script & Prompts (Standard Multi-Engine Flow)
+        # STEP 1: Script & Prompts
+        if True:
             _mark(0, "running", "Synthesizing script & retention check...", f"Routing: {llm_route}")
             _log(0, f"Topic: '{req_data['topic']}' • Angle: '{req_data['angle']}' • Target: {req_data['target_minutes']} min (~{req_data['target_minutes']*6} × 10s scenes)")
             _sync("script", "running")
@@ -459,13 +362,10 @@ def start_background_job(token: str, req: AutomateJobReq) -> dict:
     req_data = {
         "topic": topic,
         "angle": req.angle,
-        "content": req.content,
         "target_minutes": job["target_minutes"],
         "platform": req.platform,
         "render_engine": chosen_engine,
         "visual_mode": chosen_engine,
-        "theme": req.theme,
-        "quality": req.quality,
         "voice": req.voice,
     }
     t = threading.Thread(target=_run_pipeline_job, args=(job["id"], tok, req_data), daemon=True)

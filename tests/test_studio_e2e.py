@@ -582,13 +582,76 @@ def test_simple_video_explainroo_preview_and_author():
 
     index_html = client.get("/").text
     assert 'id="view-simple"' in index_html
-    assert 'value="explainroo"' in index_html
+    assert 'value="explainroo"' not in index_html
     assert 'id="simpleLivePanel"' in index_html
     assert 'requestRenderConfirm(' not in index_html
+
+    from core.config import SIMPLE_VIDEOS_DIR
+    assert os.path.isdir(SIMPLE_VIDEOS_DIR)
 
     hist = client.get("/api/simple-video/history", headers=h)
     assert hist.status_code == 200, hist.text
     hdata = hist.json()
     assert isinstance(hdata.get("items"), list)
     assert len(hdata.get("samples") or []) >= 1
+
+
+def test_regenerate_scenes_after_voiceover_respects_selected_engine():
+    import json
+    import shutil
+    from core.config import PROJECTS_DIR
+
+    client = TestClient(app)
+    slug = f"regen_eng_{uuid.uuid4().hex[:6]}"
+    pdir = os.path.join(PROJECTS_DIR, slug)
+    os.makedirs(os.path.join(pdir, "clips"), exist_ok=True)
+    os.makedirs(os.path.join(pdir, "audio"), exist_ok=True)
+    try:
+        # Simulate pre-existing three_webgl clip + synced voiceover audio on disk
+        clip0 = os.path.join(pdir, "clips", "1.mp4")
+        seg0 = os.path.join(pdir, "audio", "seg_0.mp3")
+        subprocess.run(
+            ["ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=red:s=1280x720:d=2", "-c:v", "libx264", clip0],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        subprocess.run(
+            ["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:a", "libmp3lame", seg0],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        old_size = os.path.getsize(clip0)
+        with open(os.path.join(pdir, "plan.json"), "w") as f:
+            json.dump({
+                "slug": slug,
+                "topic": "Engine Switch Recovery",
+                "renderEngine": "three_webgl",
+                "clips_engine": "three_webgl",
+                "clips_aspect": "16:9",
+                "scenes": [{
+                    "id": 1,
+                    "scene_title": "Quorum Recovery",
+                    "key_points": ["Primary Failover", "Replica Promoted"],
+                    "narration": "Regenerating with fast 2.5D CPU engine must replace old engine clips.",
+                    "clip": "1.mp4",
+                }],
+            }, f)
+
+        # Regenerating via module6 directly with inhouse_animated after voiceover MUST regenerate clips/1.mp4
+        r6 = client.post("/api/module6/render", json={
+            "slug": slug,
+            "renderEngine": "inhouse_animated",
+            "aspectRatio": "16:9",
+            "master_audio": True,
+            "use_bgm": False,
+            "magic_shorts": False,
+        })
+        assert r6.status_code == 200, r6.text
+        d6 = r6.json()
+        assert d6["renderEngine"] == "inhouse_animated"
+        assert os.path.getsize(clip0) != old_size
+        with open(os.path.join(pdir, "plan.json")) as f:
+            updated_plan = json.load(f)
+        assert updated_plan["clips_engine"] == "inhouse_animated"
+        assert updated_plan["scenes"][0]["clips_engine"] == "inhouse_animated"
+    finally:
+        shutil.rmtree(pdir, ignore_errors=True)
 

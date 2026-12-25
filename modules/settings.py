@@ -182,7 +182,7 @@ def run_engine_health_check(x_user_token: Optional[str] = Header(default="defaul
         },
         {
             "id": "explainroo",
-            "name": "Explainroo Studio (Simple Video / Automation)",
+            "name": "Explainroo Studio (Simple YouTube Video)",
             "tier": "free_local",
             "tier_label": "FREE LOCAL",
             "ready": os.path.exists(EXPLAINROO_BIN),

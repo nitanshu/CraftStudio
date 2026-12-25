@@ -7,6 +7,7 @@ import subprocess
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT_DIR = os.path.dirname(BASE_DIR)
 PROJECTS_DIR = os.path.join(BASE_DIR, "projects")
+SIMPLE_VIDEOS_DIR = os.path.join(BASE_DIR, "simple_videos")
 DATA_DIR = os.path.join(BASE_DIR, "data")
 HISTORY_FILE = os.path.join(DATA_DIR, "history.json")
 SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
@@ -20,6 +21,7 @@ LOGO_CIRC = os.path.join(ROOT_DIR, "Logo and Handler", "DistributedCraft_circle_
 STANDARD_REF = os.path.join(ROOT_DIR, "Redis Cluster", "redis_cluster_final.mp4")
 
 os.makedirs(PROJECTS_DIR, exist_ok=True)
+os.makedirs(SIMPLE_VIDEOS_DIR, exist_ok=True)
 os.makedirs(DATA_DIR, exist_ok=True)
 os.makedirs(STATIC_DIR, exist_ok=True)
 

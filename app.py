@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from core.config import EDGE_TTS, LOGO_CIRC, PROJECTS_DIR, STANDARD_REF, STATIC_DIR, YT_DLP
+from core.config import EDGE_TTS, LOGO_CIRC, PROJECTS_DIR, SIMPLE_VIDEOS_DIR, STANDARD_REF, STATIC_DIR, YT_DLP
 from core.db import init_db
 from modules import (
     auth_activities,
@@ -35,6 +35,7 @@ app = FastAPI(title="CraftStudio — AI Video Production Studio", version="2.2.0
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.mount("/projects", StaticFiles(directory=PROJECTS_DIR), name="projects")
+app.mount("/simple-videos", StaticFiles(directory=SIMPLE_VIDEOS_DIR), name="simple_videos")
 
 for mod in (
     auth_activities,

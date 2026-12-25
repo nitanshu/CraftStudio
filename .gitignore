@@ -54,6 +54,7 @@ skills-lock.json
 # Runtime database, local API keys & generated media projects
 data/
 projects/
+simple_videos/
 *.db
 *.sqlite
 *.sqlite3

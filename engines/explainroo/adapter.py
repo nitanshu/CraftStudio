@@ -5,8 +5,7 @@ import shutil
 import subprocess
 from typing import Any, Callable, Optional
 
-from core.config import PROJECTS_DIR
-from core.db import emit_step_log
+from core.config import SIMPLE_VIDEOS_DIR
 from engines.explainroo.author import EXPLAINROO_ROOT, build_explainroo_files
 
 EXPLAINROO_BIN = os.path.join(EXPLAINROO_ROOT, "bin", "explainroo.js")
@@ -89,7 +88,7 @@ def list_explainroo_samples() -> list[dict[str, Any]]:
         script_md = open(s_path).read() if os.path.exists(s_path) else ""
         scenes_js = open(sc_path).read() if os.path.exists(sc_path) else ""
         sample_slug = f"sample_{name.replace('-', '_')}"
-        rendered_dir = os.path.join(PROJECTS_DIR, sample_slug)
+        rendered_dir = os.path.join(SIMPLE_VIDEOS_DIR, sample_slug)
         size = vcfg.get("size") or "16:9"
         size_tag = "9x16" if size == "9:16" else "16x9"
         mp4_name = f"{sample_slug}_explainroo_{size_tag}.mp4"
@@ -106,9 +105,9 @@ def list_explainroo_samples() -> list[dict[str, Any]]:
             "aspectRatio": size,
             "voice": vcfg.get("voice") or "af_heart",
             "rendered": rendered,
-            "video_url": f"/projects/{sample_slug}/{mp4_name}" if rendered else "",
-            "cover_url": f"/projects/{sample_slug}/{cov_name}" if os.path.exists(os.path.join(rendered_dir, cov_name)) else "",
-            "srt_url": f"/projects/{sample_slug}/{srt_name}" if os.path.exists(os.path.join(rendered_dir, srt_name)) else "",
+            "video_url": f"/simple-videos/{sample_slug}/{mp4_name}" if rendered else "",
+            "cover_url": f"/simple-videos/{sample_slug}/{cov_name}" if os.path.exists(os.path.join(rendered_dir, cov_name)) else "",
+            "srt_url": f"/simple-videos/{sample_slug}/{srt_name}" if os.path.exists(os.path.join(rendered_dir, srt_name)) else "",
             "chapters_text": open(os.path.join(rendered_dir, chap_name)).read() if os.path.exists(os.path.join(rendered_dir, chap_name)) else "",
             "script_md": script_md,
             "scenes_js": scenes_js,
@@ -143,9 +142,8 @@ def generate_explainroo_video(
     token: Optional[str] = None,
     log_cb: Optional[Callable[[str, int], None]] = None,
 ) -> dict[str, Any]:
-    """Generate a complete Explainroo video (voice + word timing + check + stills + MP4 + captions) locally."""
+    """Generate an independent Explainroo video inside simple_videos/<slug>/ (isolated from 8-module pipeline)."""
     def _log(msg: str, pct: int) -> None:
-        emit_step_log(msg)
         if log_cb is not None:
             try:
                 log_cb(msg, pct)
@@ -161,7 +159,7 @@ def generate_explainroo_video(
     kokoro_voice = (voice or "af_heart").strip() or "af_heart"
     render_quality = "final" if (quality or "").strip().lower() == "final" else "fast"
 
-    pdir = os.path.join(PROJECTS_DIR, slug)
+    pdir = os.path.join(SIMPLE_VIDEOS_DIR, slug)
     er_dir = os.path.join(pdir, "explainroo_proj")
     os.makedirs(pdir, exist_ok=True)
 
@@ -265,11 +263,11 @@ def generate_explainroo_video(
             for abs_p in cand_files[:8]:
                 fn = os.path.basename(abs_p)
                 shutil.copy2(abs_p, os.path.join(dest_stills, fn))
-                url = f"/projects/{slug}/explainroo_stills/{fn}"
+                url = f"/simple-videos/{slug}/explainroo_stills/{fn}"
                 if url not in stills_urls:
                     stills_urls.append(url)
 
-    # 7. Render final MP4 + SRT + chapters + cover into CraftStudio/projects/{slug}/
+    # 7. Render final MP4 + SRT + chapters + cover into CraftStudio/simple_videos/{slug}/
     out_mp4_name = f"{slug}_explainroo_{size_tag}.mp4"
     out_mp4 = os.path.join(pdir, out_mp4_name)
     _log(f"[5/6] Rendering Explainroo {size} MP4 ({render_quality} quality, Chrome + FFmpeg + BGM)...", 70)
@@ -281,15 +279,11 @@ def generate_explainroo_video(
         raise RuntimeError(f"explainroo render failed: {(r_res.stderr or r_res.stdout)[-500:]}")
     render_json = _parse_last_json(r_res.stdout)
 
-    # Mirror standard YouTube / Reels paths so Critic, Dashboard & Downloads find them automatically
-    canonical_name = f"{slug}_reels_9x16.mp4" if size == "9:16" else f"{slug}_youtube_16x9.mp4"
-    shutil.copy2(out_mp4, os.path.join(pdir, canonical_name))
-
     # Read generated extras (subtitles, chapters, cover)
     base = out_mp4[:-4]
-    srt_url = f"/projects/{slug}/{out_mp4_name[:-4]}.srt" if os.path.exists(f"{base}.srt") else ""
-    chapters_url = f"/projects/{slug}/{out_mp4_name[:-4]}.chapters.txt" if os.path.exists(f"{base}.chapters.txt") else ""
-    cover_url = f"/projects/{slug}/{out_mp4_name[:-4]}.cover.jpg" if os.path.exists(f"{base}.cover.jpg") else ""
+    srt_url = f"/simple-videos/{slug}/{out_mp4_name[:-4]}.srt" if os.path.exists(f"{base}.srt") else ""
+    chapters_url = f"/simple-videos/{slug}/{out_mp4_name[:-4]}.chapters.txt" if os.path.exists(f"{base}.chapters.txt") else ""
+    cover_url = f"/simple-videos/{slug}/{out_mp4_name[:-4]}.cover.jpg" if os.path.exists(f"{base}.cover.jpg") else ""
     chapters_txt = open(f"{base}.chapters.txt").read() if os.path.exists(f"{base}.chapters.txt") else ""
     srt_txt = open(f"{base}.srt").read() if os.path.exists(f"{base}.srt") else ""
 
@@ -299,6 +293,7 @@ def generate_explainroo_video(
     verify_json = _parse_last_json(ver_res.stdout)
     _log("Completed Explainroo render & verification!", 100)
 
+    out_url = f"/simple-videos/{slug}/{out_mp4_name}"
     return {
         "slug": slug,
         "engine": "explainroo",
@@ -309,9 +304,9 @@ def generate_explainroo_video(
         "duration": render_json.get("duration") or 0,
         "width": render_json.get("width") or (1080 if size == "9:16" else 1920),
         "height": render_json.get("height") or (1920 if size == "9:16" else 1080),
-        "video_url": f"/projects/{slug}/{out_mp4_name}",
-        "video_16x9": f"/projects/{slug}/{canonical_name}" if size == "16:9" else "",
-        "video_9x16": f"/projects/{slug}/{canonical_name}" if size == "9:16" else "",
+        "video_url": out_url,
+        "video_16x9": out_url if size == "16:9" else "",
+        "video_9x16": out_url if size == "9:16" else "",
         "cover_url": cover_url,
         "srt_url": srt_url,
         "chapters_url": chapters_url,

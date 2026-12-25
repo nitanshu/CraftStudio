@@ -110,7 +110,7 @@ def _build_project_snapshot(slug: str, fallback_plan: Optional[dict] = None) -> 
 
     engine_renders = []
     if os.path.exists(pdir):
-        for eng in ("three_webgl", "hyperframes", "revideo"):
+        for eng in ("three_webgl", "hyperframes", "revideo", "inhouse_animated"):
             for ar, tag in (("16:9", "16x9"), ("9:16", "9x16")):
                 full_f = f"{slug}_engine_{eng}_{tag}.mp4"
                 if os.path.exists(os.path.join(pdir, full_f)):
@@ -131,6 +131,8 @@ def _build_project_snapshot(slug: str, fallback_plan: Optional[dict] = None) -> 
         "clips": clip_items,
         "scenes_generated": len(scenes) > 0 and len(existing_clips) >= len(scenes),
         "render_engine": plan.get("renderEngine") or "three_webgl",
+        "clips_engine": plan.get("clips_engine") or "",
+        "clips_aspect": plan.get("clips_aspect") or "",
         "aspect_ratio": plan.get("aspectRatio") or "16:9",
         "full_transcript": full_transcript,
         "plan": plan,

@@ -87,23 +87,38 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
     want_9 = target_ar in ("9:16", "both")
 
     clips = [os.path.join(pdir, "clips", sc["clip"]) for sc in scenes]
+    clips_engine = normalize_render_engine(plan["clips_engine"]) if plan.get("clips_engine") and plan.get("clips_engine") != "uploaded" else (plan.get("clips_engine") or "")
+    clips_aspect = (plan.get("clips_aspect") or "").strip()
+    req_ar_single = "9:16" if target_ar == "9:16" else "16:9"
 
-    # Auto-generate missing scene clips if caller skipped Step 1 with non-direct engines
+    # Regenerate scene clips if any are missing OR if the user switched render engine (unless custom clips were uploaded)
     missing_clips = [c for c in clips if not os.path.exists(c)]
-    if missing_clips and render_engine not in ("hyperframes", "revideo"):
+    engine_mismatch = (
+        clips_engine != "uploaded"
+        and (
+            (bool(clips_engine) and clips_engine != render_engine)
+            or (not clips_engine and not missing_clips and render_engine != "three_webgl")
+        )
+    )
+    if (missing_clips or engine_mismatch) and render_engine not in ("hyperframes", "revideo"):
         from core.schemas import GenerateVisualsReq
         from modules.module4_visuals import module4_generate
 
-        emit_step_log(f"Auto-generating {len(missing_clips)} missing scene clip(s) via {render_engine} ({target_ar})...")
+        reason = f"switching clips engine ({clips_engine or 'legacy'} → {render_engine})" if (engine_mismatch and not missing_clips) else f"generating {len(missing_clips)} missing scene clip(s) via {render_engine}"
+        emit_step_log(f"Auto-{reason} ({target_ar})...")
         module4_generate(
             GenerateVisualsReq(
                 slug=req.slug,
                 renderEngine=render_engine,
-                aspectRatio=("9:16" if target_ar == "9:16" else "16:9"),
+                aspectRatio=req_ar_single,
                 mode=render_engine,
             ),
             x_user_token=x_user_token,
         )
+        plan = recover_project_plan(req.slug, x_user_token, PROJECTS_DIR) or plan
+        scenes = plan["scenes"]
+        clips_engine = plan.get("clips_engine") or render_engine
+        clips_aspect = plan.get("clips_aspect") or req_ar_single
 
     all_clips_ready = all(os.path.exists(c) for c in clips)
     durs = []
@@ -118,8 +133,14 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
             else:
                 durs.append(max(6.0, round(len(sc.get("narration", "").split()) / 2.3 + 1.0, 1)))
 
-    # Reuse xfade stitch whenever pre-generated scene clips exist so we don't re-render Chrome scenes twice
-    use_clip_stitch = all_clips_ready
+    # Reuse xfade stitch ONLY when clips match the requested engine (or were custom-uploaded) and aspect
+    if render_engine in ("hyperframes", "revideo"):
+        use_clip_stitch = bool(
+            all_clips_ready
+            and (clips_engine == "uploaded" or (clips_engine == render_engine and (not clips_aspect or clips_aspect == req_ar_single)))
+        )
+    else:
+        use_clip_stitch = all_clips_ready
     xfade_d = 0.5 if use_clip_stitch else 0.0
     starts = []
     cur = 0.0
@@ -160,6 +181,7 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
         if audio_info["audio_mastered"] and os.path.exists(mastered_wav):
             audio_track = mastered_wav
 
+    plan["renderEngine"] = render_engine
     plan["timeline"] = [
         {"id": sc.get("id", i + 1), "title": sc.get("scene_title") or f"Scene {i + 1}", "start": round(starts[i], 2), "duration": round(durs[i], 2)}
         for i, sc in enumerate(scenes)
@@ -351,7 +373,7 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
         eng_f9 = f"{req.slug}_engine_{render_engine}_9x16.mp4"
         shutil.copy2(out_9, os.path.join(pdir, eng_f9))
 
-    for eng in ("three_webgl", "hyperframes", "revideo"):
+    for eng in ("three_webgl", "hyperframes", "revideo", "inhouse_animated"):
         for ar_lbl, tag in (("16:9", "16x9"), ("9:16", "9x16")):
             ef = f"{req.slug}_engine_{eng}_{tag}.mp4"
             if os.path.exists(os.path.join(pdir, ef)):

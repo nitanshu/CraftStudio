@@ -919,13 +919,13 @@
             <div class="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-3">
               <div>
                 <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/25 text-[10px] font-bold uppercase tracking-wider mb-1.5">
-                  🎬 Explainroo Local Engine • Kokoro 82M + Whisper + Rough.js Canvas
+                  🎬 Standalone Explainroo Engine • Kokoro 82M + Whisper + Rough.js Canvas
                 </div>
                 <h2 class="text-lg font-extrabold text-white">Simple YouTube Video</h2>
-                <p class="text-[11px] text-zinc-400 mt-0.5">Paste a topic and raw notes or script content below — generates synced narration, procedural hand-drawn diagrams, subtitles, chapters, and music completely locally (\$0 API cost).</p>
+                <p class="text-[11px] text-zinc-400 mt-0.5">Runs Explainroo completely independently from the 8-module pipeline (saved in <span class="mono text-zinc-300">simple_videos/</span>). Paste notes below to generate synced narration, hand-drawn diagrams, subtitles, chapters, and music locally (\$0 API cost).</p>
               </div>
-              <button onclick="importCurrentScriptToSimple()" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold text-[11px]">
-                📥 Import Current Script / Notes
+              <button onclick="document.getElementById('simpleTopicInput').value='';document.getElementById('simpleAngleInput').value='';document.getElementById('simpleContentInput').value='';document.getElementById('simpleScriptMd').value='';document.getElementById('simpleScenesJs').value='';document.getElementById('simpleUseEditedFiles').checked=false;setSimpleStatus(false);" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold text-[11px]">
+                🧹 Clear Form
               </button>
             </div>
 
@@ -1327,16 +1327,11 @@
           <label class="block font-semibold text-zinc-300 mb-1">Niche / Focus Angle</label>
           <input id="qlAngleInput" type="text" placeholder="e.g. System Design • Visual architecture walkthrough" class="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400" />
         </div>
-        <div id="qlContentWrap">
-          <label class="block font-semibold text-zinc-300 mb-1">Key Notes / Content (Optional)</label>
-          <textarea id="qlContentInput" rows="3" placeholder="Optional raw bullets or facts for Explainroo automation..." class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400"></textarea>
-        </div>
         <div id="qlVideoOpts" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label class="block font-semibold text-zinc-300 mb-1">Render Engine</label>
             <select id="qlEngineSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10">
-              <option value="explainroo" selected>explainroo (Simple YouTube Video — Default)</option>
-              <option value="three_webgl">three_webgl (Three.js 3D)</option>
+              <option value="three_webgl" selected>three_webgl (Three.js 3D)</option>
               <option value="hyperframes">hyperframes (HTML + GSAP)</option>
               <option value="revideo">revideo (TS Scene2D)</option>
             </select>
@@ -1344,9 +1339,9 @@
           <div>
             <label class="block font-semibold text-zinc-300 mb-1">Platform Output</label>
             <select id="qlPlatformSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10">
-              <option value="youtube" selected>YouTube Video (16:9)</option>
+              <option value="both" selected>YouTube (16:9) + Reel (9:16)</option>
+              <option value="youtube">YouTube Video (16:9)</option>
               <option value="reel">Instagram Reel / Short (9:16)</option>
-              <option value="both">YouTube (16:9) + Reel (9:16)</option>
             </select>
           </div>
           <div>
@@ -1355,20 +1350,6 @@
               <option value="1">~1 min (Shorts / Reels)</option>
               <option value="2" selected>~2 min (Explainer)</option>
               <option value="3">~3 min (Deep Dive)</option>
-            </select>
-          </div>
-        </div>
-        <div id="qlThemeWrap" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block font-semibold text-zinc-300 mb-1">Explainroo Visual Look</label>
-            <select id="qlThemeSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10">
-              <option value="studio" selected>studio (Dark Slate)</option>
-              <option value="paper">paper (Warm Sketch)</option>
-              <option value="clean">clean (Crisp White)</option>
-              <option value="chalk">chalk (Chalkboard)</option>
-              <option value="blueprint">blueprint (Engineering)</option>
-              <option value="midnight">midnight (Dark Violet)</option>
-              <option value="editorial">editorial (Serif Print)</option>
             </select>
           </div>
         </div>
@@ -1542,9 +1523,13 @@
         stitchBtn.disabled = !state.scenesGenerated;
       }
       if (badge) {
-        if (state.scenesGenerated) {
+        const selEng = document.getElementById("renderEngineSelect")?.value || "three_webgl";
+        if (state.scenesGenerated && (!state.scenesEngine || state.scenesEngine === selEng)) {
           badge.className = "text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold";
-          badge.textContent = `Scenes: Ready (${state.scenesEngine || "three_webgl"} • ${state.scenesAspect})`;
+          badge.textContent = `Scenes: Ready (${state.scenesEngine || selEng} • ${state.scenesAspect})`;
+        } else if (state.clipItems && state.clipItems.length) {
+          badge.className = "text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
+          badge.textContent = `Existing clips (${state.scenesEngine || "earlier engine"}) → Click Re-Generate Scenes for ${selEng}`;
         } else {
           badge.className = "text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
           badge.textContent = "Scenes: Generate Step 1 first";
@@ -1662,7 +1647,7 @@
         return;
       }
       sec.classList.remove("hidden");
-      const labels = { three_webgl: "Three.js WebGL 3D", hyperframes: "HyperFrames HTML+GSAP", revideo: "Revideo TS Scene2D" };
+      const labels = { three_webgl: "Three.js WebGL 3D", hyperframes: "HyperFrames HTML+GSAP", revideo: "Revideo TS Scene2D", inhouse_animated: "Fast 2.5D CPU (In-House)" };
       grid.innerHTML = items.map(it => `
         <div class="p-3 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
           <div class="flex items-center justify-between gap-2">
@@ -1681,6 +1666,10 @@
 
     function continueToRenderer() {
       if (!state.plan) return alert("Synthesize a script first.");
+      const selEng = document.getElementById("renderEngineSelect")?.value || "three_webgl";
+      if (state.scenesGenerated && state.scenesEngine && state.scenesEngine !== selEng) {
+        state.scenesGenerated = false;
+      }
       renderQueueSummaryUI();
       renderComparisonGridUI();
       syncRenderStepButtons();
@@ -2003,8 +1992,8 @@
             const data = await api("/api/module4/generate", { slug: state.plan.slug, mode, renderEngine: mode, aspectRatio: ar });
             state.scenesGenerated = true;
             state.scenesAspect = ar;
-            state.scenesEngine = mode;
-            state.clipItems = (data.clips || []).map(c => ({ filename: c.filename, url: c.url || `/projects/${state.plan.slug}/clips/${c.filename}` }));
+            state.scenesEngine = data.clips_engine || mode;
+            state.clipItems = (data.clips || []).map(c => ({ filename: c.filename, url: c.url || `/projects/${state.plan.slug}/clips/${c.filename}`, engine: c.engine || mode }));
             renderQueueSummaryUI();
             statusEl.className = "text-xs text-emerald-400 font-semibold";
             statusEl.textContent = `✅ Step 1 Complete (${mode} • ${ar}): ` + data.clips.map(c => `${c.filename} (${c.duration}s)`).join(", ") + ` — Now click Step 2 to stitch!`;
@@ -2459,7 +2448,7 @@
       state.engineRenders = snap.engine_renders || [];
       state.scenesGenerated = Boolean(snap.scenes_generated);
       state.scenesAspect = snap.aspect_ratio || "16:9";
-      state.scenesEngine = snap.render_engine || snap.plan.renderEngine || "three_webgl";
+      state.scenesEngine = snap.clips_engine || snap.render_engine || snap.plan.renderEngine || "three_webgl";
       localStorage.setItem(`craft_active_slug_${getToken()}`, snap.slug);
 
       document.getElementById("activeSlugBadge").textContent = snap.slug;
@@ -3188,8 +3177,6 @@
       const sub = document.getElementById("qlSubtitle");
       const nameLbl = document.getElementById("qlNameLabel");
       const vOpts = document.getElementById("qlVideoOpts");
-      const cWrap = document.getElementById("qlContentWrap");
-      const tWrap = document.getElementById("qlThemeWrap");
       const pBox = document.getElementById("qlProgressBox");
       const btn = document.getElementById("qlSubmitBtn");
       pBox.classList.add("hidden");
@@ -3202,19 +3189,15 @@
         nameLbl.textContent = "Project / Flavor Name";
         document.getElementById("qlNameInput").placeholder = "e.g. System Design Flavors";
         vOpts.classList.add("hidden");
-        if (cWrap) cWrap.classList.add("hidden");
-        if (tWrap) tWrap.classList.add("hidden");
         btn.textContent = "Create Project & Open Radar →";
       } else if (mode === "automate") {
         title.textContent = "⚡ Automate YouTube Video / Reel";
-        sub.textContent = "Defaults to Explainroo (Kokoro TTS + Whisper timings + Rough.js Canvas) → Critic QA → Fixer → Title & SEO → 3× Thumbnails.";
+        sub.textContent = "Runs Script → Visuals → Voiceover → Render → Critic QA → Fixer → Title & SEO → 3× Thumbnails in background.";
         nameLbl.textContent = "Video Topic";
         document.getElementById("qlNameInput").placeholder = "e.g. How Kafka Handles 1M Events/Sec";
         vOpts.classList.remove("hidden");
-        if (cWrap) cWrap.classList.remove("hidden");
-        if (tWrap) tWrap.classList.remove("hidden");
-        document.getElementById("qlEngineSelect").value = "explainroo";
-        document.getElementById("qlPlatformSelect").value = "youtube";
+        document.getElementById("qlEngineSelect").value = "three_webgl";
+        document.getElementById("qlPlatformSelect").value = "both";
         btn.textContent = "⚡ Run Full Automation";
       } else {
         title.textContent = "🎬 Create YouTube Video / Reel";
@@ -3222,8 +3205,6 @@
         nameLbl.textContent = "Video Topic";
         document.getElementById("qlNameInput").placeholder = "e.g. Redis Cluster Sharding Explained";
         vOpts.classList.remove("hidden");
-        if (cWrap) cWrap.classList.add("hidden");
-        if (tWrap) tWrap.classList.add("hidden");
         document.getElementById("qlEngineSelect").value = "three_webgl";
         document.getElementById("qlPlatformSelect").value = "both";
         btn.textContent = "🎬 Synthesize Script →";
@@ -3263,27 +3244,22 @@
         return;
       }
 
-      // Queue background Automate YouTube Video / Reel job immediately
-      const platform = document.getElementById("qlPlatformSelect")?.value || "youtube";
-      const renderEngine = document.getElementById("qlEngineSelect")?.value || "explainroo";
-      const content = document.getElementById("qlContentInput")?.value?.trim() || "";
-      const theme = document.getElementById("qlThemeSelect")?.value || "studio";
+      // Queue background Automate YouTube Video / Reel job immediately (8-module CraftStudio pipeline)
+      const platform = document.getElementById("qlPlatformSelect")?.value || "both";
+      const renderEngine = document.getElementById("qlEngineSelect")?.value || "three_webgl";
       btn.disabled = true;
       btn.textContent = "⏳ Queuing...";
       try {
         const res = await api("/api/jobs/automate", {
           topic: name,
           angle,
-          content,
-          theme,
           target_minutes: mins,
           platform,
           renderEngine,
           visual_mode: renderEngine,
-          voice: renderEngine === "explainroo" ? "af_heart" : "en-US-AndrewNeural"
+          voice: "en-US-AndrewNeural"
         });
         document.getElementById("qlNameInput").value = "";
-        if (document.getElementById("qlContentInput")) document.getElementById("qlContentInput").value = "";
         selectedJobId = res.job.id;
         selectedJobStepFilter = "all";
         closeCreateModal();
@@ -4077,11 +4053,10 @@
             if (res.script_md) document.getElementById("simpleScriptMd").value = res.script_md;
             if (res.scenes_js) document.getElementById("simpleScenesJs").value = res.scenes_js;
             renderSimpleResult(res);
-            setSimpleStatus(true, `✅ Rendered ${res.aspectRatio || "16:9"} Explainroo video (${res.duration || 0}s) saved to projects/${res.slug}/.`);
+            setSimpleStatus(true, `✅ Rendered ${res.aspectRatio || "16:9"} Explainroo video (${res.duration || 0}s) saved to simple_videos/${res.slug}/.`);
             document.getElementById("simpleResultBox")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
             log(`Generated Simple YouTube Video (Explainroo) for "${res.topic}" → ${res.video_url}`);
             loadSimpleHistory();
-            loadDashboard();
           } else {
             setSimpleStatus(true, `⚠️ Generation failed: ${run.error || run.stage || "Unknown error"}`);
           }

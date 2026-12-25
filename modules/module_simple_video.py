@@ -8,8 +8,8 @@ from typing import Any, Optional
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
-from core.config import PROJECTS_DIR, slugify
-from core.db import get_activities, log_activity, upsert_project_state
+from core.config import SIMPLE_VIDEOS_DIR, slugify
+from core.db import get_activities, log_activity
 from engines.explainroo import (
     EXPLAINROO_LOOKS,
     EXPLAINROO_VOICES,
@@ -111,15 +111,6 @@ def generate_simple_video(req: SimpleGenerateReq, x_user_token: Optional[str] = 
         slug=slug,
         payload=res,
     )
-    upsert_project_state(
-        x_user_token,
-        slug=slug,
-        title=topic,
-        status="working_on",
-        last_module="module_simple_video",
-        last_action=f"explainroo_{res['theme']}_{res['aspectRatio']}",
-        video_url=res["video_url"],
-    )
     return res
 
 
@@ -182,15 +173,6 @@ def start_simple_video_run(req: SimpleGenerateReq, x_user_token: Optional[str] =
                 slug=slug,
                 payload=res,
             )
-            upsert_project_state(
-                tok,
-                slug=slug,
-                title=topic,
-                status="working_on",
-                last_module="module_simple_video",
-                last_action=f"explainroo_{res['theme']}_{res['aspectRatio']}",
-                video_url=res["video_url"],
-            )
             with _SIMPLE_LOCK:
                 run = _SIMPLE_RUNS.get(run_id)
                 if run:
@@ -235,23 +217,23 @@ def simple_video_history(x_user_token: Optional[str] = Header(default="default")
             seen_urls.add(vurl)
             items.append(pl)
 
-    # Also surface any locally rendered Explainroo MP4s inside projects/* even if created via another token/CLI
-    if os.path.isdir(PROJECTS_DIR):
-        for sdir in sorted(os.listdir(PROJECTS_DIR), reverse=True):
-            full_sdir = os.path.join(PROJECTS_DIR, sdir)
+    # Also surface any locally rendered Explainroo MP4s inside simple_videos/*
+    if os.path.isdir(SIMPLE_VIDEOS_DIR):
+        for sdir in sorted(os.listdir(SIMPLE_VIDEOS_DIR), reverse=True):
+            full_sdir = os.path.join(SIMPLE_VIDEOS_DIR, sdir)
             if not os.path.isdir(full_sdir):
                 continue
             for fn in sorted(os.listdir(full_sdir)):
                 if "_explainroo_" in fn and fn.endswith(".mp4"):
-                    vurl = f"/projects/{sdir}/{fn}"
+                    vurl = f"/simple-videos/{sdir}/{fn}"
                     if vurl in seen_urls:
                         continue
                     seen_urls.add(vurl)
                     base = fn[:-4]
                     ar = "9:16" if "_9x16.mp4" in fn else "16:9"
-                    cov = f"/projects/{sdir}/{base}.cover.jpg" if os.path.exists(os.path.join(full_sdir, f"{base}.cover.jpg")) else ""
-                    srt = f"/projects/{sdir}/{base}.srt" if os.path.exists(os.path.join(full_sdir, f"{base}.srt")) else ""
-                    chap = f"/projects/{sdir}/{base}.chapters.txt" if os.path.exists(os.path.join(full_sdir, f"{base}.chapters.txt")) else ""
+                    cov = f"/simple-videos/{sdir}/{base}.cover.jpg" if os.path.exists(os.path.join(full_sdir, f"{base}.cover.jpg")) else ""
+                    srt = f"/simple-videos/{sdir}/{base}.srt" if os.path.exists(os.path.join(full_sdir, f"{base}.srt")) else ""
+                    chap = f"/simple-videos/{sdir}/{base}.chapters.txt" if os.path.exists(os.path.join(full_sdir, f"{base}.chapters.txt")) else ""
                     items.append({
                         "slug": sdir,
                         "topic": sdir.replace("_", " ").title(),

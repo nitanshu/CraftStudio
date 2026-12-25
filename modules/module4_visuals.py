@@ -43,7 +43,10 @@ def _render_inhouse_scene_clip(scene: dict, topic: str, out_mp4: str, dur_s: flo
     W, H, FPS = 1280, 720, 24
     total_frames = max(48, int(round(dur_s * FPS)))
     tmp_dir = out_mp4 + "_frames"
+    shutil.rmtree(tmp_dir, ignore_errors=True)
     os.makedirs(tmp_dir, exist_ok=True)
+    if os.path.exists(out_mp4):
+        os.remove(out_mp4)
     f_hud = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 22)
     f_lbl = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 17)
     f_sub = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 14)
@@ -250,36 +253,68 @@ def _render_gemini_veo_clip(prompt: str, out_mp4: str, gemini_key: str, vertex_p
     vid.save(out_mp4)
 
 
-def _render_pixabay_clip(query: str, out_mp4: str, api_key: str) -> None:
+_BROWSER_UA = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+
+def _download_video_file(url: str, out_mp4: str, referer: str = "") -> None:
+    """Download a remote MP4 stream using browser-like headers so CDNs do not block Python-urllib with 403."""
+    headers = {"User-Agent": _BROWSER_UA, "Accept": "*/*"}
+    if referer:
+        headers["Referer"] = referer
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as resp, open(out_mp4, "wb") as out:
+        shutil.copyfileobj(resp, out)
+
+
+def _render_pixabay_clip(query: str, out_mp4: str, api_key: str, scene_idx: int = 0) -> None:
     """Fetch a 1280x720 stock clip from Pixabay Video API."""
-    q = urllib.parse.quote(" ".join(query.split()[:4]))
-    url = f"https://pixabay.com/api/videos/?key={api_key}&q={q}&per_page=3"
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "CraftStudio/2.0"}), timeout=20) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    hits = data.get("hits") or []
+    words = [w for w in query.split() if len(w) > 2][:4]
+    candidates = [" ".join(words), " ".join(words[:2]), "technology network"]
+    hits = []
+    for cand in candidates:
+        cand = cand.strip()
+        if not cand:
+            continue
+        q = urllib.parse.quote(cand)
+        url = f"https://pixabay.com/api/videos/?key={api_key.strip()}&q={q}&per_page=8"
+        with urllib.request.urlopen(
+            urllib.request.Request(url, headers={"User-Agent": _BROWSER_UA, "Referer": "https://pixabay.com/"}),
+            timeout=20,
+        ) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        hits = data.get("hits") or []
+        if hits:
+            break
     if not hits:
-        raise RuntimeError(f"Pixabay returned no videos for '{q}'")
-    vid_url = (hits[0].get("videos", {}).get("medium") or hits[0].get("videos", {}).get("small") or {}).get("url")
+        raise RuntimeError(f"Pixabay returned no videos for '{query}'")
+    chosen = hits[scene_idx % len(hits)]
+    vid_url = (chosen.get("videos", {}).get("medium") or chosen.get("videos", {}).get("small") or {}).get("url")
     if not vid_url:
         raise RuntimeError("Pixabay hit missing video URL")
-    urllib.request.urlretrieve(vid_url, out_mp4)
+    _download_video_file(vid_url, out_mp4, referer="https://pixabay.com/")
 
 
-def _render_stock_bay_clip(query: str, out_mp4: str, api_key: str) -> None:
+def _render_stock_bay_clip(query: str, out_mp4: str, api_key: str, scene_idx: int = 0) -> None:
     """Fetch a 1280x720 stock clip from Pexels / Stock Bay Video API."""
-    q = urllib.parse.quote(" ".join(query.split()[:4]))
-    url = f"https://api.pexels.com/videos/search?query={q}&per_page=3&orientation=landscape"
-    req = urllib.request.Request(url, headers={"Authorization": api_key, "User-Agent": "CraftStudio/2.0"})
+    words = [w for w in query.split() if len(w) > 2][:4]
+    cand = " ".join(words) or "technology"
+    q = urllib.parse.quote(cand)
+    url = f"https://api.pexels.com/videos/search?query={q}&per_page=6&orientation=landscape"
+    req = urllib.request.Request(url, headers={"Authorization": api_key.strip(), "User-Agent": _BROWSER_UA})
     with urllib.request.urlopen(req, timeout=20) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     vids = data.get("videos") or []
     if not vids:
         raise RuntimeError(f"Stock Bay returned no videos for '{q}'")
-    files = vids[0].get("video_files") or []
+    chosen = vids[scene_idx % len(vids)]
+    files = chosen.get("video_files") or []
     hd = next((f for f in files if f.get("width", 0) >= 1280), files[0] if files else None)
     if not hd or not hd.get("link"):
         raise RuntimeError("Stock Bay hit missing video link")
-    urllib.request.urlretrieve(hd["link"], out_mp4)
+    _download_video_file(hd["link"], out_mp4, referer="https://www.pexels.com/")
 
 
 @router.post("/api/module4/generate")
@@ -327,6 +362,8 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
     for idx, sc in enumerate(plan["scenes"]):
         dur = scene_durs[idx]
         out_mp4 = os.path.join(cdir, sc["clip"])
+        if os.path.exists(out_mp4):
+            os.remove(out_mp4)
         emit_step_log(f"Rendering clip {idx + 1}/{total_scenes} ({sc['clip']} • {dur}s) via {mode}...")
 
         engine_used = mode
@@ -341,9 +378,9 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
                     keys.get("vertex_project_id", ""),
                 )
             elif mode == "pixabay":
-                _render_pixabay_clip(sc.get("scene_title") or plan.get("topic", req.slug), out_mp4, keys["pixabay_api_key"])
+                _render_pixabay_clip(sc.get("scene_title") or plan.get("topic", req.slug), out_mp4, keys["pixabay_api_key"], scene_idx=idx)
             elif mode == "stock_bay":
-                _render_stock_bay_clip(sc.get("scene_title") or plan.get("topic", req.slug), out_mp4, keys["stock_api_key"])
+                _render_stock_bay_clip(sc.get("scene_title") or plan.get("topic", req.slug), out_mp4, keys["stock_api_key"], scene_idx=idx)
             elif mode in ("hyperframes", "revideo"):
                 scene_payload = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=idx, durations=scene_durs, fps=30)
                 render_with_engine(mode, scene_payload, out_mp4, aspect_ratio=ar, fps=30)
@@ -359,6 +396,7 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
         except Exception as exc:
             raise HTTPException(status_code=502, detail=str(exc))
 
+        sc["clips_engine"] = engine_used
         generated.append({
             "filename": sc["clip"],
             "url": f"/projects/{req.slug}/clips/{sc['clip']}",
@@ -367,7 +405,13 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
             "aspectRatio": ar,
         })
 
-    res = {"slug": req.slug, "mode": mode, "renderEngine": mode, "aspectRatio": ar, "clips": generated}
+    plan["renderEngine"] = mode
+    plan["clips_engine"] = mode
+    plan["clips_aspect"] = ar
+    with open(plan_path, "w") as f:
+        json.dump(plan, f, indent=2)
+
+    res = {"slug": req.slug, "mode": mode, "renderEngine": mode, "clips_engine": mode, "aspectRatio": ar, "clips": generated}
     log_activity(x_user_token, "module4_visuals", f"generate_{mode}", topic_or_context=plan.get("topic", req.slug), slug=req.slug, payload=res)
     upsert_project_state(
         x_user_token,
@@ -396,6 +440,16 @@ async def module4_upload(slug: str = Form(...), files: List[UploadFile] = File(.
             pass
         saved.append({"filename": f.filename, "duration": round(dur, 2)})
     res = {"slug": slug, "clips": saved}
+    plan_p = os.path.join(PROJECTS_DIR, slug, "plan.json")
+    if os.path.exists(plan_p):
+        try:
+            with open(plan_p) as pf:
+                pl = json.load(pf)
+            pl["clips_engine"] = "uploaded"
+            with open(plan_p, "w") as pf:
+                json.dump(pl, pf, indent=2)
+        except Exception:
+            pass
     log_activity(x_user_token, "module4_visuals", "upload_clips", topic_or_context=slug, slug=slug, payload=res)
     upsert_project_state(
         x_user_token,
