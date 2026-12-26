@@ -224,7 +224,7 @@ def detect_scene_cuts(vid: str) -> list[float]:
 def create_subscribe_outro_card(
     out_mp4: str,
     cta_title: str = "Subscribe to Distributed Craft",
-    cta_subtitle: str = "Subscribe for the next deep dive in production systems",
+    cta_subtitle: str = "Subscribe to Distributed Craft for more backend deep dives.",
     logo_path: Optional[str] = None,
     duration_sec: float = 4.5,
     width: int = 1920,
@@ -275,10 +275,11 @@ def create_subscribe_outro_card(
     draw.text((text_x, card_y0 + int(245 * sy)), cta_subtitle[:70], fill=(203, 213, 225), font=f_sub)
     img.save(png_path, "PNG")
 
+    fade_st = max(0.5, float(duration_sec) - 0.8)
     subprocess.run(
         [
             "ffmpeg", "-y", "-loop", "1", "-t", f"{max(2.0, duration_sec):.2f}", "-i", png_path,
-            "-r", f"{max(24.0, fps):.2f}", "-vf", "format=yuv420p",
+            "-r", f"{max(24.0, fps):.2f}", "-vf", f"fade=t=out:st={fade_st:.2f}:d=0.80,format=yuv420p",
             "-c:v", "libx264", "-crf", "17", "-preset", "fast", out_mp4,
         ],
         check=True, capture_output=True, timeout=60,
@@ -309,12 +310,12 @@ def plan_fixer_actions(
         "trim_silence": True,
         "remove_blank_frames": bool(remove_blank_frames),
         "add_bgm_sfx": want_bgm,
-        "bgm_db": -26.0,
+        "bgm_db": -24.0,
         "add_branding": want_brand,
         "add_subscribe_outro": want_outro,
         "outro_cta_title": "Subscribe to Distributed Craft",
-        "outro_cta_subtitle": "Subscribe to Distributed Craft for more videos like this",
-        "outro_tts_text": "Subscribe to Distributed Craft for more videos like this." if want_outro else "",
+        "outro_cta_subtitle": "Subscribe to Distributed Craft for more backend deep dives.",
+        "outro_tts_text": "Subscribe to Distributed Craft for more backend deep dives." if want_outro else "",
         "voiceover_patches": vo_patches,
         "notes": [],
     }
@@ -531,13 +532,14 @@ def apply_mp4_fixer_pipeline(
         total_final_dur = dur + outro_dur
         actions_applied.append("Appended Distributed Craft Subscribe outro card & CTA")
 
-    # 6. Master voiceover + optional procedural -26dB ambient BGM (2s fade-out) & UI SFX
+    # 6. Master voiceover + optional procedural -24dB ambient BGM (3.0s fade-out) & UI SFX
     final_audio = os.path.join(work_dir, "_fix_master_audio.wav")
     if fix_plan.get("add_bgm_sfx"):
         bgm_wav = os.path.join(work_dir, "_fix_ambient_bgm.wav")
         sfx_wav = os.path.join(work_dir, "_fix_sfx_bed.wav")
-        generate_ambient_bgm(bgm_wav, total_final_dur, bgm_db=float(fix_plan.get("bgm_db", -26.0)), fade_out_sec=2.0)
-        sfx_made = build_sfx_track(cut_times, total_final_dur, sfx_wav)
+        bgm_db_val = float(fix_plan.get("bgm_db", -24.0))
+        generate_ambient_bgm(bgm_wav, total_final_dur, bgm_db=bgm_db_val, fade_out_sec=3.0)
+        sfx_made = build_sfx_track(cut_times, total_final_dur, sfx_wav, enable_reveal_sfx=False)
         if sfx_made and os.path.exists(sfx_made):
             fc_a = "[0:a]loudnorm=I=-15:TP=-1.5:LRA=11[vo];[vo][1:a][2:a]amix=inputs=3:duration=first:normalize=0[aout]"
             subprocess.run(
@@ -550,7 +552,7 @@ def apply_mp4_fixer_pipeline(
                 ["ffmpeg", "-y", "-i", cur_audio, "-i", bgm_wav, "-filter_complex", fc_a, "-map", "[aout]", "-ar", str(SAMPLE_RATE), "-ac", "2", final_audio],
                 check=True, capture_output=True, timeout=90,
             )
-        actions_applied.append("Mixed -26 dB ambient BGM (2s fade-out) & UI transition SFX")
+        actions_applied.append(f"Mixed {bgm_db_val:.0f} dB ambient BGM (3s fade-out) & UI transition SFX")
     else:
         af = "silenceremove=stop_periods=-1:stop_duration=2.0:stop_threshold=-35dB,loudnorm=I=-15:TP=-1.5:LRA=11" if not vo_patches else "loudnorm=I=-15:TP=-1.5:LRA=11"
         subprocess.run(

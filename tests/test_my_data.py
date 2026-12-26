@@ -9,10 +9,12 @@ class TestMyDataVault(unittest.TestCase):
         r = client.get("/api/my-data", headers={"X-User-Token": "default"})
         self.assertEqual(r.status_code, 200, r.text)
         data = r.json()
-        for key in ("user", "counts", "searches", "selected_gaps", "used_projects", "generated_videos", "analyzer_runs", "pipeline_jobs", "activities"):
+        for key in ("user", "counts", "searches", "selected_gaps", "used_projects", "live_videos", "generated_videos", "analyzer_runs", "pipeline_jobs", "activities"):
             self.assertIn(key, data)
         self.assertIsInstance(data["searches"], list)
         self.assertIsInstance(data["used_projects"], list)
+        self.assertIsInstance(data["live_videos"], list)
+        self.assertIn("live_videos", data["counts"])
         self.assertIsInstance(data["generated_videos"], list)
         self.assertIsInstance(data["activities"], list)
         # Ensure real generated videos from output/projects are surfaced cleanly
@@ -25,14 +27,20 @@ class TestMyDataVault(unittest.TestCase):
             "mydata-sec",
             "mydataSearchesWrap",
             "mydataProjectsWrap",
+            "mydataLiveWrap",
+            "myDataCountLive",
             "mydataVideosWrap",
             "mydataAnalyzerWrap",
             "mydataJobsWrap",
             "mydataActivitiesWrap",
+            "dashTemplatesGrid",
+            "dashChannelPulseCard",
             "toggleAllMyData",
             "loadMyData",
         ):
             self.assertIn(marker, html)
+        self.assertNotIn("Idea Queue", html)
+        self.assertIn(">Pipeline<", html)
 
 
 if __name__ == "__main__":

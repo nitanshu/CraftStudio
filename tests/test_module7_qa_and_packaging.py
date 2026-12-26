@@ -115,6 +115,54 @@ class TestModule7QaAndModule8Packaging(unittest.TestCase):
             dash = r_dash.json()
             self.assertTrue(any(p["slug"] == slug and p["status"] == "qa_fixed" for p in dash["project_states"]))
             self.assertTrue(any(v["project"] == slug and v["kind"] == "Fixed QA" for v in dash["built_videos"]))
+            self.assertIn("post_fix_verification", body)
+            self.assertTrue(body["post_fix_verification"]["passed"])
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
+    def test_critic_detects_structural_blueprint_flaws_and_fixer_reconstructs(self):
+        from modules.module7_qa import _apply_studio_scene_fixes, _reconstruct_blueprint_from_mp4
+
+        slug = unique_slug("qa_struct")
+        pdir = os.path.join(PROJECTS_DIR, slug)
+        os.makedirs(pdir, exist_ok=True)
+        h = {"X-User-Token": "test_m7_tok"}
+        try:
+            make_test_mp4(os.path.join(pdir, f"{slug}_youtube_16x9.mp4"), width=1280, height=720, duration_s=10, with_audio=True)
+            with open(os.path.join(pdir, "plan.json"), "w") as f:
+                json.dump({
+                    "slug": slug,
+                    "topic": "Database Sharding",
+                    "scenes": [
+                        {"id": 1, "clip": "1.mp4", "scene_title": "Ecosystem", "key_points": ["Stage 4", "CURSOR"], "narration": "Test slide one."},
+                        {"id": 2, "clip": "2.mp4", "scene_title": "Ecosystem", "key_points": ["Replica 1"], "narration": "Duplicate header slide."},
+                    ],
+                }, f)
+
+            with patch("modules.module7_qa.call_llm", return_value='{"issues": []}'):
+                r_c = client.post("/api/module7/critic", headers=h, json={"slug": slug})
+            self.assertEqual(r_c.status_code, 200, r_c.text)
+            details = " ".join(i["detail"] for i in r_c.json()["issues"])
+            self.assertIn("not UPPERCASE", details)
+            self.assertIn("Duplicate slide header", details)
+
+            # Fixer normalizes & deduplicates headers/labels and strips placeholders
+            with open(os.path.join(pdir, "plan.json")) as f:
+                raw_plan = json.load(f)
+            with patch("modules.module7_qa.call_llm", return_value=None):
+                fixed_plan, acts = _apply_studio_scene_fixes(raw_plan, r_c.json()["issues"], "", True, True, "test_m7_tok")
+            self.assertEqual(fixed_plan["scenes"][0]["scene_title"], "ECOSYSTEM")
+            self.assertEqual(fixed_plan["scenes"][1]["scene_title"], "DISTRIBUTED CRAFT")
+            self.assertEqual(fixed_plan["scenes"][0]["key_points"], [])
+            self.assertTrue(fixed_plan["reveal_sfx"])
+
+            # Uploaded MP4 reconstruction builds clean 8-slide Obsidian Glass plan.json
+            with patch("modules.module7_qa.call_llm", return_value=None):
+                rec_plan, rec_acts = _reconstruct_blueprint_from_mp4(
+                    slug, pdir, os.path.join(pdir, f"{slug}_youtube_16x9.mp4"), [], "Rebuild as obsidian blueprint", "test_m7_tok"
+                )
+            self.assertEqual(len(rec_plan["scenes"]), 8)
+            self.assertIn("Obsidian Glass", " ".join(rec_acts))
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
 

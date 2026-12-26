@@ -95,6 +95,7 @@ class FixerReq(BaseModel):
     add_bgm_sfx: Optional[bool] = None
     add_branding: Optional[bool] = None
     remove_blank_frames: bool = True
+    rebuild_blueprint: bool = False
 
 
 class PackageReq(BaseModel):

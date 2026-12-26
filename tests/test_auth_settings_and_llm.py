@@ -63,6 +63,41 @@ class TestPostgresAuthAndDashboard(unittest.TestCase):
         self.assertEqual(dash3["live_videos"][0]["slug"], slug)
         self.assertEqual(dash3["spotlight"]["live"]["slug"], slug)
         self.assertEqual(dash3["spotlight"]["live"]["youtube_url"], "https://www.youtube.com/watch?v=ckaIw0NRGcQ")
+        self.assertEqual(dash3["spotlight"]["hero_mode"], "live")
+        self.assertEqual(dash3["spotlight"]["hero"]["slug"], slug)
+
+        my_data = client.get("/api/my-data", headers=h).json()
+        self.assertTrue(any(lv["slug"] == slug for lv in my_data["live_videos"]))
+
+    def test_dashboard_hero_switches_from_working_to_live_on_approve(self):
+        import time
+        tok = f"hero_tok_{int(time.time() * 1000)}"
+        h = {"X-User-Token": tok}
+        self.assertEqual(
+            client.post("/api/projects/state", headers=h, json={
+                "slug": "active_build_slug",
+                "status": "working_on",
+                "title": "Active Build Video",
+                "video_url": "/static/templates/obsidian_glass_blueprint_demo.mp4",
+            }).status_code,
+            200,
+        )
+        d1 = client.get("/api/dashboard", headers=h).json()
+        self.assertEqual(d1["spotlight"]["hero_mode"], "working")
+        self.assertEqual(d1["spotlight"]["hero"]["slug"], "active_build_slug")
+
+        self.assertEqual(
+            client.post("/api/projects/state", headers=h, json={
+                "slug": "active_build_slug",
+                "status": "live",
+                "title": "Active Build Video",
+                "video_url": "/static/templates/obsidian_glass_blueprint_demo.mp4",
+            }).status_code,
+            200,
+        )
+        d2 = client.get("/api/dashboard", headers=h).json()
+        self.assertEqual(d2["spotlight"]["hero_mode"], "live")
+        self.assertEqual(d2["spotlight"]["hero"]["slug"], "active_build_slug")
 
 
 class TestSettingsAndSocialOAuth(unittest.TestCase):

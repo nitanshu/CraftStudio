@@ -90,8 +90,14 @@ def _probe_video(vid: str) -> dict:
     }
 
 
-def _extract_contact_sheet(vid: str, pdir: str, dur: float, count: int = 8) -> tuple[list[str], Optional[str]]:
-    """Extract evenly spaced keyframes and compose a 4x2 timestamped contact sheet JPEG."""
+def _extract_contact_sheet(
+    vid: str,
+    pdir: str,
+    dur: float,
+    count: int = 8,
+    extra_times: Optional[list[float]] = None,
+) -> tuple[list[str], Optional[str]]:
+    """Extract evenly spaced + slide-entry keyframes and compose a 4x2 timestamped contact sheet JPEG."""
     fdir = os.path.join(pdir, "qa_frames")
     os.makedirs(fdir, exist_ok=True)
     for fn in os.listdir(fdir):
@@ -104,10 +110,18 @@ def _extract_contact_sheet(vid: str, pdir: str, dur: float, count: int = 8) -> t
         return [], None
 
     n = max(1, min(8, count if dur >= 6.0 else min(4, max(2, int(dur)))))
-    fracs = [0.05 + (0.90 * i / max(1, n - 1)) for i in range(n)] if n > 1 else [0.5]
+    raw_times = [round(max(0.1, min(max(0.2, dur - 0.15), dur * (0.05 + (0.90 * i / max(1, n - 1))))), 2) for i in range(n)] if n > 1 else [round(dur * 0.5, 2)]
+    if extra_times:
+        merged: list[float] = []
+        for t in sorted(set([round(max(0.1, min(dur - 0.15, float(x))), 2) for x in extra_times[:4]] + raw_times)):
+            if not merged or t - merged[-1] >= 0.7:
+                merged.append(t)
+        sample_times = merged[:8]
+    else:
+        sample_times = raw_times
+
     frames: list[tuple[float, str]] = []
-    for idx, frac in enumerate(fracs):
-        t = round(max(0.1, min(max(0.2, dur - 0.15), dur * frac)), 2)
+    for idx, t in enumerate(sample_times):
         fp = os.path.join(fdir, f"frame_{idx:02d}.jpg")
         try:
             subprocess.run(
@@ -298,9 +312,66 @@ def _run_module7_critic(req: RenderReq, x_user_token: Optional[str] = None):
     l4_issues: list[dict] = []
     planned_fixes: list[str] = []
 
-    frame_paths, sheet_path = _extract_contact_sheet(vid, pdir, dur, count=8)
+    slide_entry_times: list[float] = []
+    plan_path = os.path.join(pdir, "plan.json")
+    plan_obj: Optional[dict] = None
+    if os.path.exists(plan_path):
+        try:
+            with open(plan_path) as pf:
+                plan_obj = json.load(pf)
+            beats = plan_obj.get("beat_timings") or []
+            if beats:
+                slide_entry_times = [float(b.get("startSec", 0.0)) + 1.0 for b in beats[:4]]
+        except Exception:
+            plan_obj = None
+
+    frame_paths, sheet_path = _extract_contact_sheet(vid, pdir, dur, count=8, extra_times=slide_entry_times)
     diversity = _frame_diversity_score(frame_paths)
     contact_sheet_url = f"/projects/{req.slug}/qa_contact_sheet.jpg" if sheet_path else ""
+
+    # LEVEL 1/2/3 STRUCTURAL AUDIT: Enforce blueprint validation rules when plan.json exists
+    if plan_obj and plan_obj.get("scenes"):
+        try:
+            from engines.scene_schema import plan_to_engine_scene, validate_scene_payload
+
+            timing_stub = None
+            if plan_obj.get("beat_timings") and plan_obj.get("total_duration"):
+                timing_stub = {"beats": plan_obj["beat_timings"], "totalDurationSec": plan_obj["total_duration"]}
+            spec_chk = plan_to_engine_scene(plan_obj, aspect_ratio="16:9", fps=30, timing=timing_stub)
+            min_tail = 2.5 if (timing_stub and len(spec_chk.get("scenes") or []) > 1) else None
+            # Check raw plan headers before uppercase coercion in plan_to_engine_scene
+            raw_seen_hdrs: set[str] = set()
+            for idx, rsc in enumerate(plan_obj.get("scenes") or []):
+                rh = str(rsc.get("scene_title") or "").strip()
+                if rh and rh != rh.upper():
+                    _dedup_push(
+                        l1_issues, planned_fixes,
+                        {"type": "diagrams", "severity": "medium", "timestamp": "", "detail": f"Slide {idx + 1} header '{rh}' is not UPPERCASE."},
+                        "Normalize all slide headers to unique UPPERCASE and preserve Obsidian Glass structure.",
+                    )
+                if rh and rh.upper() in raw_seen_hdrs:
+                    _dedup_push(
+                        l3_issues, planned_fixes,
+                        {"type": "content", "severity": "high", "timestamp": "", "detail": f"Duplicate slide header '{rh}' found in blueprint."},
+                        "Deduplicate slide headers and collapse redundant summary scenes.",
+                    )
+                if rh:
+                    raw_seen_hdrs.add(rh.upper())
+            for val_err in validate_scene_payload(spec_chk, strict=False, min_tail_sec=min_tail):
+                if "tail" in val_err.lower():
+                    _dedup_push(
+                        l2_issues, planned_fixes,
+                        {"type": "voiceover_sync", "severity": "high", "timestamp": _fmt_ts(max(0.0, dur - 2.0)), "detail": val_err},
+                        "Pad closing outro tail to >= 3.0s with clean 0.8s fade-to-black.",
+                    )
+                else:
+                    _dedup_push(
+                        l1_issues, planned_fixes,
+                        {"type": "diagrams", "severity": "medium", "timestamp": "", "detail": val_err},
+                        "Remove placeholders/duplicates and cap diagram labels to 3-5 words.",
+                    )
+        except Exception:
+            pass
 
     # LEVEL 1: Diagrams & Visuals (FFmpeg resolution, black frames, freeze frames)
     if meta["height"] < 720:
@@ -595,7 +666,9 @@ def _apply_studio_scene_fixes(
     add_branding: Optional[bool],
     token: Optional[str],
 ) -> tuple[dict, list[str]]:
-    """Patch plan.json scenes & studio polish flags from Critic issues and optional custom prompt."""
+    """Patch plan.json scenes & studio polish flags strictly preserving the 8-Slide Obsidian Glass schema."""
+    from engines.scene_schema import _dedupe_labels, cap_label_words
+
     actions: list[str] = []
     scenes = plan.get("scenes") or []
     prompt_parts = []
@@ -605,14 +678,19 @@ def _apply_studio_scene_fixes(
         prompt_parts.append(f"Custom Fixer Instructions:\n{custom_prompt.strip()}")
     if add_branding:
         prompt_parts.append(
-            "Ensure brand casing (e.g. 'Apache Kafka' / 'Kafka') and end the final scene's narration with a clear "
-            "invitation to subscribe to the Distributed Craft channel."
+            "Ensure proper brand casing and end the final scene titled 'DISTRIBUTED CRAFT' with: "
+            "'Subscribe to Distributed Craft for more backend deep dives.'"
         )
 
     if prompt_parts and scenes:
         raw = call_llm(
-            "Fix and polish these scenes JSON according to the Critic issues and Custom Fixer Instructions while "
-            "preserving technical accuracy, clear headings, and concise spoken narration:\n\n"
+            "Fix and polish these scenes JSON according to Critic Issues and Custom Fixer Instructions.\n"
+            "STRICT RULES:\n"
+            "- Preserve each scene's id, clip, archetype, nodes (id/label/sublabel/accent), and callout fields.\n"
+            "- Every scene_title MUST be unique and UPPERCASE (e.g., CORE ARCHITECTURE).\n"
+            "- Keep all key_points and node labels strictly 3-5 words (ZERO placeholders like Stage 4, CURSOR, PAYLOAD, HEADER, META; ZERO truncated '...').\n"
+            "- Deduplicate labels within each scene.\n"
+            "- Keep the final scene titled 'DISTRIBUTED CRAFT' with archetype 'outro_summary'.\n\n"
             + "\n\n".join(prompt_parts)
             + f"\n\nCurrent Scenes:\n{json.dumps(scenes)}\n\nReturn strict JSON {{\"scenes\": [...]}}",
             json_mode=True,
@@ -623,9 +701,21 @@ def _apply_studio_scene_fixes(
                 fixed = json.loads(raw).get("scenes")
                 if fixed and isinstance(fixed, list):
                     plan["scenes"] = fixed
-                    actions.append("Patched scene scripts & visual descriptions via Fixer prompt/issues")
+                    actions.append("Patched scene scripts & diagram schema via Fixer prompt/issues")
             except Exception:
                 pass
+
+    # Programmatic schema normalization guarantees zero placeholders, uppercase headers, and 3-5 word caps
+    seen_headers: set[str] = set()
+    for idx, sc in enumerate(plan.get("scenes") or [], 1):
+        sc["id"] = idx
+        sc["clip"] = sc.get("clip") or f"{idx}.mp4"
+        hdr = cap_label_words(sc.get("scene_title") or f"SECTION {idx}", max_words=6).upper() or f"SECTION {idx}"
+        if hdr in seen_headers:
+            hdr = f"{hdr} ({idx})"
+        seen_headers.add(hdr)
+        sc["scene_title"] = hdr
+        sc["key_points"] = _dedupe_labels([str(k) for k in (sc.get("key_points") or [])], max_items=6, max_words=5)
 
     if add_branding and plan.get("scenes"):
         last_sc = plan["scenes"][-1]
@@ -636,21 +726,135 @@ def _apply_studio_scene_fixes(
         last_sc["archetype"] = "outro_summary"
         last_sc["scene_title"] = "DISTRIBUTED CRAFT"
         plan["outro_cta"] = "Subscribe to Distributed Craft for more backend deep dives."
-        plan["brand_watermark"] = ""
-        actions.append("Enabled Distributed Craft clean end screen (zero corner watermarks)")
+        plan["brand_watermark"] = LOGO_CIRC
+        actions.append("Enabled Distributed Craft circular logo & outro Subscribe CTA")
 
-    if add_bgm_sfx:
+    plan["reveal_sfx"] = True
+    if add_bgm_sfx is not False:
         plan["ambient_sfx"] = True
-        actions.append("Enabled -26 dB ambient BGM (2s fade-out) & UI transition SFX")
+        actions.append("Mixed -24 dB ambient BGM (3s fade-out), transition whooshes & card-reveal SFX")
 
     if custom_prompt and custom_prompt.strip():
         plan["custom_fixer_prompt"] = custom_prompt.strip()
     return plan, actions
 
 
+def _should_rebuild_uploaded_mp4(rebuild_flag: bool, custom_prompt: str, issues: list) -> bool:
+    if rebuild_flag:
+        return True
+    low = (custom_prompt or "").lower()
+    if any(k in low for k in ("rebuild", "re-render diagram", "obsidian blueprint", "replace slide", "regenerate video", "hyperframes")):
+        return True
+    return False
+
+
+def _reconstruct_blueprint_from_mp4(
+    slug: str,
+    pdir: str,
+    vid: str,
+    issues: list,
+    custom_prompt: str,
+    token: Optional[str],
+) -> tuple[dict, list[str]]:
+    """Transcribe an uploaded MP4, reconstruct an 8-slide Obsidian Glass plan.json, and patch requested fixes."""
+    from modules.module3_script import _obsidian_blueprint_fallback
+
+    meta = _probe_video(vid)
+    transcript, topic_hint, _ = _build_timestamped_context(pdir, vid, meta.get("has_audio", False))
+    topic = topic_hint.replace("_", " ").replace("qa ", "").strip() or slug.replace("_", " ").title()
+
+    plan = None
+    if transcript or custom_prompt:
+        raw = call_llm(
+            f"""Convert this existing technical video transcript + Fixer instructions into an 8-Slide Obsidian Glass HyperFrames blueprint.
+Topic hint: {topic}
+Transcript:
+{transcript[:8000]}
+
+Critic Issues:
+{json.dumps(issues[:8])}
+
+Custom Fixer Prompt:
+{custom_prompt[:3000]}
+
+Return strict JSON matching:
+{{
+  "header_title": "SHORT UPPERCASE HEADER",
+  "header_badge": "SYSTEM DESIGN",
+  "scenes": [
+    {{
+      "id": 1,
+      "clip": "1.mp4",
+      "scene_title": "UNIQUE UPPERCASE TITLE",
+      "archetype": "comparison_split | stacked_anatomy | roadmap | concept_pill_flow | cluster_hub | partition_grid | offset_timeline | outro_summary",
+      "key_points": ["3-5 word label"],
+      "nodes": [{{"id": "n1", "label": "3-5 word label", "sublabel": "2 WORD TAG"}}],
+      "callout": "",
+      "narration": "18-28 words spoken narration."
+    }}
+  ]
+}}""",
+            json_mode=True,
+            token=token,
+        )
+        if raw:
+            try:
+                parsed = json.loads(raw)
+                if parsed and isinstance(parsed.get("scenes"), list) and len(parsed["scenes"]) >= 3:
+                    plan = parsed
+            except Exception:
+                plan = None
+
+    if not plan:
+        plan = _obsidian_blueprint_fallback(topic, "System Design", 2)
+
+    plan["slug"] = slug
+    plan["topic"] = plan.get("topic") or topic
+    plan["voice"] = plan.get("voice") or "en-US-AndrewNeural"
+    plan["renderEngine"] = "hyperframes"
+    plan["aspectRatio"] = "16:9"
+    plan, actions = _apply_studio_scene_fixes(plan, issues, custom_prompt, True, True, token)
+    with open(os.path.join(pdir, "plan.json"), "w") as f:
+        json.dump(plan, f, indent=2)
+    actions.insert(0, "Reconstructed 8-slide Obsidian Glass HyperFrames blueprint from uploaded MP4")
+    return plan, actions
+
+
+def _verify_fixed_output(pdir: str, vid_path: str) -> dict:
+    """Run post-fix verification checks (schema rules + ffprobe + black frame scan)."""
+    remaining: list[str] = []
+    plan_path = os.path.join(pdir, "plan.json")
+    if os.path.exists(plan_path):
+        try:
+            from engines.scene_schema import plan_to_engine_scene, validate_scene_payload
+
+            with open(plan_path) as f:
+                plan = json.load(f)
+            timing_stub = None
+            if plan.get("beat_timings") and plan.get("total_duration"):
+                timing_stub = {"beats": plan["beat_timings"], "totalDurationSec": plan["total_duration"]}
+            spec = plan_to_engine_scene(plan, aspect_ratio="16:9", fps=30, timing=timing_stub)
+            min_tail = 2.5 if (timing_stub and len(spec.get("scenes") or []) > 1) else None
+            remaining.extend(validate_scene_payload(spec, strict=False, min_tail_sec=min_tail))
+        except Exception as exc:
+            remaining.append(f"Schema verification error: {exc}")
+
+    dur = 0.0
+    if vid_path and os.path.exists(vid_path):
+        try:
+            meta = _probe_video(vid_path)
+            dur = float(meta.get("duration") or 0.0)
+            if meta.get("height", 0) < 720:
+                remaining.append(f"Output height {meta.get('height')}p below 720p.")
+        except Exception as exc:
+            remaining.append(f"Probe failed: {exc}")
+
+    return {"passed": len(remaining) == 0, "duration": round(dur, 2), "remaining_issues": remaining}
+
+
 @router.post("/api/module7/fixer")
 def module7_fixer(req: FixerReq, x_user_token: Optional[str] = Header(default="default"), x_task_id: Optional[str] = Header(default="")):
-    """Apply Critic issues and/or custom Fixer prompt (Studio plan render or FFmpeg+Branding+BGM pipeline for uploaded MP4)."""
+    """Apply Critic issues and/or custom Fixer prompt (Studio plan render, MP4->Blueprint rebuild, or FFmpeg+Branding+BGM pipeline)."""
     with task_scope(x_user_token, x_task_id, "fixer"):
         try:
             return _run_module7_fixer(req, x_user_token=x_user_token)
@@ -674,7 +878,12 @@ def _run_module7_fixer(req: FixerReq, x_user_token: Optional[str] = None):
         with open(plan_path, "w") as f:
             json.dump(plan, f, indent=2)
         module5_voiceover(VoiceReq(slug=req.slug, voice=plan.get("voice", "en-US-AndrewNeural"), scenes=plan["scenes"]), x_user_token=x_user_token)
-        rendered = module6_render(RenderReq(slug=req.slug, use_bgm=bool(req.add_bgm_sfx if req.add_bgm_sfx is not None else True)), x_user_token=x_user_token)
+        rendered = module6_render(
+            RenderReq(slug=req.slug, use_bgm=bool(req.add_bgm_sfx if req.add_bgm_sfx is not None else True), reveal_sfx=bool(plan.get("reveal_sfx", True))),
+            x_user_token=x_user_token,
+        )
+        out_vid = os.path.join(pdir, f"{req.slug}_youtube_16x9.mp4")
+        verify = _verify_fixed_output(pdir, out_vid)
         res = {
             "slug": req.slug,
             "fixed": True,
@@ -682,33 +891,58 @@ def _run_module7_fixer(req: FixerReq, x_user_token: Optional[str] = None):
             "rendered": rendered,
             "actions_fixed": actions or ["Re-synced voiceover & re-rendered Studio scenes"],
             "issues_fixed_count": max(len(req.issues), len(actions) or 1),
+            "post_fix_verification": verify,
         }
     else:
         vid = _find_project_video(pdir, req.slug)
         if not vid:
             raise HTTPException(404, "No video found to fix")
-        meta = _probe_video(vid)
-        fix_plan = plan_fixer_actions(
-            req.slug,
-            meta,
-            req.issues,
-            custom_prompt=req.custom_prompt,
-            add_bgm_sfx=req.add_bgm_sfx,
-            add_branding=req.add_branding,
-            remove_blank_frames=req.remove_blank_frames,
-            token=x_user_token,
-        )
         out_fixed = os.path.join(pdir, f"{req.slug}_fixed.mp4")
-        fx_res = apply_mp4_fixer_pipeline(vid, out_fixed, meta, fix_plan, work_dir=pdir)
-        actions = fx_res.get("actions_applied") or ["Normalized audio & encoded clean HD output"]
-        res = {
-            "slug": req.slug,
-            "fixed": True,
-            "video_url": f"/projects/{req.slug}/{req.slug}_fixed.mp4",
-            "actions_fixed": actions,
-            "issues_fixed_count": max(len(req.issues), len(actions)),
-            "fix_plan": fix_plan,
-        }
+        if _should_rebuild_uploaded_mp4(bool(getattr(req, "rebuild_blueprint", False)), req.custom_prompt, req.issues):
+            plan, actions = _reconstruct_blueprint_from_mp4(req.slug, pdir, vid, req.issues, req.custom_prompt, x_user_token)
+            topic_label = plan.get("topic") or topic_label
+            module5_voiceover(VoiceReq(slug=req.slug, voice=plan.get("voice", "en-US-AndrewNeural"), scenes=plan["scenes"]), x_user_token=x_user_token)
+            rendered = module6_render(
+                RenderReq(slug=req.slug, renderEngine="hyperframes", use_bgm=True, reveal_sfx=True),
+                x_user_token=x_user_token,
+            )
+            rendered_fp = os.path.join(pdir, f"{req.slug}_youtube_16x9.mp4")
+            if os.path.exists(rendered_fp):
+                shutil.copy2(rendered_fp, out_fixed)
+            verify = _verify_fixed_output(pdir, out_fixed)
+            res = {
+                "slug": req.slug,
+                "fixed": True,
+                "video_url": f"/projects/{req.slug}/{req.slug}_fixed.mp4",
+                "rendered": rendered,
+                "actions_fixed": actions,
+                "issues_fixed_count": max(len(req.issues), len(actions)),
+                "post_fix_verification": verify,
+            }
+        else:
+            meta = _probe_video(vid)
+            fix_plan = plan_fixer_actions(
+                req.slug,
+                meta,
+                req.issues,
+                custom_prompt=req.custom_prompt,
+                add_bgm_sfx=req.add_bgm_sfx,
+                add_branding=req.add_branding,
+                remove_blank_frames=req.remove_blank_frames,
+                token=x_user_token,
+            )
+            fx_res = apply_mp4_fixer_pipeline(vid, out_fixed, meta, fix_plan, work_dir=pdir)
+            actions = fx_res.get("actions_applied") or ["Normalized audio & encoded clean HD output"]
+            verify = _verify_fixed_output(pdir, out_fixed)
+            res = {
+                "slug": req.slug,
+                "fixed": True,
+                "video_url": f"/projects/{req.slug}/{req.slug}_fixed.mp4",
+                "actions_fixed": actions,
+                "issues_fixed_count": max(len(req.issues), len(actions)),
+                "fix_plan": fix_plan,
+                "post_fix_verification": verify,
+            }
 
     log_activity(x_user_token, "module7_qa", "fixer_patch", topic_or_context=topic_label, slug=req.slug, payload=res)
     upsert_project_state(
@@ -732,6 +966,7 @@ class FixerStepReq(BaseModel):
     add_bgm_sfx: Optional[bool] = None
     add_branding: Optional[bool] = None
     remove_blank_frames: bool = True
+    rebuild_blueprint: bool = False
     is_last: bool = False
 
 
@@ -753,12 +988,18 @@ def _run_module7_fixer_step(req: FixerStepReq, x_user_token: Optional[str] = Non
     video_url = None
     actions_fixed = list(req.planned_fixes) if req.planned_fixes else [req.action]
     topic_label = req.slug.replace("_", " ").title()
+    verify = None
 
     if os.path.exists(plan_path):
         with open(plan_path) as f:
             plan = json.load(f)
         topic_label = plan.get("topic") or topic_label
-        if any(k in act_low for k in ("terminology", "content", "script", "patch", "prompt", "brand", "subscribe")):
+        should_patch_scenes = (
+            req.is_last
+            or bool(req.issues or req.custom_prompt or req.add_bgm_sfx or req.add_branding)
+            or any(k in act_low for k in ("terminology", "content", "script", "patch", "prompt", "brand", "subscribe", "diagram", "header", "placeholder"))
+        )
+        if should_patch_scenes and req.is_last:
             plan, added_acts = _apply_studio_scene_fixes(
                 plan, req.issues, req.custom_prompt, req.add_bgm_sfx, req.add_branding, x_user_token
             )
@@ -767,40 +1008,50 @@ def _run_module7_fixer_step(req: FixerStepReq, x_user_token: Optional[str] = Non
             for a in added_acts:
                 if a not in actions_fixed:
                     actions_fixed.append(a)
-        elif req.is_last and (req.custom_prompt or req.add_bgm_sfx or req.add_branding):
-            plan, added_acts = _apply_studio_scene_fixes(
-                plan, req.issues, req.custom_prompt, req.add_bgm_sfx, req.add_branding, x_user_token
-            )
-            with open(plan_path, "w") as f:
-                json.dump(plan, f, indent=2)
-            for a in added_acts:
-                if a not in actions_fixed:
-                    actions_fixed.append(a)
-        if any(k in act_low for k in ("voiceover", "audio", "narration", "sync", "bgm")) or req.is_last:
-            module5_voiceover(VoiceReq(slug=req.slug, voice=plan.get("voice", "en-US-AndrewNeural"), scenes=plan["scenes"]), x_user_token=x_user_token)
+        if req.is_last or any(k in act_low for k in ("voiceover", "audio", "narration", "sync", "bgm")):
+            if req.is_last:
+                module5_voiceover(VoiceReq(slug=req.slug, voice=plan.get("voice", "en-US-AndrewNeural"), scenes=plan["scenes"]), x_user_token=x_user_token)
         if req.is_last:
-            rendered = module6_render(RenderReq(slug=req.slug, use_bgm=bool(req.add_bgm_sfx if req.add_bgm_sfx is not None else True)), x_user_token=x_user_token)
+            rendered = module6_render(
+                RenderReq(slug=req.slug, use_bgm=bool(req.add_bgm_sfx if req.add_bgm_sfx is not None else True), reveal_sfx=bool(plan.get("reveal_sfx", True))),
+                x_user_token=x_user_token,
+            )
             video_url = rendered["video_16x9"]
+            verify = _verify_fixed_output(pdir, os.path.join(pdir, f"{req.slug}_youtube_16x9.mp4"))
     else:
         vid = _find_project_video(pdir, req.slug)
         if not vid:
             raise HTTPException(404, "No video found to fix")
         if req.is_last:
-            meta = _probe_video(vid)
-            fix_plan = plan_fixer_actions(
-                req.slug,
-                meta,
-                req.issues,
-                custom_prompt=req.custom_prompt,
-                add_bgm_sfx=req.add_bgm_sfx,
-                add_branding=req.add_branding,
-                remove_blank_frames=req.remove_blank_frames,
-                token=x_user_token,
-            )
             out_fixed = os.path.join(pdir, f"{req.slug}_fixed.mp4")
-            fx_res = apply_mp4_fixer_pipeline(vid, out_fixed, meta, fix_plan, work_dir=pdir)
-            actions_fixed = fx_res.get("actions_applied") or actions_fixed
+            if _should_rebuild_uploaded_mp4(bool(req.rebuild_blueprint), req.custom_prompt, req.issues):
+                plan, added_acts = _reconstruct_blueprint_from_mp4(req.slug, pdir, vid, req.issues, req.custom_prompt, x_user_token)
+                topic_label = plan.get("topic") or topic_label
+                module5_voiceover(VoiceReq(slug=req.slug, voice=plan.get("voice", "en-US-AndrewNeural"), scenes=plan["scenes"]), x_user_token=x_user_token)
+                module6_render(
+                    RenderReq(slug=req.slug, renderEngine="hyperframes", use_bgm=True, reveal_sfx=True),
+                    x_user_token=x_user_token,
+                )
+                rendered_fp = os.path.join(pdir, f"{req.slug}_youtube_16x9.mp4")
+                if os.path.exists(rendered_fp):
+                    shutil.copy2(rendered_fp, out_fixed)
+                actions_fixed = added_acts
+            else:
+                meta = _probe_video(vid)
+                fix_plan = plan_fixer_actions(
+                    req.slug,
+                    meta,
+                    req.issues,
+                    custom_prompt=req.custom_prompt,
+                    add_bgm_sfx=req.add_bgm_sfx,
+                    add_branding=req.add_branding,
+                    remove_blank_frames=req.remove_blank_frames,
+                    token=x_user_token,
+                )
+                fx_res = apply_mp4_fixer_pipeline(vid, out_fixed, meta, fix_plan, work_dir=pdir)
+                actions_fixed = fx_res.get("actions_applied") or actions_fixed
             video_url = f"/projects/{req.slug}/{req.slug}_fixed.mp4"
+            verify = _verify_fixed_output(pdir, out_fixed)
 
     res = {
         "ok": True,
@@ -809,6 +1060,7 @@ def _run_module7_fixer_step(req: FixerStepReq, x_user_token: Optional[str] = Non
         "actions_fixed": actions_fixed,
         "issues_fixed_count": max(len(req.issues), len(actions_fixed)),
         "video_url": video_url,
+        "post_fix_verification": verify,
     }
     if req.is_last:
         log_activity(x_user_token, "module7_qa", "fixer_patch", topic_or_context=topic_label, slug=req.slug, payload=res)

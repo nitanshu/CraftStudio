@@ -138,7 +138,7 @@
       <div class="flex items-center gap-2 shrink-0">
         <button onclick="showView('jobs')" class="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:text-white hover:bg-white/[0.07] transition">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-          <span class="hidden sm:inline">Runs</span>
+          <span class="hidden sm:inline">Pipeline</span>
           <span id="headerJobsBadge" class="hidden text-[10px] px-1.5 py-0.2 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35 mono">0</span>
         </button>
         <button id="btnToggleLogs" onclick="toggleAgentLogDrawer()" class="relative inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:text-white hover:bg-white/[0.07] transition">
@@ -185,74 +185,17 @@
     <main class="flex-1 p-4 sm:p-6">
       <section id="mainSection" class="w-full max-w-[1440px] mx-auto space-y-5">
 
-        <!-- VIEW: Dashboard (Focused 4-Zone Pro Creator Home) -->
-        <div id="view-dashboard" class="view space-y-5">
-          <!-- ZONE 1: Channel Pulse Strip -->
+        <!-- VIEW: Dashboard (Focused Creator Home) -->
+        <div id="view-dashboard" class="view space-y-4">
+          <!-- ZONE 1: Working Progress / Last Live Video (Single Spotlight on Top + 2 Recent Projects) -->
           <div class="glass-card p-4 space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Channel Pulse</span>
-                <span id="socialAccountBar" class="text-xs text-zinc-500 truncate">Connect YouTube or Instagram in Settings for live metrics</span>
-              </div>
-              <div id="socialHeaderActions" class="flex items-center gap-2 shrink-0">
-                <button id="btnConnectYt" onclick="connectSocial('youtube', this)" class="text-xs px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08] transition">Connect YouTube</button>
-                <button id="btnConnectIg" onclick="connectSocial('instagram', this)" class="text-xs px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08] transition">Connect Instagram</button>
-                <button id="btnSyncSocial" onclick="refreshSocialStats(this)" class="hidden text-xs px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08] transition">Sync</button>
-              </div>
-            </div>
-
-            <div id="socialPlatformTabs" class="hidden flex items-center gap-2 border-b border-white/[0.07] pb-2"></div>
-
-            <!-- YouTube KPIs (shown only when connected) -->
-            <div id="ytStatsSection" class="hidden">
-              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div class="glass-card-inner p-3.5 flex items-center gap-3">
-                  <img id="kpiYtAvatar" src="/static/craftstudio_logo.png" alt="" class="w-9 h-9 rounded-full object-cover border border-white/10 shrink-0" />
-                  <div class="min-w-0">
-                    <div class="text-[11px] text-zinc-500">Channel</div>
-                    <div id="kpiYtChannel" class="text-sm font-semibold text-white truncate">—</div>
-                  </div>
-                </div>
-                <div class="glass-card-inner p-3.5">
-                  <div class="text-[11px] text-zinc-500">Total Views</div>
-                  <div id="kpiYtViews" class="text-xl font-bold text-white mt-0.5 tabular-nums">—</div>
-                </div>
-                <div class="glass-card-inner p-3.5">
-                  <div class="text-[11px] text-zinc-500">Subscribers</div>
-                  <div id="kpiYtSubs" class="text-xl font-bold text-white mt-0.5 tabular-nums">—</div>
-                </div>
-                <div class="glass-card-inner p-3.5">
-                  <div class="text-[11px] text-zinc-500">Published Videos</div>
-                  <div id="kpiYtVideos" class="text-xl font-bold text-white mt-0.5 tabular-nums">—</div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Instagram KPIs (shown only when connected) -->
-            <div id="igStatsSection" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div class="glass-card-inner p-3.5">
-                <div class="text-[11px] text-zinc-500">Instagram Account</div>
-                <div id="kpiIgAccount" class="text-sm font-semibold text-white truncate mt-0.5">—</div>
-              </div>
-              <div class="glass-card-inner p-3.5">
-                <div class="text-[11px] text-zinc-500">Instagram Views</div>
-                <div id="kpiIgViews" class="text-xl font-bold text-white mt-0.5 tabular-nums">—</div>
-              </div>
-              <div class="glass-card-inner p-3.5">
-                <div class="text-[11px] text-zinc-500">Comments</div>
-                <div id="kpiIgComments" class="text-xl font-bold text-white mt-0.5 tabular-nums">—</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- ZONE 2: Continue Working & Spotlight Showcase -->
-          <div class="glass-card p-5 space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h3 class="text-sm font-semibold text-white">Continue Working &amp; Showcase</h3>
-                <p class="text-xs text-zinc-500">Your live release, active studio build, and latest QA-verified render</p>
+                <h3 class="text-sm font-semibold text-white">Working Progress &amp; Latest Release</h3>
+                <p class="text-[11px] text-zinc-500">Shows only your latest unapproved build — once approved, loads your last Live video</p>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button onclick="showView('mydata')" class="text-xs px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-rose-300 hover:text-white hover:bg-white/[0.08]">All Live Videos →</button>
                 <button onclick="toggleLivePinBar()" class="text-xs px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08]">+ Pin YouTube URL</button>
                 <button id="btnDashRefresh" onclick="loadDashboard(this)" class="text-xs px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-zinc-400 hover:text-white transition">Refresh</button>
               </div>
@@ -264,55 +207,106 @@
               <button onclick="publishLiveYoutube(this)" class="px-4 py-2 rounded-lg bg-teal-500 text-zinc-950 font-semibold text-xs hover:bg-teal-400 shrink-0 transition">Pin Live</button>
             </div>
 
-            <div id="dashVideos" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+            <div id="dashVideos" class="grid grid-cols-1 gap-3"></div>
 
-            <!-- Compact Resume Strip for Saved Scripts / Projects -->
-            <div class="pt-3 border-t border-white/[0.07] space-y-2">
+            <!-- Compact Resume Strip (Max 2 Recent Projects) -->
+            <div class="pt-2.5 border-t border-white/[0.07] space-y-1.5">
               <div class="flex items-center justify-between">
                 <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Recent Projects</span>
-                <button onclick="showView('3')" class="text-xs text-zinc-400 hover:text-teal-400">Open Studio Pipeline →</button>
+                <button onclick="showView('3')" class="text-[11px] text-zinc-400 hover:text-teal-400">Open Studio Pipeline →</button>
               </div>
-              <div id="dashTopics" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs"></div>
+              <div id="dashTopics" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
             </div>
           </div>
 
-          <!-- ZONE 3: Conditional Active Background Runs -->
-          <div id="dashActiveRunsCard" class="hidden glass-card p-4 space-y-3">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                <span class="text-xs font-semibold uppercase tracking-wider text-amber-300">Active Background Runs</span>
-              </div>
-              <button onclick="showView('jobs')" class="text-xs text-zinc-300 hover:text-white">Open Pipeline Monitor →</button>
-            </div>
-            <div id="dashActiveRunsList" class="space-y-2 text-xs"></div>
-          </div>
-
-          <!-- ZONE 4: 2-Column Bottom (Tabbed Idea Queue + Tabbed Insights & Momentum) -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            <!-- Left: Idea Queue -->
-            <div class="lg:col-span-5 glass-card p-4 space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
-                <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Idea Queue</span>
-                <div class="flex items-center gap-1 text-[11px]">
-                  <button data-idea-tab="next" onclick="switchDashIdeaTab('next')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white subtab-active">Next Up</button>
-                  <button data-idea-tab="searches" onclick="switchDashIdeaTab('searches')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white">Searches</button>
-                  <button data-idea-tab="gaps" onclick="switchDashIdeaTab('gaps')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white">Used Gaps</button>
+          <!-- ZONE 2: Compact Channel Pulse Block + Slim Active Background Runs -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+            <div id="dashChannelPulseCard" class="lg:col-span-12 glass-card p-3 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Channel Pulse</span>
+                  <span id="socialAccountBar" class="text-[11px] text-zinc-500 truncate">Connect YouTube or Instagram in Settings</span>
+                </div>
+                <div id="socialHeaderActions" class="flex items-center gap-1.5 shrink-0">
+                  <button id="btnConnectYt" onclick="connectSocial('youtube', this)" class="text-[11px] px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08] transition">Connect YouTube</button>
+                  <button id="btnConnectIg" onclick="connectSocial('instagram', this)" class="text-[11px] px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08] transition">Connect Instagram</button>
+                  <button id="btnSyncSocial" onclick="refreshSocialStats(this)" class="hidden text-[11px] px-2 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08] transition">Sync</button>
                 </div>
               </div>
-              <div id="dashIdeaPanel-next" class="space-y-2 text-xs">
-                <div id="dashNextQueue" class="space-y-2 text-xs max-h-72 overflow-y-auto"></div>
+
+              <div id="socialPlatformTabs" class="hidden flex items-center gap-1.5 border-b border-white/[0.07] pb-1.5"></div>
+
+              <!-- Compact YouTube KPIs (shown only when connected) -->
+              <div id="ytStatsSection" class="hidden">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div class="glass-card-inner p-2 flex items-center gap-2">
+                    <img id="kpiYtAvatar" src="/static/craftstudio_logo.png" alt="" class="w-7 h-7 rounded-full object-cover border border-white/10 shrink-0" />
+                    <div class="min-w-0">
+                      <div class="text-[10px] text-zinc-500">Channel</div>
+                      <div id="kpiYtChannel" class="text-xs font-semibold text-white truncate">—</div>
+                    </div>
+                  </div>
+                  <div class="glass-card-inner p-2">
+                    <div class="text-[10px] text-zinc-500">Views</div>
+                    <div id="kpiYtViews" class="text-sm font-bold text-white tabular-nums">—</div>
+                  </div>
+                  <div class="glass-card-inner p-2">
+                    <div class="text-[10px] text-zinc-500">Subscribers</div>
+                    <div id="kpiYtSubs" class="text-sm font-bold text-white tabular-nums">—</div>
+                  </div>
+                  <div class="glass-card-inner p-2">
+                    <div class="text-[10px] text-zinc-500">Videos</div>
+                    <div id="kpiYtVideos" class="text-sm font-bold text-white tabular-nums">—</div>
+                  </div>
+                </div>
               </div>
-              <div id="dashIdeaPanel-searches" class="hidden space-y-2 text-xs">
-                <div id="dashSearches" class="space-y-2 text-xs max-h-72 overflow-y-auto"></div>
-              </div>
-              <div id="dashIdeaPanel-gaps" class="hidden space-y-2 text-xs">
-                <div id="dashGaps" class="space-y-2 text-xs max-h-72 overflow-y-auto"></div>
+
+              <!-- Compact Instagram KPIs (shown only when connected) -->
+              <div id="igStatsSection" class="hidden grid grid-cols-3 gap-2">
+                <div class="glass-card-inner p-2">
+                  <div class="text-[10px] text-zinc-500">Instagram</div>
+                  <div id="kpiIgAccount" class="text-xs font-semibold text-white truncate">—</div>
+                </div>
+                <div class="glass-card-inner p-2">
+                  <div class="text-[10px] text-zinc-500">Views</div>
+                  <div id="kpiIgViews" class="text-sm font-bold text-white tabular-nums">—</div>
+                </div>
+                <div class="glass-card-inner p-2">
+                  <div class="text-[10px] text-zinc-500">Comments</div>
+                  <div id="kpiIgComments" class="text-sm font-bold text-white tabular-nums">—</div>
+                </div>
               </div>
             </div>
 
-            <!-- Right: Insights & Momentum -->
-            <div class="lg:col-span-7 glass-card p-4 space-y-3">
+            <!-- Conditional Slim Active Background Runs -->
+            <div id="dashActiveRunsCard" class="hidden lg:col-span-5 glass-card p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-300">Active Pipeline Runs</span>
+                </div>
+                <button onclick="showView('jobs')" class="text-[11px] text-zinc-300 hover:text-white">Pipeline →</button>
+              </div>
+              <div id="dashActiveRunsList" class="space-y-1.5 text-xs"></div>
+            </div>
+          </div>
+
+          <!-- ZONE 3: 2-Column Bottom (Compact 10s Video Templates + Insights & QA) -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <!-- Left: Video Templates Showcase (4 Distinct Styles, 10s Loop Cards) -->
+            <div class="lg:col-span-6 glass-card p-4 space-y-3">
+              <div class="flex items-center justify-between gap-2 border-b border-white/[0.07] pb-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Templates</span>
+                  <span class="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-teal-300">10s Quick Previews</span>
+                </div>
+                <button onclick="showView('templates')" class="text-xs text-teal-300 hover:text-teal-200 font-semibold">All Templates →</button>
+              </div>
+              <div id="dashTemplatesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+            </div>
+
+            <!-- Right: Insights & QA -->
+            <div class="lg:col-span-6 glass-card p-4 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
                 <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Insights &amp; QA</span>
                 <div class="flex flex-wrap items-center gap-1 text-[11px]">
@@ -604,7 +598,7 @@
             <div class="flex flex-wrap items-center gap-4 text-[11px] text-zinc-300">
               <label class="inline-flex items-center gap-1.5 cursor-pointer">
                 <input id="fixerOptBgmSfx" type="checkbox" onchange="updateFixerButtonState()" class="rounded border-white/20 bg-zinc-900 text-sky-400" />
-                <span>🎧 Ambient BGM (-26 dB) + UI SFX &amp; 2s Fade</span>
+                <span>🎧 Ambient BGM (-24 dB) + UI/Card SFX &amp; 3s Fade</span>
               </label>
               <label class="inline-flex items-center gap-1.5 cursor-pointer">
                 <input id="fixerOptBranding" type="checkbox" onchange="updateFixerButtonState()" class="rounded border-white/20 bg-zinc-900 text-emerald-400" />
@@ -613,6 +607,10 @@
               <label class="inline-flex items-center gap-1.5 cursor-pointer">
                 <input id="fixerOptBlankFix" type="checkbox" checked onchange="updateFixerButtonState()" class="rounded border-white/20 bg-zinc-900 text-teal-400" />
                 <span>✂️ Auto-Bridge Blank Gaps &amp; Preserve HD</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer" title="Transcribes uploaded MP4 and rebuilds clean 8-slide Obsidian Glass vector slides via HyperFrames">
+                <input id="fixerOptRebuild" type="checkbox" onchange="updateFixerButtonState()" class="rounded border-white/20 bg-zinc-900 text-teal-400" />
+                <span class="text-teal-300 font-semibold">🔄 Rebuild Uploaded MP4 in 8-Slide Obsidian Blueprint (HyperFrames)</span>
               </label>
             </div>
           </div>
@@ -989,7 +987,21 @@
             </div>
           </details>
 
-          <!-- Section 3: My Generated Videos -->
+          <!-- Section 3a: My Live Videos -->
+          <details class="mydata-sec glass-card overflow-hidden" open>
+            <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-white/[0.02]">
+              <div class="flex items-center gap-2.5">
+                <span class="mydata-chev inline-block text-rose-400 font-bold">▸</span>
+                <span class="text-sm font-bold text-white">🔴 My Live Videos (Approved &amp; Published)</span>
+              </div>
+              <span id="myDataCountLive" class="mono text-[11px] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-rose-300">0</span>
+            </summary>
+            <div class="px-5 pb-5 pt-2 border-t border-white/[0.06]">
+              <div id="mydataLiveWrap" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            </div>
+          </details>
+
+          <!-- Section 3b: My Generated Videos -->
           <details class="mydata-sec glass-card overflow-hidden" open>
             <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-white/[0.02]">
               <div class="flex items-center gap-2.5">
@@ -1050,7 +1062,7 @@
         <div id="view-jobs" class="view hidden space-y-5 text-xs">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
             <div>
-              <div class="text-sm font-extrabold text-white tracking-tight">Pipeline Studio Runs</div>
+              <div class="text-sm font-extrabold text-white tracking-tight">Automated Pipeline</div>
               <p class="text-zinc-400 mt-0.5">8-stage automated production pipeline with live render stage, step timing, and telemetry inspector.</p>
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -1707,7 +1719,7 @@
     ];
     const VIEW_TITLES = {
       dashboard: "Home",
-      jobs: "Pipeline Runs",
+      jobs: "Pipeline",
       templates: "Video Templates",
       simple: "Quick Explainer",
       analyzer: "Video Analyzer",
@@ -2865,13 +2877,14 @@
       const addBgmSfx = Boolean(document.getElementById("fixerOptBgmSfx")?.checked);
       const addBranding = Boolean(document.getElementById("fixerOptBranding")?.checked);
       const removeBlankFrames = Boolean(document.getElementById("fixerOptBlankFix")?.checked ?? true);
-      return { promptText, addBgmSfx, addBranding, removeBlankFrames };
+      const rebuildBlueprint = Boolean(document.getElementById("fixerOptRebuild")?.checked);
+      return { promptText, addBgmSfx, addBranding, removeBlankFrames, rebuildBlueprint };
     }
 
     function fillKafkaQaTemplate() {
       const pEl = document.getElementById("fixerCustomPrompt");
       if (pEl && !pEl.value.trim()) {
-        pEl.value = "Fix brand casing, remove blank transition gaps, mix subtle -26 dB ambient BGM with UI SFX fading out over the last 2s, add the Distributed Craft circular logo at bottom-right, and end with a Subscribe to Distributed Craft CTA.";
+        pEl.value = "Fix brand casing, remove blank transition gaps, mix subtle -24 dB ambient BGM with UI SFX fading out over the last 3s with 0.8s fade-to-black, add the Distributed Craft circular logo at bottom-right, and end with a Subscribe to Distributed Craft CTA.";
       }
       const bEl = document.getElementById("fixerOptBgmSfx");
       const brEl = document.getElementById("fixerOptBranding");
@@ -2884,8 +2897,8 @@
 
     function updateFixerButtonState() {
       const targetSlug = state.qaSlug || state.plan?.slug;
-      const { promptText, addBgmSfx, addBranding } = _getFixerOptions();
-      const hasCustom = Boolean(promptText || addBgmSfx || addBranding);
+      const { promptText, addBgmSfx, addBranding, rebuildBlueprint } = _getFixerOptions();
+      const hasCustom = Boolean(promptText || addBgmSfx || addBranding || rebuildBlueprint);
       const canRunFixer = Boolean(targetSlug && ((state.plannedFixes && state.plannedFixes.length) || (state.issues && state.issues.length) || hasCustom));
       const fBtn = document.getElementById("btnRunFixer");
       if (fBtn) {
@@ -2900,8 +2913,8 @@
       const aBtn = document.getElementById("btnApproveUnlock");
       cBtn.disabled = !criticEnabled;
       cBtn.className = `px-4 py-2 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs ${criticEnabled ? "hover:bg-amber-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
-      const { promptText, addBgmSfx, addBranding } = _getFixerOptions();
-      const allowFixer = fixerEnabled || Boolean((state.qaSlug || state.plan?.slug) && (promptText || addBgmSfx || addBranding));
+      const { promptText, addBgmSfx, addBranding, rebuildBlueprint } = _getFixerOptions();
+      const allowFixer = fixerEnabled || Boolean((state.qaSlug || state.plan?.slug) && (promptText || addBgmSfx || addBranding || rebuildBlueprint));
       fBtn.disabled = !allowFixer;
       fBtn.className = `px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-semibold text-xs ${allowFixer ? "hover:bg-sky-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
       aBtn.disabled = !approveEnabled;
@@ -3065,9 +3078,10 @@
       if (!targetSlug) return showToast("Upload a video or render a project first.", "warning");
       const opts = _getFixerOptions();
       const previewSteps = [...(state.plannedFixes || [])];
+      if (opts.rebuildBlueprint) previewSteps.push("Transcribe & rebuild into 8-slide Obsidian Glass HyperFrames blueprint");
       if (opts.removeBlankFrames) previewSteps.push("Preserve native HD quality & bridge blank transition gaps");
       if (opts.addBranding) previewSteps.push("Add Distributed Craft circular bottom logo & Subscribe CTA");
-      if (opts.addBgmSfx) previewSteps.push("Mix subtle -26 dB ambient BGM (2s fade) & UI transition SFX");
+      if (opts.addBgmSfx) previewSteps.push("Mix subtle -24 dB ambient BGM (3s fade) & transition/reveal SFX");
       if (!previewSteps.length) previewSteps.push("Apply custom prompt instructions & normalize broadcast audio (-15 LUFS)");
 
       const modalRes = await showConfirmModal({
@@ -3122,6 +3136,7 @@
       log(`Fixer Agent started (${steps.length} step(s))...`);
 
       let fixedUrl = null;
+      let lastVerify = null;
       try {
         for (let i = 0; i < steps.length; i++) {
           if (_qaStopRequested) break;
@@ -3140,9 +3155,11 @@
             add_bgm_sfx: opts.addBgmSfx,
             add_branding: opts.addBranding,
             remove_blank_frames: opts.removeBlankFrames,
+            rebuild_blueprint: opts.rebuildBlueprint,
             is_last: i === steps.length - 1
           }, { signal: _qaAbortCtrl.signal, taskId: _qaTaskId });
           if (res.video_url) fixedUrl = res.video_url;
+          if (res.post_fix_verification) lastVerify = res.post_fix_verification;
 
           if (badge) badge.innerHTML = `<span class="text-emerald-400">✅ Fixed</span>`;
           if (row) { row.classList.remove("border-amber-400/50"); row.classList.add("border-emerald-500/40"); }
@@ -3156,6 +3173,9 @@
         if (fixedUrl) {
           state.qaFixedUrl = fixedUrl;
           const origUrl = state.qaOriginalUrl || fixedUrl;
+          const verBadge = lastVerify
+            ? `<div class="mt-2 p-2.5 rounded-lg border text-[11px] ${lastVerify.passed ? "bg-emerald-950/35 border-emerald-500/40 text-emerald-300" : "bg-amber-950/35 border-amber-500/40 text-amber-200"}">${lastVerify.passed ? `✅ Post-Fix Verification Passed (${lastVerify.duration}s)` : `⚠ Post-Fix Check: ${escHtml((lastVerify.remaining_issues || []).join("; "))}`}</div>`
+            : "";
           document.getElementById("qaVideoPreview").innerHTML = `
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
               <div class="glass-card-inner p-2.5 space-y-1.5">
@@ -3169,7 +3189,7 @@
                 </div>
                 <video controls class="w-full max-h-52 rounded bg-black" src="${fixedUrl}?t=${Date.now()}"></video>
               </div>
-            </div>`;
+            </div>${verBadge}`;
         }
         log("All Fixer steps complete! Synced fixed video to Dashboard.");
         showToast("Fixed video ready & published to Dashboard!", "success");
@@ -3845,63 +3865,66 @@
           </div>`).join("") || `<div class="text-zinc-500 py-6 text-center">No trending videos scanned yet. Click <strong>Scan More →</strong> to scan your niche.</div>`;
       }
       const sp = d.spotlight || {};
-      const allSlots = [
-        { key: "live", badge: "LIVE ON YOUTUBE", border: "border-rose-500/50", pill: "bg-rose-500/15 text-rose-300 border-rose-500/30", vid: sp.live, empty: "No YouTube-published video yet. Paste a YouTube link above to play it here!" },
-        { key: "working", badge: "IN PROGRESS", border: "border-sky-500/40", pill: "bg-sky-500/15 text-sky-300 border-sky-500/30", vid: sp.working, empty: "Start a topic in Trends & Content Gaps." },
-        { key: "fixed", badge: "QA PASSED", border: "border-emerald-500/40", pill: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30", vid: sp.fixed, empty: "Run Critic & Fixer to generate a fixed video." }
-      ];
-      const activeSlots = allSlots.filter(sl => Boolean(sl.vid));
-      const slots = activeSlots.length ? activeSlots : [allSlots[1]];
-      const gridEl = document.getElementById("dashVideos");
-      const gridClass = slots.length === 1
-        ? "grid grid-cols-1 gap-4 max-w-2xl"
-        : (slots.length === 2 ? "grid grid-cols-1 md:grid-cols-2 gap-4" : "grid grid-cols-1 md:grid-cols-3 gap-4");
-      const playerSizeClass = slots.length === 1 ? "aspect-video max-h-80" : (slots.length === 2 ? "h-52" : "h-48");
-      gridEl.className = gridClass;
+      const heroMode = sp.hero_mode || (sp.working ? "working" : (sp.live ? "live" : "empty"));
+      const heroVid = sp.hero || (heroMode === "working" ? sp.working : sp.live);
+      const sl = heroMode === "working"
+        ? { key: "working", badge: "IN PROGRESS • LATEST BUILD", border: "border-sky-500/45", pill: "bg-sky-500/15 text-sky-300 border-sky-500/30", vid: heroVid, empty: "Start a topic in Trends & Content Gaps or select a Template below." }
+        : { key: "live", badge: "LAST LIVE VIDEO", border: "border-rose-500/45", pill: "bg-rose-500/15 text-rose-300 border-rose-500/30", vid: heroVid, empty: "No approved or YouTube-live video yet. Mark your current build Approved or pin a YouTube URL above." };
 
-      gridEl.innerHTML = slots.map(sl => {
-        if (!sl.vid) {
-          return `
-          <div class="glass-card-inner p-3 space-y-2 flex flex-col justify-between">
+      const gridEl = document.getElementById("dashVideos");
+      gridEl.className = "grid grid-cols-1 gap-3";
+
+      if (!sl.vid) {
+        gridEl.innerHTML = `
+          <div class="glass-card-inner p-4 space-y-2 flex flex-col justify-between">
             <span class="text-[10px] font-bold px-2 py-0.5 rounded border w-fit ${sl.pill}">${sl.badge}</span>
-            <div class="text-xs text-zinc-500 py-10 text-center">${sl.empty}</div>
+            <div class="text-xs text-zinc-400 py-6 text-center">${sl.empty}</div>
           </div>`;
-        }
+      } else {
         const ytUrl = sl.vid.youtube_url || (extractYouTubeId(sl.vid.url) ? sl.vid.url : "");
         const ytId = extractYouTubeId(ytUrl);
         const playerHtml = ytId
-          ? `<iframe class="w-full rounded-lg bg-black ${playerSizeClass}" src="https://www.youtube.com/embed/${ytId}?rel=0" title="${sl.vid.title}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`
-          : `<video controls preload="metadata" class="w-full rounded-lg bg-black ${playerSizeClass}" src="${sl.vid.url}"></video>`;
+          ? `<iframe class="w-full aspect-video max-h-64 rounded-lg bg-black" src="https://www.youtube.com/embed/${ytId}?rel=0" title="${escHtml(sl.vid.title)}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`
+          : `<video controls preload="metadata" class="w-full aspect-video max-h-64 rounded-lg bg-black" src="${escHtml(sl.vid.url)}"></video>`;
         const actionRight = ytUrl
-          ? `<a href="${ytUrl}" target="_blank" rel="noopener" class="text-[10px] px-2.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500/30 shrink-0">Watch on YouTube</a>`
-          : (sl.vid.url ? `<a href="${sl.vid.url}" download class="text-[10px] px-2 py-0.5 rounded bg-white/10 text-zinc-200 hover:bg-white/20 shrink-0">⬇ Save</a>` : "");
+          ? `<a href="${escHtml(ytUrl)}" target="_blank" rel="noopener" class="text-[11px] px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500/30 font-semibold">Watch on YouTube ↗</a>`
+          : (sl.vid.url ? `<a href="${escHtml(sl.vid.url)}" download class="text-[11px] px-3 py-1.5 rounded-lg bg-white/10 text-zinc-200 hover:bg-white/20 font-semibold">⬇ Download MP4</a>` : "");
         const actionLabel = sl.vid.last_action === "hyperframes_bytebytego_showcase"
           ? "HyperFrames • ByteByteGo"
           : (sl.vid.last_action ? sl.vid.last_action.replaceAll("_", " ") : "");
-        return `
-        <div class="glass-card-inner p-3 space-y-2 ${sl.border}">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[10px] font-bold px-2 py-0.5 rounded border ${sl.pill}">${sl.badge}</span>
-            <span class="text-[10px] mono text-zinc-400 truncate">${ytId ? "YouTube Embed" : (sl.vid.size_mb ? sl.vid.size_mb + " MB" : actionLabel)}</span>
-          </div>
-          <div class="font-semibold text-white text-xs truncate">${sl.vid.title}</div>
-          ${playerHtml}
-          <div class="flex items-center justify-between gap-1.5">
-            ${sl.key !== "live" && (sl.vid.slug || sl.vid.project) ? `<button onclick='markProjectState(${JSON.stringify(sl.vid.slug || sl.vid.project)}, "live", ${JSON.stringify(sl.vid.title)}, ${JSON.stringify(sl.vid.url || "")}, "", this)' class="text-[10px] px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500/30">Mark Live</button>` : `<span class="text-[10px] mono text-zinc-500 truncate">${ytId ? "ID: " + ytId : (sl.vid.filename || "")}</span>`}
-            ${actionRight}
-          </div>
-        </div>`;
-      }).join("");
+        const projSlug = sl.vid.slug || sl.vid.project || "";
+        gridEl.innerHTML = `
+          <div class="glass-card-inner p-3.5 ${sl.border} grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div class="md:col-span-6">${playerHtml}</div>
+            <div class="md:col-span-6 space-y-2.5 min-w-0">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${sl.pill}">${sl.badge}</span>
+                <span class="text-[10px] mono text-zinc-400 truncate">${ytId ? "YouTube Embed" : (sl.vid.size_mb ? sl.vid.size_mb + " MB" : escHtml(actionLabel))}</span>
+              </div>
+              <div class="font-bold text-white text-sm leading-snug line-clamp-2">${escHtml(sl.vid.title)}</div>
+              <div class="text-[11px] mono text-zinc-400 truncate">${ytId ? "Video ID: " + ytId : escHtml(sl.vid.filename || "")}${sl.vid.updated_at ? " • " + escHtml(String(sl.vid.updated_at).slice(0, 16).replace("T", " ")) : ""}</div>
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                ${sl.key === "working" && projSlug ? `<button onclick='markProjectState(${JSON.stringify(projSlug)}, "live", ${JSON.stringify(sl.vid.title)}, ${JSON.stringify(sl.vid.url || "")}, "", this)' class="text-[11px] px-3 py-1.5 rounded-lg bg-emerald-400 text-zinc-950 hover:bg-emerald-300 font-bold">✓ Mark Approved &amp; Live</button>` : ""}
+                ${sl.key === "working" && projSlug ? `<button onclick="loadSavedProjectBySlug('${escHtml(projSlug)}', '7', this)" class="text-[11px] px-3 py-1.5 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-200 hover:bg-sky-500/30 font-semibold">Open Critic / QA</button>` : ""}
+                ${actionRight}
+                <button onclick="showView('mydata')" class="text-[11px] px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-zinc-300 hover:text-white">My Live Videos →</button>
+              </div>
+            </div>
+          </div>`;
+      }
 
       const nextQ = d.next_to_work_on || [];
-      document.getElementById("dashNextQueue").innerHTML = nextQ.map(q => `
-        <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="font-semibold text-white truncate">${q.title}</div>
-            <div class="text-[10px] text-zinc-400 truncate">${(q.meta && (q.meta.angle || q.meta.context)) || q.last_action}</div>
-          </div>
-          <button onclick='startTopicFromState(${JSON.stringify(q.title)}, ${JSON.stringify((q.meta && q.meta.angle) || "")})' class="px-2.5 py-1 rounded bg-amber-400 text-zinc-950 font-semibold text-[11px] shrink-0">Start Script →</button>
-        </div>`).join("") || `<div class="text-zinc-500">Click any Content Gap in Trends &amp; Content Gaps to queue it here!</div>`;
+      const nqEl = document.getElementById("dashNextQueue");
+      if (nqEl) {
+        nqEl.innerHTML = nextQ.map(q => `
+          <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-semibold text-white truncate">${q.title}</div>
+              <div class="text-[10px] text-zinc-400 truncate">${(q.meta && (q.meta.angle || q.meta.context)) || q.last_action}</div>
+            </div>
+            <button onclick='startTopicFromState(${JSON.stringify(q.title)}, ${JSON.stringify((q.meta && q.meta.angle) || "")})' class="px-2.5 py-1 rounded bg-amber-400 text-zinc-950 font-semibold text-[11px] shrink-0">Start Script →</button>
+          </div>`).join("") || `<div class="text-zinc-500">Click any Content Gap in Trends &amp; Content Gaps to queue it here!</div>`;
+      }
 
       const pStates = d.project_states || [];
       document.getElementById("dashStateCount").textContent = `${pStates.length} tracked`;
@@ -3947,33 +3970,39 @@
       gaps.forEach(g => state.usedGapTitles.add((g.title || "").toLowerCase()));
       searches.filter(s => s.used).forEach(s => state.usedSearchContexts.add((s.context || "").toLowerCase()));
 
-      document.getElementById("dashSearches").innerHTML = searches.map(s => `
-        <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2 ${s.used ? "border-emerald-500/40" : ""}">
-          <div class="min-w-0">
-            <div class="font-semibold text-white truncate">${s.context} ${s.used ? '<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">✓ Used</span>' : ""}</div>
-            <div class="text-[10px] text-zinc-500">${s.trends_count} trends • ${s.videos_count} videos • ${s.created_at}</div>
-          </div>
-          <button onclick="restoreActivity(${s.id}, this)" class="px-2.5 py-1 rounded bg-teal-500/15 border border-teal-500/40 text-teal-300 text-[11px] shrink-0">Open</button>
-        </div>`).join("") || `<div class="text-zinc-500">No searches yet for token "${d.user.token}".</div>`;
+      const dsEl = document.getElementById("dashSearches");
+      if (dsEl) {
+        dsEl.innerHTML = searches.map(s => `
+          <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2 ${s.used ? "border-emerald-500/40" : ""}">
+            <div class="min-w-0">
+              <div class="font-semibold text-white truncate">${s.context} ${s.used ? '<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">✓ Used</span>' : ""}</div>
+              <div class="text-[10px] text-zinc-500">${s.trends_count} trends • ${s.videos_count} videos • ${s.created_at}</div>
+            </div>
+            <button onclick="restoreActivity(${s.id}, this)" class="px-2.5 py-1 rounded bg-teal-500/15 border border-teal-500/40 text-teal-300 text-[11px] shrink-0">Open</button>
+          </div>`).join("") || `<div class="text-zinc-500">No searches yet for token "${d.user.token}".</div>`;
+      }
 
       document.getElementById("trendsRecentBar").innerHTML = searches.length
         ? `<span class="text-zinc-500 mr-1">Recent searches:</span>` + searches.map(s => `<button onclick="restoreActivity(${s.id})" class="px-2.5 py-1 rounded-full border ${s.used ? "bg-emerald-500/15 border-emerald-400/50 text-emerald-300 font-semibold" : "bg-white/5 border-white/10 text-zinc-300 hover:border-teal-400 hover:text-teal-300"}">${s.used ? "✓ Used: " : "🔍 "}${s.context}</button>`).join("")
         : "";
 
-      document.getElementById("dashGaps").innerHTML = gaps.map(g => `
-        <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="font-semibold text-white truncate">${g.title} <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Used</span></div>
-            <div class="text-[10px] text-zinc-500 truncate">${g.angle || g.context}</div>
-          </div>
-          <button onclick='pickGap(${JSON.stringify(g.title)}, ${JSON.stringify(g.angle || "")}, this)' class="px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] shrink-0">Open</button>
-        </div>`).join("") || `<div class="text-zinc-500">No content gaps used yet.</div>`;
+      const dgEl = document.getElementById("dashGaps");
+      if (dgEl) {
+        dgEl.innerHTML = gaps.map(g => `
+          <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-semibold text-white truncate">${g.title} <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Used</span></div>
+              <div class="text-[10px] text-zinc-500 truncate">${g.angle || g.context}</div>
+            </div>
+            <button onclick='pickGap(${JSON.stringify(g.title)}, ${JSON.stringify(g.angle || "")}, this)' class="px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] shrink-0">Open</button>
+          </div>`).join("") || `<div class="text-zinc-500">No content gaps used yet.</div>`;
+      }
 
       document.getElementById("gapsRecentBar").innerHTML = gaps.length
         ? `<span class="text-zinc-500 mr-1">Used topics from gaps:</span>` + gaps.map(g => `<button onclick='pickGap(${JSON.stringify(g.title)}, ${JSON.stringify(g.angle || "")})' class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/50 text-emerald-300 hover:bg-emerald-500/25">${g.title}</button>`).join("")
         : "";
 
-      document.getElementById("dashTopics").innerHTML = topics.map(t => `
+      document.getElementById("dashTopics").innerHTML = topics.slice(0, 2).map(t => `
         <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="font-semibold text-white truncate">${escHtml(t.topic)}</div>
@@ -3984,6 +4013,7 @@
             <button onclick="loadSavedProjectBySlug('${escHtml(t.slug)}', '3', this)" class="px-2.5 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px]">Resume</button>
           </div>
         </div>`).join("") || `<div class="text-zinc-500">No scripts generated yet for token "${d.user.token}".</div>`;
+      _renderDashboardTemplates();
       }, { toastError: false, swallowError: true });
     }
 
@@ -4526,9 +4556,14 @@
 
       const dRunsCard = document.getElementById("dashActiveRunsCard");
       const dRunsList = document.getElementById("dashActiveRunsList");
+      const dPulseCard = document.getElementById("dashChannelPulseCard");
       if (dRunsCard && dRunsList) {
-        const showJobs = jobs.filter(j => j.status === "running" || j.status === "queued" || j.status === "failed").slice(0, 3);
+        const showJobs = jobs.filter(j => j.status === "running" || j.status === "queued" || j.status === "failed").slice(0, 2);
         dRunsCard.classList.toggle("hidden", showJobs.length === 0);
+        if (dPulseCard) {
+          dPulseCard.classList.toggle("lg:col-span-7", showJobs.length > 0);
+          dPulseCard.classList.toggle("lg:col-span-12", showJobs.length === 0);
+        }
         if (showJobs.length) {
           dRunsList.innerHTML = showJobs.map(j => {
             const stArr = j.steps || [];
@@ -4536,17 +4571,17 @@
             const pct = Math.round((doneC / Math.max(1, stArr.length)) * 100);
             const cls = j.status === "failed" ? "text-rose-300 border-rose-500/35" : "text-teal-300 border-teal-500/30";
             return `
-              <div class="glass-card-inner p-3 flex items-center justify-between gap-3">
+              <div class="glass-card-inner p-2 flex items-center justify-between gap-2">
                 <div class="min-w-0 flex-1 space-y-1">
-                  <div class="flex items-center gap-2">
-                    <span class="font-medium text-white truncate">#${j.id} ${escHtml(j.topic)}</span>
-                    <span class="text-[10px] px-1.5 py-0.5 rounded border ${cls} uppercase">${escHtml(j.status)}</span>
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-medium text-white text-[11px] truncate">#${j.id} ${escHtml(j.topic)}</span>
+                    <span class="text-[9px] px-1.5 py-0.5 rounded border ${cls} uppercase shrink-0">${escHtml(j.status)}</span>
                   </div>
                   <div class="w-full h-1 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full ${j.status === "failed" ? "bg-rose-400" : "bg-teal-400"}" style="width:${pct}%"></div></div>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  ${(j.status === "running" || j.status === "queued") ? `<button onclick="cancelAutomationJob(${j.id}, this)" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 font-bold text-xs">Stop</button>` : ""}
-                  <button onclick="selectJobRun(${j.id}); showView('jobs');" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-200 text-xs">View</button>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${(j.status === "running" || j.status === "queued") ? `<button onclick="cancelAutomationJob(${j.id}, this)" class="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 font-bold text-[10px]">Stop</button>` : ""}
+                  <button onclick="selectJobRun(${j.id}); showView('jobs');" class="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-zinc-200 text-[10px]">View</button>
                 </div>
               </div>`;
           }).join("");
@@ -5785,6 +5820,7 @@
       const searches = (data.searches || []).filter(s => match(s.context, ...(s.top_trends || [])));
       const gaps = (data.selected_gaps || []).filter(g => match(g.title, g.angle, g.context));
       const projects = (data.used_projects || []).filter(p => match(p.title, p.slug, p.status, p.last_module, p.last_action));
+      const liveVids = (data.live_videos || []).filter(lv => match(lv.title, lv.slug, lv.source, lv.youtube_url, lv.last_action));
       const videos = (data.generated_videos || []).filter(v => match(v.title, v.filename, v.project, v.kind, v.source));
       const analyzer = (data.analyzer_runs || []).filter(a => match(a.title, a.slug, a.source_url, a.recommended_engine));
       const jobs = (data.pipeline_jobs || []).filter(j => match(j.topic, j.slug, j.status, j.visual_mode, j.platform));
@@ -5793,6 +5829,7 @@
       const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
       setTxt("myDataCountSearches", `${searches.length + gaps.length}`);
       setTxt("myDataCountProjects", `${projects.length}`);
+      setTxt("myDataCountLive", `${liveVids.length}`);
       setTxt("myDataCountVideos", `${videos.length}`);
       setTxt("myDataCountAnalyzer", `${analyzer.length}`);
       setTxt("myDataCountJobs", `${jobs.length}`);
@@ -5805,6 +5842,7 @@
           [`Searches`, c.searches || 0, "text-teal-300"],
           [`Clicked Gaps`, c.selected_gaps || 0, "text-emerald-300"],
           [`Used Projects`, c.used_projects || 0, "text-sky-300"],
+          [`Live Videos`, c.live_videos || 0, "text-rose-300"],
           [`Generated Videos`, c.generated_videos || 0, "text-emerald-300"],
           [`Analyzer Runs`, c.analyzer_runs || 0, "text-violet-300"],
           [`Pipeline Runs`, c.pipeline_jobs || 0, "text-amber-300"],
@@ -5867,7 +5905,29 @@
           </div>`).join("") || `<div class="col-span-full text-zinc-500 py-2">No used projects recorded yet.</div>`;
       }
 
-      // 3. Generated Videos
+      // 3a. My Live Videos (Approved & Published)
+      const lvWrap = document.getElementById("mydataLiveWrap");
+      if (lvWrap) {
+        lvWrap.innerHTML = liveVids.map(lv => `
+          <div class="glass-card-inner p-3 space-y-2 border border-rose-500/30">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-white truncate" title="${escHtml(lv.title)}">${escHtml(lv.title)}</div>
+                <div class="text-[10px] mono text-zinc-400 truncate">${escHtml(lv.source || "Live")}${lv.views != null ? " • " + fmtNum(lv.views) + " views" : ""}</div>
+              </div>
+              <span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[10px] font-bold shrink-0">LIVE</span>
+            </div>
+            <div class="text-[10px] text-zinc-400 truncate">${(lv.updated_at || "").slice(0, 16).replace("T", " ")} • ${escHtml(lv.slug)}</div>
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              ${lv.video_url ? `<button onclick='previewMyDataVideo(${JSON.stringify(lv.video_url)}, ${JSON.stringify(lv.title)})' class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-white font-semibold text-[11px]">▶ Preview</button>` : ""}
+              ${lv.youtube_url ? `<a href="${escHtml(lv.youtube_url)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 font-semibold text-[11px]">▶ YouTube ↗</a>` : ""}
+              ${lv.can_resume ? `<button onclick="loadSavedProjectBySlug('${escHtml(lv.slug)}', '8', this)" class="px-2 py-1 rounded bg-sky-500/20 text-sky-200 font-semibold text-[11px]">Publish Pack</button>` : ""}
+              ${lv.video_url ? `<a href="${escHtml(lv.video_url)}" download class="px-2 py-1 rounded bg-teal-500/20 text-teal-200 font-semibold text-[11px]">⬇ MP4</a>` : ""}
+            </div>
+          </div>`).join("") || `<div class="col-span-full text-zinc-500 py-2">No live or approved videos recorded yet.</div>`;
+      }
+
+      // 3b. Generated Videos
       const vWrap = document.getElementById("mydataVideosWrap");
       if (vWrap) {
         vWrap.innerHTML = videos.map(v => `
@@ -5969,9 +6029,56 @@
       b.innerHTML = `<span>Active Template: <strong>${escHtml(t.name)}</strong> (${escHtml(t.engine)} • ${escHtml(t.aspect_ratio)} • ${escHtml(t.voice)})</span><button type="button" onclick="state.selectedTemplate=null; _renderActiveTemplateBanner();" class="px-1.5 py-0.5 rounded bg-black/40 text-zinc-300 hover:text-white">✕</button>`;
     }
 
+    function _pickDashboardTemplates(all) {
+      const list = Array.isArray(all) ? all : [];
+      if (!list.length) return [];
+      const picked = [];
+      const seenCats = new Set();
+      for (const t of list) {
+        const cat = t.category || "Other";
+        if (!seenCats.has(cat)) {
+          seenCats.add(cat);
+          picked.push(t);
+          if (picked.length >= 4) break;
+        }
+      }
+      for (const t of list) {
+        if (picked.length >= 4) break;
+        if (!picked.some(p => p.id === t.id)) picked.push(t);
+      }
+      return picked;
+    }
+
+    function _renderDashboardTemplates() {
+      const grid = document.getElementById("dashTemplatesGrid");
+      if (!grid) return;
+      const picked = _pickDashboardTemplates(_templatesCache);
+      if (!picked.length) {
+        grid.innerHTML = `<div class="col-span-full text-xs text-zinc-500 py-4 text-center">Loading templates...</div>`;
+        return;
+      }
+      grid.innerHTML = picked.map(t => {
+        const isSel = state.selectedTemplate && state.selectedTemplate.id === t.id;
+        return `
+          <div class="glass-card-inner p-2.5 space-y-2 ${isSel ? "border-teal-400/60" : "border-white/10"}">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] text-teal-300 font-semibold truncate">${escHtml(t.category || "Template")}</span>
+              <span class="text-[10px] mono text-zinc-400 shrink-0">10s • ${escHtml(t.aspect_ratio || "16:9")}</span>
+            </div>
+            <div class="font-bold text-white text-xs truncate" title="${escHtml(t.name)}">${escHtml(t.name)}</div>
+            <video controls muted loop playsinline preload="metadata" ontimeupdate="if(this.currentTime>=10){this.currentTime=0;}" class="w-full h-28 rounded-lg bg-black object-cover border border-white/10" src="${escHtml(t.demo_url)}#t=0,10"></video>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] mono text-zinc-400 truncate">${escHtml(t.engine)}</span>
+              <button type="button" onclick="applyTemplate('${escHtml(t.id)}', 'studio')" class="px-2.5 py-1 rounded bg-teal-400 hover:bg-teal-300 text-zinc-950 font-bold text-[10px] shrink-0">Use →</button>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
     function _renderTemplatesGrid() {
       _renderTemplateTabs();
       _renderActiveTemplateBanner();
+      _renderDashboardTemplates();
       const grid = document.getElementById("templatesGrid");
       if (!grid) return;
       const list = (_templatesCache || []).filter(t => _templateCategoryFilter === "All" || t.category === _templateCategoryFilter);

@@ -443,35 +443,35 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
             )
             known_slugs.add(g_slug)
 
-    # Bootstrap showcase project once if not yet tracked
-    if "system_design_best_practices_and_pitfalls" not in known_slugs and any(v["project"] == "system_design_best_practices_and_pitfalls" for v in built_videos):
-        best_vid = next(
-            (v for v in built_videos if v["filename"] == "avoid_single_node_failure.mp4"),
-            next((v for v in built_videos if v["project"] == "system_design_best_practices_and_pitfalls"), None),
-        )
-        if best_vid:
+    # Bootstrap showcase sample only once on a completely empty workspace
+    kafka_showcase_path = os.path.join(PROJECTS_DIR, "kafka_101_full", "kafka_101_full_youtube_16x9.mp4")
+    if not known_slugs:
+        if any(v["project"] == "system_design_best_practices_and_pitfalls" for v in built_videos):
+            best_vid = next(
+                (v for v in built_videos if v["filename"] == "avoid_single_node_failure.mp4"),
+                next((v for v in built_videos if v["project"] == "system_design_best_practices_and_pitfalls"), None),
+            )
+            if best_vid:
+                upsert_project_state(
+                    tok,
+                    slug="system_design_best_practices_and_pitfalls",
+                    title="Avoid Single Node Failure (System Design)",
+                    status="working_on",
+                    last_module="module7_qa",
+                    last_action="ready_for_youtube",
+                    video_url=best_vid["url"],
+                )
+        elif os.path.exists(kafka_showcase_path):
             upsert_project_state(
                 tok,
-                slug="system_design_best_practices_and_pitfalls",
-                title="Avoid Single Node Failure (System Design)",
+                slug="kafka_101_full",
+                title="Apache Kafka Explained (Kafka 101 Full)",
                 status="working_on",
-                last_module="module7_qa",
-                last_action="ready_for_youtube",
-                video_url=best_vid["url"],
+                last_module="module6_render",
+                last_action="hyperframes_bytebytego_showcase",
+                video_url="/projects/kafka_101_full/kafka_101_full_youtube_16x9.mp4",
+                meta={"engine": "hyperframes", "style": "bytebytego_2d_vector", "beats": 18, "duration_sec": 280.1},
             )
-    kafka_showcase_path = os.path.join(PROJECTS_DIR, "kafka_101_full", "kafka_101_full_youtube_16x9.mp4")
-    if "kafka_101_full" not in known_slugs and os.path.exists(kafka_showcase_path):
-        upsert_project_state(
-            tok,
-            slug="kafka_101_full",
-            title="Apache Kafka Explained (Kafka 101 Full)",
-            status="working_on",
-            last_module="module6_render",
-            last_action="hyperframes_bytebytego_showcase",
-            video_url="/projects/kafka_101_full/kafka_101_full_youtube_16x9.mp4",
-            meta={"engine": "hyperframes", "style": "bytebytego_2d_vector", "beats": 18, "duration_sec": 280.1},
-        )
-        known_slugs.add("kafka_101_full")
     states = get_project_states(tok, limit=50)
 
     live_states = [s for s in states if s["status"] == "live"]
@@ -493,7 +493,7 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
             "updated_at": ls0["updated_at"],
             "size_mb": "",
         }
-    if not live_vid:
+    if not live_vid and not working_states:
         live_vid = next((v for v in built_videos if v["filename"] == "redis_cluster_final.mp4"), None)
 
     fixed_vid = next((v for v in built_videos if v["kind"] == "Fixed QA"), None)
@@ -517,7 +517,8 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
             "size_mb": "",
         }
         break
-    if not working_vid and os.path.exists(kafka_showcase_path):
+    # Only fall back to sample showcase videos when neither live nor working builds exist
+    if not working_vid and not live_vid and os.path.exists(kafka_showcase_path):
         working_vid = {
             "title": "Apache Kafka Explained (Kafka 101 Full)",
             "url": "/projects/kafka_101_full/kafka_101_full_youtube_16x9.mp4",
@@ -527,8 +528,22 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
             "updated_at": "",
             "size_mb": "",
         }
-    if not working_vid:
+    if not working_vid and not live_vid:
         working_vid = next((v for v in built_videos if v["filename"] == "avoid_single_node_failure.mp4"), next((v for v in built_videos if v["filename"] == "system_design_best_practices_final.mp4"), None))
+
+    # Single hero spotlight for Homepage: show only the latest Working Progress build
+    # unless it has been marked Approved/Live (or a Live release is newer / no working exists).
+    hero_mode = "live"
+    hero_vid = live_vid
+    if working_vid:
+        w_ts = str(working_vid.get("updated_at") or "")
+        l_ts = str((live_vid or {}).get("updated_at") or "")
+        if not live_vid or (w_ts and w_ts > l_ts):
+            hero_mode = "working"
+            hero_vid = working_vid
+    if not hero_vid:
+        hero_mode = "working" if working_vid else ("live" if live_vid else "empty")
+        hero_vid = working_vid or live_vid
 
     used_contexts = {(g.get("context") or "").strip().lower() for g in recent_gaps if (g.get("context") or "").strip()}
     for s in recent_searches:
@@ -589,6 +604,8 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
             "live": live_vid,
             "fixed": fixed_vid,
             "working": working_vid,
+            "hero_mode": hero_mode,
+            "hero": hero_vid,
         },
         "achievements": achievements,
     }
@@ -794,6 +811,52 @@ def get_my_data(x_user_token: Optional[str] = Header(default="default")):
     # 3. Generated Videos across projects, simple_videos & output
     generated_videos = _collect_all_generated_videos()
 
+    # 3b. Live / Approved Videos (marked live or published to YouTube)
+    live_videos = []
+    seen_live_keys = set()
+    for st in states:
+        if st.get("status") != "live":
+            continue
+        snap = saved_map.get(st["slug"]) or {}
+        v_url = st.get("video_url") or snap.get("video_16x9") or snap.get("video_9x16") or ""
+        yt_url = st.get("youtube_url") or ""
+        key = (st["slug"], yt_url or v_url)
+        if key in seen_live_keys:
+            continue
+        seen_live_keys.add(key)
+        live_videos.append({
+            "slug": st["slug"],
+            "title": st.get("title") or snap.get("topic") or st["slug"].replace("_", " ").title(),
+            "video_url": v_url,
+            "youtube_url": yt_url,
+            "last_action": st.get("last_action") or "live",
+            "updated_at": st.get("updated_at") or "",
+            "can_resume": bool(snap),
+            "source": "YouTube Live" if yt_url else "Approved Release",
+        })
+    try:
+        from modules.module_social import get_formatted_social_status
+        yt_recent = (get_formatted_social_status(tok).get("youtube") or {}).get("recent_videos") or []
+        seen_yt_urls = {lv["youtube_url"] for lv in live_videos if lv.get("youtube_url")}
+        for rv in yt_recent:
+            rv_url = (rv.get("url") or "").strip()
+            if not rv_url or rv_url in seen_yt_urls:
+                continue
+            seen_yt_urls.add(rv_url)
+            live_videos.append({
+                "slug": f"yt_{rv.get('id') or ''}",
+                "title": rv.get("title") or "YouTube Upload",
+                "video_url": "",
+                "youtube_url": rv_url,
+                "last_action": "youtube_channel",
+                "updated_at": rv.get("published_at") or "",
+                "can_resume": False,
+                "source": "YouTube Channel",
+                "views": rv.get("views"),
+            })
+    except Exception:
+        pass
+
     # 4. Video Analyzer History
     analyzer_runs = []
     seen_an = set()
@@ -840,6 +903,7 @@ def get_my_data(x_user_token: Optional[str] = Header(default="default")):
             "searches": len(searches),
             "selected_gaps": len(selected_gaps),
             "used_projects": len(used_projects),
+            "live_videos": len(live_videos),
             "generated_videos": len(generated_videos),
             "analyzer_runs": len(analyzer_runs),
             "pipeline_jobs": len(pipeline_jobs),
@@ -848,6 +912,7 @@ def get_my_data(x_user_token: Optional[str] = Header(default="default")):
         "searches": searches,
         "selected_gaps": selected_gaps,
         "used_projects": used_projects,
+        "live_videos": live_videos,
         "generated_videos": generated_videos,
         "analyzer_runs": analyzer_runs,
         "pipeline_jobs": pipeline_jobs,
