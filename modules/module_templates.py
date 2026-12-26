@@ -14,6 +14,8 @@ from core.db import log_activity
 router = APIRouter(tags=["templates"])
 
 TEMPLATES_FILE = os.path.join(DATA_DIR, "templates.json")
+DEFAULT_TEMPLATE_FILE = os.path.join(DATA_DIR, "default_template.json")
+DEFAULT_GO_TO_TEMPLATE_ID = "obsidian_technical_blueprint"
 TEMPLATE_DEMOS_DIR = os.path.join(STATIC_DIR, "templates")
 os.makedirs(TEMPLATE_DEMOS_DIR, exist_ok=True)
 
@@ -32,6 +34,33 @@ def _demo_duration(demo_url: str, default_s: float = 24.0) -> float:
 
 
 BUILTIN_TEMPLATES: list[dict] = [
+    {
+        "id": "obsidian_technical_blueprint",
+        "name": "Distributed Craft: 8-Slide Obsidian Glass Tech Blueprint (Go-To Main)",
+        "category": "Studio Preset",
+        "source_label": "Go-To Main Technical Explainer • Verified Redis Masterclass Style",
+        "youtube_url": "",
+        "engine": "hyperframes",
+        "voice": "en-US-AndrewNeural",
+        "aspect_ratio": "16:9",
+        "dimension": "2D Frosted Obsidian Glass",
+        "camera_angle": "Static Wide Stage + Synchronized Card Reveals",
+        "diagrams": "8-slide tech blueprint: Split VS, Key-Lookup + callout, 2×2 Use Cases, 3-step Flow, Ecosystem Hub, Smart Client Sharding, Primary-Replica + Persistence, Pulsing CTA Outro",
+        "background": "#07080c Obsidian Grid + #66fcf1 Cyan & #10b981 Emerald",
+        "audio_profile": "en-US-AndrewNeural • -24 dB BGM + transition whooshes & card-reveal pops + 3s fade-to-black tail",
+        "visual_prompt_style": (
+            "8-slide Distributed Craft Obsidian Glass technical explainer (#07080c) with uppercase section headers, "
+            "frosted-glass cyan (#66fcf1) and emerald (#10b981) diagrams, 3-5 word labels, concrete code/query callout, "
+            "word-synced reveals, consistent bottom-right circular logo, -24 dB BGM + SFX, and 3s end-screen fade-to-black."
+        ),
+        "description": (
+            "Your verified go-to technical explainer template: 8 structured slides covering What/Why, Core Architecture + example callout, "
+            "Real-World Use Cases, Execution Flow, Ecosystem, Scalability, Reliability, and Distributed Craft Subscribe end screen."
+        ),
+        "demo_url": "/static/templates/obsidian_glass_blueprint_demo.mp4",
+        "blueprint_slides": 8,
+        "is_builtin": True,
+    },
     {
         "id": "yt_latest_kafka_masterclass",
         "name": "Distributed Craft: Obsidian 2D Vector (Latest YouTube Upload)",
@@ -184,6 +213,32 @@ def _save_custom_templates(items: list[dict]) -> None:
         json.dump(items, f, indent=2)
 
 
+def get_default_template_id() -> str:
+    if os.path.exists(DEFAULT_TEMPLATE_FILE):
+        try:
+            with open(DEFAULT_TEMPLATE_FILE) as f:
+                tid = str(json.load(f).get("default_template_id") or "").strip()
+            if tid:
+                return tid
+        except Exception:
+            pass
+    return DEFAULT_GO_TO_TEMPLATE_ID
+
+
+def set_default_template_id(tid: str) -> str:
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with open(DEFAULT_TEMPLATE_FILE, "w") as f:
+        json.dump({"default_template_id": tid}, f, indent=2)
+    return tid
+
+
+def get_template_by_id(tid: str) -> Optional[dict]:
+    for tpl in list(BUILTIN_TEMPLATES) + _load_custom_templates():
+        if tpl.get("id") == tid:
+            return dict(tpl)
+    return None
+
+
 def _find_project_demo_source(slug: str) -> Optional[str]:
     pdir = os.path.join(PROJECTS_DIR, slug)
     for cand in (
@@ -222,10 +277,12 @@ class SaveTemplateReq(BaseModel):
 @router.get("/api/templates")
 def list_templates():
     """List built-in curated templates (each with a ~24s demo MP4) plus user-saved custom templates."""
+    default_id = get_default_template_id()
     out = []
     for tpl in BUILTIN_TEMPLATES:
         item = dict(tpl)
         item["demo_duration"] = _demo_duration(item.get("demo_url", ""))
+        item["is_default"] = item.get("id") == default_id
         out.append(item)
 
     custom = _load_custom_templates()
@@ -233,9 +290,26 @@ def list_templates():
         item = dict(tpl)
         item["is_builtin"] = False
         item["demo_duration"] = _demo_duration(item.get("demo_url", ""))
+        item["is_default"] = item.get("id") == default_id
         out.append(item)
 
-    return {"templates": out, "builtin_count": len(BUILTIN_TEMPLATES), "custom_count": len(custom)}
+    return {
+        "templates": out,
+        "default_template_id": default_id,
+        "builtin_count": len(BUILTIN_TEMPLATES),
+        "custom_count": len(custom),
+    }
+
+
+@router.post("/api/templates/set-default/{template_id}")
+def api_set_default_template(template_id: str, x_user_token: Optional[str] = Header(default="default")):
+    """Set the chosen template as the go-to main default for new video generations."""
+    tpl = get_template_by_id(template_id)
+    if not tpl:
+        raise HTTPException(404, f"Template '{template_id}' not found.")
+    saved = set_default_template_id(template_id)
+    log_activity(x_user_token, "module_templates", "set_default_template", topic_or_context=tpl.get("name", saved), slug=saved, payload=tpl)
+    return {"ok": True, "default_template_id": saved, "template": tpl}
 
 
 @router.post("/api/templates/save")

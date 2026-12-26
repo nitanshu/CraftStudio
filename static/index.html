@@ -2502,7 +2502,15 @@
         `Synthesizing ${target_minutes}m script & running retention simulation for "${topic}"...`,
         async () => {
           log(`Script & Prompts synthesizing ${target_minutes}m script & running Retention check...`);
-          const plan = await api("/api/module3/script", { context: state.context, topic, gap_angle, target_minutes, source_url, source_notes: state.sourceNotes || "" });
+          const plan = await api("/api/module3/script", {
+            context: state.context,
+            topic,
+            gap_angle,
+            target_minutes,
+            source_url,
+            source_notes: state.sourceNotes || "",
+            template_id: state.selectedTemplate?.id || null
+          });
           state.plan = plan;
           state.scenesGenerated = false;
           state.clipItems = [];
@@ -4204,8 +4212,18 @@
         nameLbl.textContent = "Video Topic";
         document.getElementById("qlNameInput").placeholder = "e.g. How Kafka Handles 1M Events/Sec";
         vOpts.classList.remove("hidden");
-        document.getElementById("qlEngineSelect").value = "hyperframes";
-        document.getElementById("qlPlatformSelect").value = "both";
+        const defTpl = state.selectedTemplate;
+        if (defTpl) {
+          if (["hyperframes", "revideo", "comfyui_wan22", "inhouse_animated"].includes(defTpl.engine)) {
+            document.getElementById("qlEngineSelect").value = defTpl.engine;
+          }
+          document.getElementById("qlPlatformSelect").value = defTpl.aspect_ratio === "9:16" ? "reel" : "youtube";
+          const qAng = document.getElementById("qlAngleInput");
+          if (qAng && !qAng.value.trim() && defTpl.visual_prompt_style) qAng.value = defTpl.visual_prompt_style;
+        } else {
+          document.getElementById("qlEngineSelect").value = "hyperframes";
+          document.getElementById("qlPlatformSelect").value = "both";
+        }
         btn.textContent = "Start Background Run";
       } else {
         title.textContent = "Studio Pipeline Video";
@@ -4216,8 +4234,9 @@
         nameLbl.textContent = "Video Topic";
         document.getElementById("qlNameInput").placeholder = "e.g. Redis Cluster Sharding Explained";
         vOpts.classList.remove("hidden");
-        document.getElementById("qlEngineSelect").value = "hyperframes";
-        document.getElementById("qlPlatformSelect").value = "both";
+        const defTpl = state.selectedTemplate;
+        document.getElementById("qlEngineSelect").value = (defTpl && ["hyperframes", "revideo", "comfyui_wan22", "inhouse_animated"].includes(defTpl.engine)) ? defTpl.engine : "hyperframes";
+        document.getElementById("qlPlatformSelect").value = defTpl ? (defTpl.aspect_ratio === "9:16" ? "reel" : "youtube") : "both";
         btn.textContent = "Draft Script →";
       }
       modal.classList.remove("hidden");
@@ -4269,7 +4288,8 @@
             platform,
             renderEngine,
             visual_mode: renderEngine,
-            voice: (state.selectedTemplate && state.selectedTemplate.voice) || "en-US-AndrewNeural"
+            voice: (state.selectedTemplate && state.selectedTemplate.voice) || "en-US-AndrewNeural",
+            template_id: state.selectedTemplate?.id || null
           });
           document.getElementById("qlNameInput").value = "";
           selectedJobId = res.job.id;
@@ -5966,6 +5986,7 @@
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                  ${t.is_default ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/45">★ GO-TO DEFAULT</span>` : ""}
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/15 text-teal-300 border border-teal-500/30">${escHtml(t.category || "Template")}</span>
                   <span class="px-2 py-0.5 rounded-full text-[10px] mono bg-white/5 text-zinc-300 border border-white/10">▶ ${t.demo_duration || 24}s demo</span>
                   <span class="px-2 py-0.5 rounded-full text-[10px] mono bg-sky-500/15 text-sky-300 border border-sky-500/30">${escHtml(t.aspect_ratio || "16:9")}</span>
@@ -5993,7 +6014,8 @@
 
             <div class="flex flex-wrap items-center gap-2 pt-1">
               <button type="button" onclick="applyTemplate('${escHtml(t.id)}', 'studio')" class="flex-1 px-3 py-2 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold text-xs">⚡ Use Template in Studio</button>
-              <button type="button" onclick="applyTemplate('${escHtml(t.id)}', 'automate')" class="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs">🚀 Auto-Run With Template</button>
+              <button type="button" onclick="applyTemplate('${escHtml(t.id)}', 'automate')" class="px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs">🚀 Auto-Run</button>
+              ${!t.is_default ? `<button type="button" onclick="setDefaultTemplate('${escHtml(t.id)}', this)" class="px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold text-[11px]" title="Set as default template for all new topics">★ Set Go-To</button>` : ""}
             </div>
           </div>`;
       }).join("");
@@ -6115,12 +6137,26 @@
       await loadTemplates();
     }
 
+    async function setDefaultTemplate(templateId, btn = null) {
+      return withBtnLoader(btn, "Saving...", async () => {
+        const res = await api(`/api/templates/set-default/${encodeURIComponent(templateId)}`, {});
+        if (res && res.template) {
+          state.selectedTemplate = res.template;
+          showToast(`Set "${res.template.name}" as your Go-To Main Default template!`, "success");
+        }
+        await loadTemplates();
+      }, { swallowError: true });
+    }
+
     async function loadTemplates(btn = null) {
       return withBtnLoader(btn, "Loading...", async () => {
         const res = await fetch("/api/templates", { headers: { "X-User-Token": getToken() } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         _templatesCache = data.templates || [];
+        if (!state.selectedTemplate && _templatesCache.length) {
+          state.selectedTemplate = _templatesCache.find(t => t.is_default) || _templatesCache[0];
+        }
         _renderTemplatesGrid();
         return data;
       }, { toastError: false, swallowError: true });
@@ -6128,6 +6164,7 @@
 
     document.getElementById("userTokenInput").value = getToken();
     renderNav();
+    loadTemplates();
     loadDashboard();
     loadJobs();
     loadActivities();

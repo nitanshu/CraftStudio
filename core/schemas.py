@@ -20,6 +20,7 @@ class ScriptReq(BaseModel):
     target_minutes: int = 2
     source_url: str = ""
     source_notes: str = ""
+    template_id: Optional[str] = None
 
 
 class UrlIngestReq(BaseModel):

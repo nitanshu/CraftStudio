@@ -15,9 +15,11 @@ class TestVideoTemplates(unittest.TestCase):
         self.assertGreaterEqual(len(tpls), 6)
 
         ids = {t["id"] for t in tpls}
+        self.assertIn("obsidian_technical_blueprint", ids)
         self.assertIn("yt_latest_kafka_masterclass", ids)
         self.assertIn("analyzer_redis_100s", ids)
         self.assertIn("yt_redis_cluster_isometric_25d", ids)
+        self.assertEqual(data.get("default_template_id"), "obsidian_technical_blueprint")
 
         for t in tpls:
             if not t.get("is_builtin"):
@@ -55,8 +57,34 @@ class TestVideoTemplates(unittest.TestCase):
 
     def test_ui_exposes_templates_section_and_save_hooks(self):
         html = client.get("/").text
-        for marker in ("view-templates", "templatesGrid", "applyTemplate", "saveAnalyzerAsTemplate", "saveActiveProjectAsTemplate", "loadTemplates"):
+        for marker in ("view-templates", "templatesGrid", "applyTemplate", "setDefaultTemplate", "saveAnalyzerAsTemplate", "saveActiveProjectAsTemplate", "loadTemplates"):
             self.assertIn(marker, html)
+
+    def test_goto_default_template_generates_8_slide_database_blueprint(self):
+        import shutil
+        from unittest.mock import patch
+        from core.config import PROJECTS_DIR
+        from engines.scene_schema import plan_to_engine_scene, validate_scene_payload
+
+        with patch("modules.module3_script.call_llm", return_value=None):
+            r = client.post("/api/module3/script", headers={"X-User-Token": "tpl_db_tok"}, json={
+                "context": "Databases",
+                "topic": "What is Database",
+                "target_minutes": 2,
+            })
+        self.assertEqual(r.status_code, 200, r.text)
+        plan = r.json()
+        try:
+            self.assertEqual(plan["template_id"], "obsidian_technical_blueprint")
+            self.assertEqual(len(plan["scenes"]), 8)
+            self.assertEqual(plan["scenes"][0]["scene_title"], "WHAT IS DATABASE?")
+            self.assertIn("SELECT", plan["scenes"][1].get("callout", ""))
+            self.assertEqual(plan["scenes"][-1]["scene_title"], "DISTRIBUTED CRAFT")
+
+            spec = plan_to_engine_scene(plan, aspect_ratio="16:9", fps=30)
+            self.assertEqual(validate_scene_payload(spec, strict=True), [])
+        finally:
+            shutil.rmtree(os.path.join(PROJECTS_DIR, plan["slug"]), ignore_errors=True)
 
 
 if __name__ == "__main__":

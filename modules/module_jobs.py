@@ -51,6 +51,7 @@ class AutomateJobReq(BaseModel):
     voice: str = "en-US-AndrewNeural"
     preseeded_slug: Optional[str] = None
     preserve_existing_audio: bool = False
+    template_id: Optional[str] = None
 
 
 def _now_iso() -> str:
@@ -185,6 +186,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
                     topic=req_data["topic"],
                     gap_angle=req_data["angle"],
                     target_minutes=req_data["target_minutes"],
+                    template_id=req_data.get("template_id"),
                 ),
                 x_user_token=token,
             )
@@ -464,6 +466,7 @@ def start_background_job(token: str, req: AutomateJobReq) -> dict:
         "voice": req.voice,
         "preseeded_slug": req.preseeded_slug,
         "preserve_existing_audio": bool(req.preserve_existing_audio),
+        "template_id": req.template_id,
     }
     t = threading.Thread(target=_run_pipeline_job, args=(job["id"], tok, req_data), daemon=True)
     t.start()
