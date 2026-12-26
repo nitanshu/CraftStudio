@@ -58,6 +58,16 @@ class TestModule7QaAndModule8Packaging(unittest.TestCase):
             })
             self.assertEqual(r_th3.status_code, 200, r_th3.text)
             self.assertEqual(len(r_th3.json()["thumbnails"]), 3)
+
+            # 4. Publish package endpoint & UI expose video preview URLs
+            r_pkg = client.post("/api/module8/package", headers=h, json={"slug": slug, "approve": False})
+            self.assertEqual(r_pkg.status_code, 200, r_pkg.text)
+            pdata = r_pkg.json()
+            self.assertEqual(pdata["video_16x9"], f"/projects/{slug}/{slug}_youtube_16x9.mp4")
+            self.assertEqual(pdata["video_preview_url"], f"/projects/{slug}/{slug}_youtube_16x9.mp4")
+            html = client.get("/").text
+            self.assertIn("publishVideoPreviewBox", html)
+            self.assertIn("renderPublishVideoPreview", html)
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
 

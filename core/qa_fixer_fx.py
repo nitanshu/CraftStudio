@@ -11,7 +11,7 @@ from typing import Optional
 
 from PIL import Image, ImageDraw, ImageFont
 
-from core.config import EDGE_TTS, LOGO_CIRC, ffprobe_duration
+from core.config import EDGE_TTS, LOGO_CIRC, ffprobe_duration, synthesize_edge_tts
 from core.llm import call_llm
 
 SAMPLE_RATE = 44100
@@ -29,7 +29,7 @@ def _write_stereo_wav(path: str, samples_l: array.array, samples_r: array.array)
         wf.writeframes(interleaved.tobytes())
 
 
-def generate_ambient_bgm(out_wav: str, duration_sec: float, bgm_db: float = -26.0, fade_out_sec: float = 2.0) -> str:
+def generate_ambient_bgm(out_wav: str, duration_sec: float, bgm_db: float = -23.5, fade_out_sec: float = 3.0) -> str:
     """Synthesize a warm, low-passed ambient dark-tech synth bed with smooth fade-out at the end."""
     chords = (
         (110.00, 164.81, 220.00, 261.63),  # Am7
@@ -98,27 +98,37 @@ def generate_ambient_bgm(out_wav: str, duration_sec: float, bgm_db: float = -26.
 
 
 def build_sfx_track(cut_times: list[float], duration_sec: float, out_wav: str) -> Optional[str]:
-    """Render soft UI tick SFX positioned cleanly at transition timestamps."""
+    """Render soft slide transition whooshes positioned cleanly at scene change timestamps."""
+    import random
+
     dur = max(1.0, float(duration_sec))
     n_total = int(round(dur * SAMPLE_RATE))
-    # Cap tick density (>= 1.5s apart) so audio stays clean and non-intrusive
     clean_cues: list[float] = []
     for t in sorted(set(round(float(x), 2) for x in cut_times)):
-        if 0.1 <= t <= dur - 0.5 and (not clean_cues or t - clean_cues[-1] >= 1.5):
+        if 0.25 <= t <= dur - 0.6 and (not clean_cues or t - clean_cues[-1] >= 1.5):
             clean_cues.append(t)
     if not clean_cues:
         return None
 
-    tick_len = int(0.065 * SAMPLE_RATE)
-    tick_wave = [
-        int(((math.sin(2 * math.pi * 880.0 * (k / SAMPLE_RATE)) * 0.5 + math.sin(2 * math.pi * 1320.0 * (k / SAMPLE_RATE)) * 0.3) * math.exp(-(k / SAMPLE_RATE) * 65.0) * 0.11) * 32767.0)
-        for k in range(tick_len)
-    ]
+    rng = random.Random(42)
+    whoosh_len = int(0.28 * SAMPLE_RATE)
+    whoosh_wave: list[int] = []
+    lp_prev = 0.0
+    for k in range(whoosh_len):
+        u = k / max(1, whoosh_len - 1)
+        # Smooth bell envelope peaking gently at 35% of the transition
+        env = math.sin(math.pi * u) ** 1.6
+        # Soft low-passed air noise + subtle 180Hz->320Hz harmonic sweep
+        noise = (rng.random() * 2.0 - 1.0) * 0.45
+        lp_prev = lp_prev * 0.88 + noise * 0.12
+        tone = math.sin(2.0 * math.pi * (180.0 + 140.0 * u) * (k / SAMPLE_RATE)) * 0.25
+        sample = (lp_prev + tone) * env * 0.085
+        whoosh_wave.append(max(-32767, min(32767, int(sample * 32767.0))))
 
     buf = array.array("h", [0] * n_total)
     for t in clean_cues[:80]:
-        s0 = int(t * SAMPLE_RATE)
-        for k, v in enumerate(tick_wave):
+        s0 = max(0, int((t - 0.10) * SAMPLE_RATE))
+        for k, v in enumerate(whoosh_wave):
             idx = s0 + k
             if idx < n_total:
                 buf[idx] = max(-32767, min(32767, buf[idx] + v))
@@ -132,18 +142,7 @@ def synthesize_tts_clip(text: str, voice: str, out_mp3: str) -> float:
     spoken = str(text or "").replace("—", ", ").strip()
     if not spoken:
         return 0.0
-    for attempt in range(4):
-        try:
-            subprocess.run(
-                [EDGE_TTS, "--voice", voice or "en-US-AndrewNeural", "--rate=+0%", "--text", spoken, "--write-media", out_mp3],
-                check=True, capture_output=True, timeout=60,
-            )
-            return ffprobe_duration(out_mp3)
-        except Exception:
-            if attempt == 3:
-                raise
-            time.sleep(1.5 * (attempt + 1))
-    return 0.0
+    return synthesize_edge_tts(spoken, out_mp3, voice=voice or "en-US-AndrewNeural", rate="+0%", retries=4, reuse_valid=False)
 
 
 def parse_timestamp_voiceover_patches(custom_prompt: str) -> list[dict]:
@@ -287,8 +286,8 @@ def plan_fixer_actions(
         "add_branding": want_brand,
         "add_subscribe_outro": want_outro,
         "outro_cta_title": "Subscribe to Distributed Craft",
-        "outro_cta_subtitle": "Subscribe for the next deep dive in production systems",
-        "outro_tts_text": "Subscribe to the Distributed Craft channel for the next breakdown." if want_outro else "",
+        "outro_cta_subtitle": "Subscribe to Distributed Craft for more videos like this",
+        "outro_tts_text": "Subscribe to Distributed Craft for more videos like this." if want_outro else "",
         "voiceover_patches": vo_patches,
         "notes": [],
     }

@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from typing import Any
 
-from engines.scene_schema import build_scene_payload
+from engines.scene_schema import build_scene_payload, validate_scene_payload
 
 ENGINE_DIR = os.path.dirname(os.path.abspath(__file__))
 RENDER_JS = os.path.join(ENGINE_DIR, "render.mjs")
@@ -23,6 +23,7 @@ def render_revideo_video(
         raise RuntimeError(f"Revideo runner not found at {RENDER_JS}")
 
     normalized = build_scene_payload(scene_spec, aspect_ratio=aspect_ratio, fps=fps, audio_path=audio_path)
+    validate_scene_payload(normalized, strict=True)
     out_abs = os.path.abspath(out_mp4)
     os.makedirs(os.path.dirname(out_abs), exist_ok=True)
 

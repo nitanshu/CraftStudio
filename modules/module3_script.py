@@ -152,9 +152,9 @@ Target length: {mins} minute(s) = EXACTLY {est_scenes} scenes (beats) optimized 
 Each scene's narration MUST be 20-32 spoken words at natural +0% pace with concrete technical depth and smooth flow into the next scene.
 Each scene MUST pick a fitting visual archetype from:
 intro_hero | cluster_hub | roadmap | concept_pill_flow | stacked_anatomy | partition_grid | offset_timeline | comparison_split | outro_summary
-(Avoid repeating the same archetype on consecutive scenes. Start with intro_hero and end with outro_summary.)
-Keep key_points to 3-4 short diagram/card labels (2-5 words each) with zero fluff or hallucinated metrics.
-Each scene's visual_prompt should be a concise visual direction describing the diagram layout and motion.
+(Avoid repeating the same archetype on consecutive scenes. Every scene_title MUST be unique and UPPERCASE. End with a single outro_summary scene titled 'DISTRIBUTED CRAFT' whose narration concludes with "Subscribe to Distributed Craft for more backend deep dives.")
+Keep key_points strictly to 3-5 words per card (zero raw voiceover snippets, zero placeholders like Stage 4 or CURSOR).
+Each scene's visual_prompt should be a concise visual direction describing the obsidian dark-glass diagram layout and motion.
 
 Return strict JSON:
 {{
@@ -206,7 +206,7 @@ Return strict JSON:
              f"Once quorum agrees, the replica promotes to primary, clients refresh their map, and write guardrails reduce stale split-brain writes.",
              "0-3s: Red X locks on Primary 1 while Replica 1 rises and turns emerald 'NEW PRIMARY'. 3-7s: Routing beams redirect cleanly inside a green shield ring. 7-10s: Traffic stabilizes with zero dropped flows."),
             ("Production Summary", "High throughput with resilient failover",
-             f"That is how {req.topic} scales cleanly: deterministic shards, single-hop routing, gossip heartbeats, and quorum failover. Subscribe for the next deep dive.",
+             f"That is how {req.topic} scales cleanly: deterministic shards, single-hop routing, gossip heartbeats, and quorum failover. Subscribe to Distributed Craft for more videos like this.",
              "0-3s: Wide 3D orbit around the healthy glowing cluster. 3-7s: Floating badges light up: 'SHARDS', '1-HOP', 'QUORUM', 'GUARDRAILS'. 7-10s: Clean hold on the glowing 3D topology."),
         ]
         scenes = []
@@ -238,10 +238,36 @@ Return strict JSON:
             "scenes": scenes,
         }
 
+    from engines.scene_schema import cap_label_words, _dedupe_labels
+
+    seen_headers: set[str] = set()
     for idx, sc in enumerate(plan["scenes"], 1):
         sc["id"] = idx
         sc["clip"] = f"{idx}.mp4"
+        raw_hdr = cap_label_words(sc.get("scene_title") or f"SECTION {idx}", max_words=6).upper() or f"SECTION {idx}"
+        if raw_hdr in seen_headers:
+            raw_hdr = f"{raw_hdr} ({idx})"
+        seen_headers.add(raw_hdr)
+        sc["scene_title"] = raw_hdr
+        sc["key_points"] = _dedupe_labels(
+            [str(k) for k in (sc.get("key_points") or [])],
+            max_items=6,
+            max_words=5,
+        )
 
+    # Guarantee final scene ends with Distributed Craft Subscribe CTA & single clean end screen
+    if plan["scenes"]:
+        last_sc = plan["scenes"][-1]
+        narr = str(last_sc.get("narration") or "").strip()
+        if "subscribe to distributed craft" not in narr.lower():
+            narr_clean = re.sub(r"\s*(?:stay tuned[^.!]*|subscribe[^.!]*)[.!🚀]*$", "", narr, flags=re.IGNORECASE).rstrip(" .!🚀")
+            last_sc["narration"] = (narr_clean + ". Subscribe to Distributed Craft for more backend deep dives.").lstrip(". ")
+        last_sc["archetype"] = "outro_summary"
+        last_sc["scene_title"] = "DISTRIBUTED CRAFT"
+
+    plan["brand_watermark"] = ""
+    plan["ambient_sfx"] = True
+    plan["outro_cta"] = "Subscribe to Distributed Craft for more backend deep dives."
     plan["slug"] = slug
     plan["topic"] = req.topic
     plan["context"] = req.context

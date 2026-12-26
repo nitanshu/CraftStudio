@@ -9,7 +9,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
 from core.cancel_registry import TaskCancelledError, raise_if_cancelled, run_cancellable, task_scope
-from core.config import DATA_DIR, EDGE_TTS, PROJECTS_DIR, ffprobe_duration
+from core.config import DATA_DIR, EDGE_TTS, PROJECTS_DIR, ffprobe_duration, synthesize_edge_tts
 from core.db import emit_step_log, log_activity, upsert_project_state
 from core.schemas import VoiceReq
 
@@ -96,8 +96,15 @@ def _run_module5_voiceover(req: VoiceReq, x_user_token: Optional[str] = None):
         raw_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
         spoken_text = apply_pronunciation_lexicon(sc["narration"], req.lexicon_text)
         emit_step_log(f"Generating voiceover {idx + 1}/{total_sc} ({sc['clip']}) via {req.voice}...")
-        run_cancellable([EDGE_TTS, "--voice", req.voice, "--rate=+0%", "--text", spoken_text, "--write-media", raw_mp3], timeout=60)
-        adur = ffprobe_duration(raw_mp3)
+        adur = synthesize_edge_tts(
+            spoken_text,
+            raw_mp3,
+            voice=req.voice,
+            rate="+0%",
+            retries=3,
+            reuse_valid=False,
+            runner=run_cancellable,
+        )
         clip_path = os.path.join(pdir, "clips", sc["clip"])
         cdur = ffprobe_duration(clip_path) if os.path.exists(clip_path) else 10.0
         emit_step_log(f"Voice {idx + 1}/{total_sc} ready: {round(adur, 2)}s audio / {round(cdur, 2)}s clip")

@@ -1,0 +1,302 @@
+"""Module Templates: Curated & Custom Reusable Video Style Templates with 24s Playable Demos."""
+import json
+import os
+import subprocess
+from datetime import datetime
+from typing import Optional
+
+from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel
+
+from core.config import DATA_DIR, PROJECTS_DIR, STATIC_DIR, ffprobe_duration, slugify
+from core.db import log_activity
+
+router = APIRouter(tags=["templates"])
+
+TEMPLATES_FILE = os.path.join(DATA_DIR, "templates.json")
+TEMPLATE_DEMOS_DIR = os.path.join(STATIC_DIR, "templates")
+os.makedirs(TEMPLATE_DEMOS_DIR, exist_ok=True)
+
+
+def _demo_duration(demo_url: str, default_s: float = 24.0) -> float:
+    if not demo_url.startswith("/static/"):
+        return default_s
+    rel = demo_url[len("/static/"):]
+    fpath = os.path.join(STATIC_DIR, rel)
+    if os.path.exists(fpath):
+        try:
+            return round(ffprobe_duration(fpath), 1)
+        except Exception:
+            pass
+    return default_s
+
+
+BUILTIN_TEMPLATES: list[dict] = [
+    {
+        "id": "yt_latest_kafka_masterclass",
+        "name": "Distributed Craft: Obsidian 2D Vector (Latest YouTube Upload)",
+        "category": "Published YouTube",
+        "source_label": "Latest YouTube Video • Apache Kafka Explained in 5 Minutes",
+        "youtube_url": "https://www.youtube.com/watch?v=y9FUBooIUPM",
+        "engine": "hyperframes",
+        "voice": "en-US-AndrewNeural",
+        "aspect_ratio": "16:9",
+        "dimension": "2D Flat Vector",
+        "camera_angle": "Static Wide Stage + Smooth Crossfades",
+        "diagrams": "Rounded cluster/broker boxes, dashed packet pulses, state & retention lanes",
+        "background": "#07080c Obsidian Grid + #66fcf1 Cyan & #10b981 Emerald",
+        "audio_profile": "en-US-AndrewNeural • -26 dB ambient BGM + UI SFX (2s end fade)",
+        "visual_prompt_style": (
+            "Dark obsidian (#07080c) grid canvas with #66fcf1 cyan & #10b981 emerald accents, crisp ByteByteGo-style "
+            "2D rounded containers, animated packet pulses, and Distributed Craft bottom-right circular logo."
+        ),
+        "description": "Exact template of your latest YouTube release — crisp 2D vector diagrams, zero captions clutter, ambient BGM bed, and Distributed Craft branding.",
+        "demo_url": "/static/templates/yt_latest_kafka_demo.mp4",
+        "is_builtin": True,
+    },
+    {
+        "id": "analyzer_redis_100s",
+        "name": "Video Analyzer Blueprint: Fast 100s Tech Breakdown",
+        "category": "Video Analyzer",
+        "source_label": "Analyzed Yesterday • Redis in 100 Seconds (Watch Reference)",
+        "youtube_url": "https://www.youtube.com/watch?v=G1rOthIU-uo",
+        "engine": "hyperframes",
+        "voice": "en-US-AndrewNeural",
+        "aspect_ratio": "16:9",
+        "dimension": "2D High-Tempo Vector",
+        "camera_angle": "Snappy Cut-to-Beat Framing",
+        "diagrams": "Flat vector icons, dashed data-flow connectors, comparison splits",
+        "background": "#07080c Dark Slate Canvas + Neon Cyan Highlights",
+        "audio_profile": "en-US-AndrewNeural • High-retention tight beat pacing",
+        "visual_prompt_style": (
+            "High-tempo 100-second technical explainer with crisp flat 2D vector icons, dashed flow arrows, "
+            "labeled subsystem boxes, and concise high-retention narration."
+        ),
+        "description": "The exact Video Analyzer template you tested yesterday — punchy 100s explainer pacing, clean vector flow arrows, and clear multi-beat visuals.",
+        "demo_url": "/static/templates/analyzer_redis_100s_demo.mp4",
+        "is_builtin": True,
+    },
+    {
+        "id": "yt_redis_cluster_isometric_25d",
+        "name": "Distributed Craft: 2.5D Isometric Cluster Cubes (YouTube)",
+        "category": "Published YouTube",
+        "source_label": "Published YouTube • Redis Cluster Explained in 60 Seconds",
+        "youtube_url": "https://www.youtube.com/watch?v=ckaIw0NRGcQ",
+        "engine": "inhouse_animated",
+        "voice": "en-US-ChristopherNeural",
+        "aspect_ratio": "16:9",
+        "dimension": "2.5D / 3D Isometric",
+        "camera_angle": "Elevated Isometric Orbit Perspective",
+        "diagrams": "3D isometric server cubes, sharding rings, quorum & failover links",
+        "background": "#06080d Deep Space Isometric Grid + Cyan Glow",
+        "audio_profile": "en-US-ChristopherNeural • Crisp -14 LUFS narration",
+        "visual_prompt_style": (
+            "3D isometric glass server blocks on deep #06080d space grid with glowing cyan/emerald packet flow, "
+            "elevated isometric camera perspective, and fault-tolerant failover visuals."
+        ),
+        "description": "3D isometric server architecture style used in your published Redis Cluster breakdown — ideal for sharding, failover, and distributed consensus topics.",
+        "demo_url": "/static/templates/yt_isometric_25d_demo.mp4",
+        "is_builtin": True,
+    },
+    {
+        "id": "yt_vertical_shorts_9x16",
+        "name": "Vertical Shorts / Reels Kinetic Vector (9:16)",
+        "category": "Studio Preset",
+        "source_label": "HyperFrames 9:16 • What is Redis Vertical Short",
+        "youtube_url": "",
+        "engine": "hyperframes",
+        "voice": "en-US-ChristopherNeural",
+        "aspect_ratio": "9:16",
+        "dimension": "2D Vertical Stacked",
+        "camera_angle": "Center-Lock Portrait Flow",
+        "diagrams": "Stacked mobile flow cards, vertical packet connectors, kinetic titles",
+        "background": "#07080c Obsidian Portrait Canvas",
+        "audio_profile": "en-US-ChristopherNeural • Snappy YouTube Shorts / Reels pace",
+        "visual_prompt_style": (
+            "Mobile-first 9:16 vertical stacked architecture cards on #07080c obsidian canvas with bold kinetic "
+            "headers and smooth top-to-bottom animated data flow."
+        ),
+        "description": "Purpose-built 1080×1920 vertical template for YouTube Shorts and Instagram Reels with clean portrait-stacked vector diagrams.",
+        "demo_url": "/static/templates/vertical_9x16_demo.mp4",
+        "is_builtin": True,
+    },
+    {
+        "id": "blueprint_editorial_cards",
+        "name": "System Blueprint Editorial (Clean Multi-Beat 2D)",
+        "category": "Studio Preset",
+        "source_label": "CraftStudio Blueprint • HyperFrames Unified Engine",
+        "youtube_url": "",
+        "engine": "hyperframes",
+        "voice": "en-US-BrianNeural",
+        "aspect_ratio": "16:9",
+        "dimension": "2D Architectural Blueprint",
+        "camera_angle": "Steady Editorial Framing + Card Reveals",
+        "diagrams": "Gateway, async queues, replica failover & multi-node callout cards",
+        "background": "#090d16 Deep Blueprint Navy + Cyan / Gold Pills",
+        "audio_profile": "en-US-BrianNeural • -26 dB ambient synth pad + UI ticks",
+        "visual_prompt_style": (
+            "Deep blueprint navy (#090d16) editorial architecture walkthrough with progressive card reveals, "
+            "gold/cyan highlight badges, and calm studio narration."
+        ),
+        "description": "Structured editorial explainer template for deep architectural walkthroughs like gateways, caching layers, and multi-region failover.",
+        "demo_url": "/static/templates/blueprint_editorial_demo.mp4",
+        "is_builtin": True,
+    },
+    {
+        "id": "isometric_3d_failover_pro",
+        "name": "3D Isometric Mesh & Security Vault (2.5D/3D Studio)",
+        "category": "Studio Preset",
+        "source_label": "CraftStudio 3D Mesh • Multi-Layout Isometric Engine",
+        "youtube_url": "",
+        "engine": "inhouse_animated",
+        "voice": "en-US-GuyNeural",
+        "aspect_ratio": "16:9",
+        "dimension": "3D Isometric Perspective",
+        "camera_angle": "Dynamic Perspective Grid + Packet Trace",
+        "diagrams": "Consistent hash rings, leader election nodes, zero-trust vault meshes",
+        "background": "#06080d Perspective 3D Grid + Cyan/Emerald Nodes",
+        "audio_profile": "en-US-GuyNeural • Broadcast -15 LUFS crisp studio mix",
+        "visual_prompt_style": (
+            "3D isometric node meshes over perspective grid showing zero-hop routing, quorum promotion, and "
+            "encrypted mutual-TLS channels with animated packet bursts."
+        ),
+        "description": "High-contrast 3D isometric diagram engine showcasing sharding, quorum failover, and zero-trust security meshes in 1080p/720p.",
+        "demo_url": "/static/templates/isometric_mesh_demo.mp4",
+        "is_builtin": True,
+    },
+]
+
+
+def _load_custom_templates() -> list[dict]:
+    if not os.path.exists(TEMPLATES_FILE):
+        return []
+    try:
+        with open(TEMPLATES_FILE) as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_custom_templates(items: list[dict]) -> None:
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with open(TEMPLATES_FILE, "w") as f:
+        json.dump(items, f, indent=2)
+
+
+def _find_project_demo_source(slug: str) -> Optional[str]:
+    pdir = os.path.join(PROJECTS_DIR, slug)
+    for cand in (
+        f"{slug}_fixed.mp4",
+        f"{slug}_youtube_16x9.mp4",
+        f"{slug}_reels_9x16.mp4",
+        "source.mp4",
+        "uploaded.mp4",
+    ):
+        fp = os.path.join(pdir, cand)
+        if os.path.exists(fp):
+            return fp
+    if os.path.isdir(pdir):
+        for fn in sorted(os.listdir(pdir)):
+            if fn.endswith(".mp4") and not fn.startswith("_"):
+                return os.path.join(pdir, fn)
+    return None
+
+
+class SaveTemplateReq(BaseModel):
+    name: str
+    slug: str = ""
+    engine: str = "hyperframes"
+    voice: str = "en-US-AndrewNeural"
+    aspect_ratio: str = "16:9"
+    dimension: str = "2D Flat Vector"
+    camera_angle: str = "Static Wide Stage"
+    diagrams: str = "Structured flow diagrams & callout cards"
+    background: str = "#07080c Obsidian Grid"
+    audio_profile: str = "-15 LUFS Voiceover + Ambient BGM"
+    visual_prompt_style: str = ""
+    description: str = ""
+    youtube_url: str = ""
+
+
+@router.get("/api/templates")
+def list_templates():
+    """List built-in curated templates (each with a ~24s demo MP4) plus user-saved custom templates."""
+    out = []
+    for tpl in BUILTIN_TEMPLATES:
+        item = dict(tpl)
+        item["demo_duration"] = _demo_duration(item.get("demo_url", ""))
+        out.append(item)
+
+    custom = _load_custom_templates()
+    for tpl in custom:
+        item = dict(tpl)
+        item["is_builtin"] = False
+        item["demo_duration"] = _demo_duration(item.get("demo_url", ""))
+        out.append(item)
+
+    return {"templates": out, "builtin_count": len(BUILTIN_TEMPLATES), "custom_count": len(custom)}
+
+
+@router.post("/api/templates/save")
+def save_custom_template(req: SaveTemplateReq, x_user_token: Optional[str] = Header(default="default")):
+    """Save a project or Video Analyzer style as a reusable template with a 25s demo MP4 clip."""
+    name = (req.name or "").strip()
+    if not name:
+        raise HTTPException(400, "Template name is required")
+    tid = f"custom_{slugify(name)}_{datetime.now().strftime('%H%M%S')}"
+    demo_url = "/static/templates/yt_latest_kafka_demo.mp4"
+
+    if req.slug:
+        src = _find_project_demo_source(req.slug)
+        if src and os.path.exists(src):
+            out_demo = os.path.join(TEMPLATE_DEMOS_DIR, f"{tid}_demo.mp4")
+            try:
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y", "-ss", "0", "-t", "24.0", "-i", src,
+                        "-c:v", "libx264", "-crf", "21", "-preset", "fast",
+                        "-c:a", "aac", "-b:a", "128k", out_demo,
+                    ],
+                    check=True, capture_output=True, timeout=60,
+                )
+                demo_url = f"/static/templates/{tid}_demo.mp4"
+            except Exception:
+                pass
+
+    entry = {
+        "id": tid,
+        "name": name,
+        "category": "Saved Custom",
+        "source_label": f"Saved from {req.slug}" if req.slug else "Custom Studio Preset",
+        "youtube_url": req.youtube_url or "",
+        "engine": req.engine or "hyperframes",
+        "voice": req.voice or "en-US-AndrewNeural",
+        "aspect_ratio": req.aspect_ratio or "16:9",
+        "dimension": req.dimension or "2D Flat Vector",
+        "camera_angle": req.camera_angle or "Static Wide Stage",
+        "diagrams": req.diagrams or "Structured flow diagrams",
+        "background": req.background or "#07080c Obsidian Grid",
+        "audio_profile": req.audio_profile or f"{req.voice} • -15 LUFS",
+        "visual_prompt_style": req.visual_prompt_style or f"{req.dimension} diagrams on {req.background} ({req.camera_angle})",
+        "description": req.description or f"Saved reusable template ({req.engine}, {req.aspect_ratio}).",
+        "demo_url": demo_url,
+        "is_builtin": False,
+        "created_at": datetime.now().isoformat(timespec="seconds"),
+    }
+    custom = _load_custom_templates()
+    custom.insert(0, entry)
+    _save_custom_templates(custom)
+    log_activity(x_user_token, "module_templates", "save_template", topic_or_context=name, slug=req.slug or tid, payload=entry)
+    entry["demo_duration"] = _demo_duration(demo_url)
+    return {"ok": True, "template": entry}
+
+
+@router.delete("/api/templates/{template_id}")
+def delete_custom_template(template_id: str):
+    custom = _load_custom_templates()
+    remaining = [t for t in custom if t.get("id") != template_id]
+    if len(remaining) == len(custom):
+        raise HTTPException(404, "Custom template not found (built-in templates cannot be deleted).")
+    _save_custom_templates(remaining)
+    return {"ok": True, "deleted": template_id}

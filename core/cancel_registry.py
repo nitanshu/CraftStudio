@@ -180,6 +180,16 @@ def run_cancellable(
 ) -> subprocess.CompletedProcess:
     """Run a subprocess in its own session group, polling for cancellation every 0.15s."""
     raise_if_cancelled(task_key)
+    if not (task_key or get_current_task()):
+        return subprocess.run(
+            cmd,
+            cwd=cwd,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
     proc = subprocess.Popen(
         cmd,
         cwd=cwd,

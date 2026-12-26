@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Builds a deterministic, ByteByteGo-style 2D vector HyperFrames HTML composition
- * strictly from a normalized CraftStudio scene JSON payload (ZERO hardcoded domain text).
+ * Builds a deterministic, obsidian frosted-glass 2D vector HyperFrames HTML composition
+ * strictly from a validated CraftStudio scene JSON payload.
+ * ZERO placeholder strings, ZERO unrelated UI widgets, and ZERO silent slot padding.
  *
  * Usage:
  *   node builder.mjs --input <scene.json> --project-dir <outDir>
@@ -32,474 +33,653 @@ function esc(str) {
     .replace(/"/g, "&quot;");
 }
 
-function clip(str, maxLen = 40) {
-  const s = String(str ?? "").replace(/\s+/g, " ").trim();
-  return s.length > maxLen ? s.slice(0, maxLen - 1).trimEnd() + "…" : s;
+function capWords(str, maxWords = 5) {
+  const cleaned = String(str ?? "")
+    .replace(/[….]{2,}/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "";
+  const tokens = cleaned.split(" ");
+  const kept = [];
+  let count = 0;
+  for (const tok of tokens) {
+    const isConn = ["->", "→", "&", "/", "•", "-"].includes(tok);
+    if (!isConn) {
+      if (count >= maxWords) break;
+      count += 1;
+    }
+    kept.push(tok);
+  }
+  return kept.join(" ").replace(/[,;:\-]+$/, "");
 }
 
-function itemsFor(sc, count = 4) {
+const BANNED_RE = /(?:^|\b)(?:stage\s*\d+|cursor|payload|header|meta)(?:\b|$)|\[\s*\d+\s*\]/i;
+
+function isValidLabel(str) {
+  const s = String(str ?? "").trim();
+  if (!s) return false;
+  if (s.toUpperCase() === "KEY") return false;
+  return !BANNED_RE.test(s);
+}
+
+/**
+ * Extract ONLY explicit, deduplicated, non-placeholder items from scene payload.
+ * Never pads empty slots.
+ */
+function explicitItemsFor(sc, maxCount = 6) {
   const out = [];
-  const rawKps = Array.isArray(sc.keyPoints) ? sc.keyPoints : [];
-  for (const kp of rawKps) {
-    const clean = clip(kp, 38);
-    if (clean && !out.includes(clean)) out.push(clean);
-  }
-  const nodes = Array.isArray(sc.nodes) ? sc.nodes : [];
-  for (const nd of nodes) {
-    const clean = clip(nd?.label, 30);
-    if (clean && !out.includes(clean)) out.push(clean);
-  }
-  if (out.length === 0) out.push(clip(sc.title || "Core Concept", 32));
-  const padded = [];
-  for (let i = 0; i < count; i += 1) {
-    if (i < out.length) padded.push(out[i]);
-    else padded.push(`Stage ${i + 1}`);
-  }
-  return padded;
+  const seen = new Set();
+  const push = (raw) => {
+    const clean = capWords(raw, 5);
+    if (!clean || !isValidLabel(clean)) return;
+    const norm = clean.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    if (!norm || seen.has(norm)) return;
+    seen.add(norm);
+    out.push(clean);
+  };
+  for (const kp of Array.isArray(sc.keyPoints) ? sc.keyPoints : []) push(kp);
+  for (const nd of Array.isArray(sc.nodes) ? sc.nodes : []) push(nd?.label);
+  return out.slice(0, maxCount);
 }
 
-/* ── Reusable ByteByteGo-Style Isometric & Flat Vector SVGs ── */
+function explicitNodesFor(sc, maxCount = 6) {
+  const out = [];
+  const seen = new Set();
+  for (const nd of Array.isArray(sc.nodes) ? sc.nodes : []) {
+    if (!nd || typeof nd !== "object") continue;
+    const label = capWords(nd.label, 5);
+    if (!label || !isValidLabel(label)) continue;
+    const norm = label.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    const sublabel = isValidLabel(nd.sublabel) ? capWords(nd.sublabel, 5) : "";
+    out.push({
+      label,
+      sublabel,
+      accent: nd.accent || "#66fcf1",
+    });
+    if (out.length >= maxCount) break;
+  }
+  if (!out.length) {
+    for (const kp of explicitItemsFor(sc, maxCount)) {
+      out.push({ label: kp, sublabel: "", accent: "#66fcf1" });
+    }
+  }
+  return out;
+}
 
-function bgWaveSvg(W, H) {
-  return `<svg class="bg-wave" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" fill="none">
-    <path d="M0,${Math.round(H * 0.72)} C${Math.round(W * 0.22)},${Math.round(H * 0.56)} ${Math.round(W * 0.38)},${Math.round(H * 0.94)} ${Math.round(W * 0.65)},${Math.round(H * 0.80)} C${Math.round(W * 0.82)},${Math.round(H * 0.71)} ${Math.round(W * 0.92)},${Math.round(H * 0.88)} ${W},${Math.round(H * 0.78)} L${W},${H} L0,${H} Z" fill="#292929" fill-opacity="0.72"/>
-    <path d="M${Math.round(W * 0.62)},0 C${Math.round(W * 0.76)},${Math.round(H * 0.14)} ${Math.round(W * 0.84)},${Math.round(H * 0.04)} ${W},${Math.round(H * 0.22)} L${W},0 Z" fill="#272727" fill-opacity="0.62"/>
+/* ── Obsidian & Cyan/Emerald Technical Vector SVGs ── */
+
+function bgGridSvg(W, H) {
+  const step = 64;
+  const vLines = [];
+  const hLines = [];
+  for (let x = step; x < W; x += step) {
+    vLines.push(`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="#66fcf1" stroke-opacity="0.045" stroke-width="1"/>`);
+  }
+  for (let y = step; y < H; y += step) {
+    hLines.push(`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#66fcf1" stroke-opacity="0.045" stroke-width="1"/>`);
+  }
+  return `<svg class="bg-wave" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none">
+    <defs>
+      <radialGradient id="obsidianGlow" cx="50%" cy="46%" r="58%">
+        <stop offset="0%" stop-color="#0f252b" stop-opacity="0.52"/>
+        <stop offset="60%" stop-color="#090d14" stop-opacity="0.22"/>
+        <stop offset="100%" stop-color="#07080c" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="${W}" height="${H}" fill="#07080c"/>
+    <rect width="${W}" height="${H}" fill="url(#obsidianGlow)"/>
+    ${vLines.join("")}${hLines.join("")}
   </svg>`;
 }
 
-function serverStackSvg(w = 96, h = 112, stroke = "#93b5d1") {
+function serverStackSvg(w = 92, h = 104, stroke = "#66fcf1") {
   return `<svg width="${w}" height="${h}" viewBox="0 0 96 112" fill="none">
-    <polygon points="48,6 88,24 48,42 8,24" fill="#2b2f33" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M8,24 L8,42 L48,60 L88,42 L88,24" fill="#262a2e" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>
+    <polygon points="48,6 88,24 48,42 8,24" fill="rgba(16,24,38,0.9)" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M8,24 L8,42 L48,60 L88,42 L88,24" fill="rgba(12,18,28,0.9)" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>
     <line x1="48" y1="42" x2="48" y2="60" stroke="${stroke}" stroke-width="2.5"/>
-    <path d="M8,46 L8,64 L48,82 L88,64 L88,46" fill="#262a2e" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M8,46 L8,64 L48,82 L88,64 L88,46" fill="rgba(12,18,28,0.9)" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>
     <line x1="48" y1="64" x2="48" y2="82" stroke="${stroke}" stroke-width="2.5"/>
-    <path d="M8,68 L8,86 L48,104 L88,86 L88,68" fill="#262a2e" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M8,68 L8,86 L48,104 L88,86 L88,68" fill="rgba(12,18,28,0.9)" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>
     <line x1="48" y1="86" x2="48" y2="104" stroke="${stroke}" stroke-width="2.5"/>
+    <circle cx="24" cy="40" r="2.6" fill="#10b981"/>
+    <circle cx="24" cy="62" r="2.6" fill="#10b981"/>
+    <circle cx="24" cy="84" r="2.6" fill="${stroke}"/>
   </svg>`;
 }
 
-function brokerSvg(w = 108, h = 128, stroke = "#e6c24c") {
-  return `<svg width="${w}" height="${h}" viewBox="0 0 112 132" fill="none">
-    <path d="M22,22 L56,8 L90,22 L90,104 L56,122 L22,104 Z" fill="#2a2923" stroke="${stroke}" stroke-width="3.5" stroke-linejoin="round"/>
-    <line x1="56" y1="8" x2="56" y2="122" stroke="${stroke}" stroke-width="2.5" stroke-opacity="0.7"/>
-    <ellipse cx="56" cy="56" rx="14" ry="18" fill="#212121" stroke="${stroke}" stroke-width="3"/>
-    <circle cx="56" cy="56" r="5" fill="${stroke}"/>
-    <line x1="34" y1="90" x2="46" y2="96" stroke="${stroke}" stroke-width="3" stroke-linecap="round"/>
-    <line x1="66" y1="96" x2="78" y2="90" stroke="${stroke}" stroke-width="3" stroke-linecap="round"/>
+function diskDriveSvg(w = 88, h = 96, stroke = "#f59e0b") {
+  return `<svg width="${w}" height="${h}" viewBox="0 0 88 96" fill="none">
+    <ellipse cx="44" cy="20" rx="32" ry="11" fill="rgba(22,26,35,0.92)" stroke="${stroke}" stroke-width="3"/>
+    <path d="M12,20 L12,74 C12,81 26,86 44,86 C62,86 76,81 76,74 L76,20" fill="rgba(15,19,27,0.92)" stroke="${stroke}" stroke-width="3"/>
+    <path d="M12,39 C12,46 26,51 44,51 C62,51 76,46 76,39" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-opacity="0.8"/>
+    <path d="M12,57 C12,64 26,69 44,69 C62,69 76,64 76,57" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-opacity="0.8"/>
   </svg>`;
 }
 
-function networkHubSvg(size = 132, color = "#16a085") {
-  return `<svg width="${size}" height="${size}" viewBox="0 0 132 132" fill="none">
-    <line x1="66" y1="66" x2="28" y2="30" stroke="${color}" stroke-width="5" stroke-linecap="round"/>
-    <line x1="66" y1="66" x2="104" y2="30" stroke="${color}" stroke-width="5" stroke-linecap="round"/>
-    <line x1="66" y1="66" x2="104" y2="102" stroke="${color}" stroke-width="5" stroke-linecap="round"/>
-    <line x1="66" y1="66" x2="28" y2="102" stroke="${color}" stroke-width="5" stroke-linecap="round"/>
-    <circle cx="28" cy="30" r="11" fill="#212121" stroke="#93b5d1" stroke-width="4.5"/>
-    <circle cx="104" cy="30" r="11" fill="#212121" stroke="#e6c24c" stroke-width="4.5"/>
-    <circle cx="104" cy="102" r="11" fill="#212121" stroke="#6da35c" stroke-width="4.5"/>
-    <circle cx="28" cy="102" r="11" fill="#212121" stroke="#93b5d1" stroke-width="4.5"/>
-    <circle cx="66" cy="66" r="24" fill="#262a2e" stroke="${color}" stroke-width="6"/>
-    <circle cx="66" cy="66" r="8" fill="${color}"/>
-  </svg>`;
-}
-
-function envelopeSvg(w = 52, h = 38, stroke = "#d1d5db") {
-  return `<svg width="${w}" height="${h}" viewBox="0 0 52 38" fill="none">
-    <rect x="2" y="2" width="48" height="34" rx="5" fill="#25282c" stroke="${stroke}" stroke-width="3"/>
-    <polyline points="4,5 26,22 48,5" fill="none" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>
-  </svg>`;
-}
-
-function databaseSvg(w = 88, h = 104, stroke = "#93b5d1") {
-  return `<svg width="${w}" height="${h}" viewBox="0 0 88 104" fill="none">
-    <ellipse cx="44" cy="20" rx="34" ry="12" fill="#2a2e33" stroke="${stroke}" stroke-width="3"/>
-    <path d="M10,20 L10,82 C10,89 25,94 44,94 C63,94 78,89 78,82 L78,20" fill="#262a2e" stroke="${stroke}" stroke-width="3"/>
-    <path d="M10,42 C10,49 25,54 44,54 C63,54 78,49 78,42" fill="none" stroke="${stroke}" stroke-width="2.5"/>
-    <path d="M10,62 C10,69 25,74 44,74 C63,74 78,69 78,62" fill="none" stroke="${stroke}" stroke-width="2.5"/>
-  </svg>`;
-}
-
-function cpuChipSvg(size = 86) {
+function ramChipSvg(size = 88, stroke = "#66fcf1") {
   const pins = [22, 34, 46, 58, 70]
     .map(
       (p) => `
-      <line x1="${p}" y1="6" x2="${p}" y2="18" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/>
-      <line x1="${p}" y1="74" x2="${p}" y2="86" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/>
-      <line x1="6" y1="${p}" x2="18" y2="${p}" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/>
-      <line x1="74" y1="${p}" x2="86" y2="${p}" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/>`
+      <line x1="${p}" y1="6" x2="${p}" y2="18" stroke="${stroke}" stroke-width="3" stroke-linecap="round"/>
+      <line x1="${p}" y1="74" x2="${p}" y2="86" stroke="${stroke}" stroke-width="3" stroke-linecap="round"/>
+      <line x1="6" y1="${p}" x2="18" y2="${p}" stroke="${stroke}" stroke-width="3" stroke-linecap="round"/>
+      <line x1="74" y1="${p}" x2="86" y2="${p}" stroke="${stroke}" stroke-width="3" stroke-linecap="round"/>`,
     )
     .join("");
   return `<svg width="${size}" height="${size}" viewBox="0 0 92 92" fill="none">
     ${pins}
-    <rect x="18" y="18" width="56" height="56" rx="8" fill="#2a2e33" stroke="#cbd5e1" stroke-width="3"/>
-    <rect x="30" y="30" width="32" height="32" rx="4" fill="#212121" stroke="#93b5d1" stroke-width="2.5"/>
+    <rect x="18" y="18" width="56" height="56" rx="10" fill="rgba(13,24,36,0.95)" stroke="${stroke}" stroke-width="3"/>
+    <rect x="30" y="30" width="32" height="32" rx="6" fill="#07080c" stroke="#10b981" stroke-width="2.5"/>
+    <circle cx="46" cy="46" r="5" fill="#66fcf1"/>
   </svg>`;
 }
 
-function consumerIconSvg(size = 64, stroke = "#e6c24c") {
-  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
-    <circle cx="32" cy="20" r="11" fill="#2b2922" stroke="${stroke}" stroke-width="3"/>
-    <path d="M12,56 C12,41 20,34 32,34 C44,34 52,41 52,56" fill="#2b2922" stroke="${stroke}" stroke-width="3" stroke-linecap="round"/>
+function networkHubSvg(size = 112, color = "#66fcf1") {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 132 132" fill="none">
+    <line x1="66" y1="66" x2="28" y2="30" stroke="${color}" stroke-width="4.5" stroke-linecap="round"/>
+    <line x1="66" y1="66" x2="104" y2="30" stroke="#10b981" stroke-width="4.5" stroke-linecap="round"/>
+    <line x1="66" y1="66" x2="104" y2="102" stroke="${color}" stroke-width="4.5" stroke-linecap="round"/>
+    <line x1="66" y1="66" x2="28" y2="102" stroke="#10b981" stroke-width="4.5" stroke-linecap="round"/>
+    <circle cx="28" cy="30" r="10" fill="#0b121c" stroke="${color}" stroke-width="4"/>
+    <circle cx="104" cy="30" r="10" fill="#0b121c" stroke="#10b981" stroke-width="4"/>
+    <circle cx="104" cy="102" r="10" fill="#0b121c" stroke="${color}" stroke-width="4"/>
+    <circle cx="28" cy="102" r="10" fill="#0b121c" stroke="#10b981" stroke-width="4"/>
+    <circle cx="66" cy="66" r="24" fill="#0d1722" stroke="${color}" stroke-width="5"/>
+    <circle cx="66" cy="66" r="8" fill="#10b981"/>
   </svg>`;
 }
 
-function miniChartWindowSvg(w = 176, h = 106, stroke = "#93b5d1") {
-  return `<svg width="${w}" height="${h}" viewBox="0 0 176 106" fill="none">
-    <rect x="3" y="3" width="170" height="100" rx="8" fill="#27292d" stroke="${stroke}" stroke-width="2.5"/>
-    <line x1="3" y1="24" x2="173" y2="24" stroke="${stroke}" stroke-width="2"/>
-    <circle cx="16" cy="13.5" r="3" fill="${stroke}"/>
-    <circle cx="28" cy="13.5" r="3" fill="${stroke}"/>
-    <circle cx="40" cy="13.5" r="3" fill="${stroke}"/>
-    <polyline points="14,72 42,52 68,60 96,34 128,44 156,22" fill="none" stroke="${stroke}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="42" cy="52" r="3.5" fill="#16a085"/>
-    <circle cx="96" cy="34" r="3.5" fill="#16a085"/>
-    <circle cx="156" cy="22" r="3.5" fill="#16a085"/>
-  </svg>`;
+function useCaseIconSvg(label, stroke = "#66fcf1") {
+  const low = String(label || "").toLowerCase();
+  if (low.includes("cach") || low.includes("fast") || low.includes("speed")) {
+    return `<svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+      <circle cx="32" cy="32" r="26" fill="rgba(16,185,129,0.12)" stroke="${stroke}" stroke-width="2.8"/>
+      <polygon points="35,14 21,34 32,34 29,50 43,30 32,30" fill="${stroke}"/>
+    </svg>`;
+  }
+  if (low.includes("sess") || low.includes("auth") || low.includes("token")) {
+    return `<svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+      <rect x="16" y="28" width="32" height="24" rx="6" fill="rgba(102,252,241,0.1)" stroke="${stroke}" stroke-width="2.8"/>
+      <path d="M23,28 V21 C23,15 41,15 41,21 V28" stroke="#10b981" stroke-width="2.8" stroke-linecap="round"/>
+      <circle cx="32" cy="40" r="3.5" fill="${stroke}"/>
+    </svg>`;
+  }
+  if (low.includes("leader") || low.includes("rank") || low.includes("score") || low.includes("metric")) {
+    return `<svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+      <rect x="12" y="34" width="11" height="18" rx="3" fill="rgba(102,252,241,0.16)" stroke="${stroke}" stroke-width="2.5"/>
+      <rect x="26.5" y="18" width="11" height="34" rx="3" fill="rgba(16,185,129,0.22)" stroke="#10b981" stroke-width="2.5"/>
+      <rect x="41" y="26" width="11" height="26" rx="3" fill="rgba(102,252,241,0.16)" stroke="${stroke}" stroke-width="2.5"/>
+    </svg>`;
+  }
+  if (low.includes("pub") || low.includes("stream") || low.includes("messag") || low.includes("event")) {
+    return `<svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+      <circle cx="32" cy="32" r="6" fill="#10b981"/>
+      <path d="M21,21 C15,27 15,37 21,43" stroke="${stroke}" stroke-width="3" stroke-linecap="round"/>
+      <path d="M43,21 C49,27 49,37 43,43" stroke="${stroke}" stroke-width="3" stroke-linecap="round"/>
+      <path d="M14,14 C5,23 5,41 14,50" stroke="#10b981" stroke-width="2.5" stroke-opacity="0.7" stroke-linecap="round"/>
+      <path d="M50,14 C59,23 59,41 50,50" stroke="#10b981" stroke-width="2.5" stroke-opacity="0.7" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (low.includes("loop") || low.includes("async")) {
+    return `<svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+      <circle cx="32" cy="32" r="20" stroke="${stroke}" stroke-width="3" stroke-dasharray="90 28"/>
+      <polygon points="48,18 54,28 42,27" fill="#10b981"/>
+      <circle cx="32" cy="32" r="6" fill="#10b981"/>
+    </svg>`;
+  }
+  return serverStackSvg(62, 70, stroke);
 }
 
-function docIconSvg(w = 46, h = 54, stroke = "#e6c24c", tag = "LOG") {
-  return `<svg width="${w}" height="${h}" viewBox="0 0 46 54" fill="none">
-    <path d="M6,4 L30,4 L40,14 L40,50 L6,50 Z" fill="#26292e" stroke="${stroke}" stroke-width="2.5" stroke-linejoin="round"/>
-    <polyline points="30,4 30,14 40,14" fill="none" stroke="${stroke}" stroke-width="2.5"/>
-    <text x="23" y="37" text-anchor="middle" fill="${stroke}" font-size="10" font-weight="800" font-family="sans-serif">${esc(tag)}</text>
-  </svg>`;
+function techBadgeSvg(label, color = "#66fcf1") {
+  const low = String(label || "").toLowerCase();
+  const mono = low.includes("python") ? "PY"
+    : low.includes("java") ? "JV"
+    : low.includes("node") ? "JS"
+    : low === "go" || low.includes("golang") ? "GO"
+    : low.includes("ruby") ? "RB"
+    : low.includes("redis") ? "RD"
+    : label.slice(0, 2).toUpperCase();
+  return `<div style="width:66px;height:66px;border-radius:18px;background:rgba(7,8,12,0.88);border:2.5px solid ${color};display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;color:${color};letter-spacing:0.04em;">${esc(mono)}</div>`;
 }
 
-/* ── 9 Data-Driven ByteByteGo Scene Archetypes ── */
+/* ── Data-Driven Obsidian Frosted-Glass Slide Layouts ── */
 
 function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
   const arch = sc.archetype || "concept_pill_flow";
-  const title = clip(sc.title || spec.title || "Concept", 48);
-  const kps = itemsFor(sc, 6);
-  const nodes = Array.isArray(sc.nodes) && sc.nodes.length ? sc.nodes : [
-    { label: kps[0], sublabel: "STEP 01" },
-    { label: kps[1], sublabel: "STEP 02" },
-    { label: kps[2], sublabel: "STEP 03" },
-  ];
-  const stageTop = isVertical ? 260 : 0;
-  const stageH = isVertical ? 1280 : H;
+  const title = capWords(sc.title || spec.title || "OVERVIEW", 6).toUpperCase();
+  const kps = explicitItemsFor(sc, 6);
+  const nodes = explicitNodesFor(sc, 6);
+  const reveals = Array.isArray(sc.revealTimes) ? sc.revealTimes : [];
+  const revealAttr = (i) => (reveals[i] !== undefined ? `data-reveal-at="${Number(reveals[i]).toFixed(3)}"` : "");
+  const stageTop = isVertical ? 220 : 0;
+  const stageH = isVertical ? 1320 : H;
   const cx = Math.round(W / 2);
   const cy = Math.round(stageTop + stageH / 2);
   const pfx = `s${sIdx}`;
 
-  // Reusable clean scene title band inside the canvas (subtle ByteByteGo pill, never a persistent chrome header)
-  const heading = (txt, y, bg = "#16a085") =>
+  const heading = (txt, y, accent = "#66fcf1") =>
     `<div id="${pfx}_hdr" class="abs anim-el" style="left:0;right:0;top:${y}px;display:flex;justify-content:center;">
-      <div class="scene-pill-title" style="background:${bg};max-width:${Math.round(W * 0.84)}px;">${esc(clip(txt, 50))}</div>
+      <div class="scene-pill-title" style="border-color:${accent};max-width:${Math.round(W * 0.86)}px;">${esc(txt)}</div>
     </div>`;
 
+  // 1. INTRO HERO
   if (arch === "intro_hero") {
     const pills = kps.slice(0, 3);
-    const pillTop = isVertical ? cy + 165 : 742;
+    const pillTop = isVertical ? cy + 160 : 730;
     return `
       <div class="abs anim-el" id="${pfx}_hub" style="left:${cx - 110}px;top:${isVertical ? cy - 280 : 185}px;width:220px;display:flex;justify-content:center;">
-        ${networkHubSvg(isVertical ? 180 : 196, "#16a085")}
+        ${networkHubSvg(isVertical ? 176 : 190, "#66fcf1")}
       </div>
-      <div class="abs anim-el" id="${pfx}_main" style="left:${Math.round(W * 0.08)}px;right:${Math.round(W * 0.08)}px;top:${isVertical ? cy - 45 : 425}px;text-align:center;">
-        <div style="font-size:${isVertical ? 66 : 82}px;font-weight:800;letter-spacing:-0.02em;color:#f3f4f6;line-height:1.12;">${esc(clip(spec.title || title, 42))}</div>
-        <div style="font-size:${isVertical ? 30 : 34}px;font-weight:600;color:#93b5d1;margin-top:22px;">${esc(clip(title !== spec.title ? title : (sc.subtitle || "Architecture Breakdown"), 46))}</div>
+      <div class="abs anim-el" id="${pfx}_main" style="left:${Math.round(W * 0.08)}px;right:${Math.round(W * 0.08)}px;top:${isVertical ? cy - 40 : 420}px;text-align:center;">
+        <div style="font-size:${isVertical ? 64 : 78}px;font-weight:800;letter-spacing:-0.02em;color:#f8fafc;line-height:1.12;">${esc(title)}</div>
+        ${sc.subtitle ? `<div style="font-size:${isVertical ? 28 : 32}px;font-weight:600;color:#66fcf1;margin-top:20px;">${esc(sc.subtitle)}</div>` : ""}
       </div>
-      <div class="abs" style="left:${Math.round(W * 0.08)}px;right:${Math.round(W * 0.08)}px;top:${pillTop}px;display:flex;justify-content:center;flex-wrap:wrap;gap:20px;">
-        ${pills.map((p, i) => `<div id="${pfx}_p${i}" class="anim-el pill" style="background:${["#16a085", "#6da35c", "#333333"][i % 3]};border:2px solid ${["#16a085", "#6da35c", "#e6c24c"][i % 3]};padding:16px 32px;font-size:${isVertical ? 24 : 26}px;">${esc(clip(p, 28))}</div>`).join("")}
+      ${pills.length ? `<div class="abs" style="left:${Math.round(W * 0.08)}px;right:${Math.round(W * 0.08)}px;top:${pillTop}px;display:flex;justify-content:center;flex-wrap:wrap;gap:20px;">
+        ${pills.map((p, i) => `<div id="${pfx}_p${i}" ${revealAttr(i)} class="anim-el pill" style="background:rgba(15,22,34,0.85);border:2px solid ${i % 2 === 0 ? "#66fcf1" : "#10b981"};padding:15px 32px;font-size:${isVertical ? 24 : 26}px;">${esc(p)}</div>`).join("")}
+      </div>` : ""}`;
+  }
+
+  // 2. COMPARISON SPLIT (e.g. App -> Disk DB Slow vs App -> Redis in RAM Fast)
+  if (arch === "comparison_split") {
+    const leftNode = nodes[0] || { label: kps[0] || title, sublabel: "" };
+    const rightNode = nodes[1] || { label: kps[1] || "", sublabel: "" };
+    if (!rightNode.label) {
+      return `
+        ${heading(title, 90, "#66fcf1")}
+        <div id="${pfx}_single" class="abs anim-el glass-card" style="left:${cx - 340}px;top:310px;width:680px;height:460px;border-color:#66fcf1;gap:24px;">
+          ${ramChipSvg(130, "#66fcf1")}
+          <div style="font-size:36px;font-weight:800;color:#f8fafc;text-align:center;">${esc(leftNode.label)}</div>
+        </div>`;
+    }
+    if (isVertical) {
+      return `
+        ${heading(title, stageTop + 65, "#66fcf1")}
+        <div id="${pfx}_left" ${revealAttr(0)} class="abs anim-el glass-card" style="left:110px;right:110px;top:${stageTop + 230}px;height:380px;border-color:#f59e0b;gap:18px;">
+          ${leftNode.sublabel ? `<div class="pill" style="background:rgba(245,158,11,0.16);border:2px solid #f59e0b;color:#fcd34d;padding:8px 24px;font-size:22px;">${esc(leftNode.sublabel)}</div>` : ""}
+          ${diskDriveSvg(96, 108, "#f59e0b")}
+          <div style="font-size:30px;font-weight:800;color:#f8fafc;text-align:center;padding:0 24px;">${esc(leftNode.label)}</div>
+        </div>
+        <div id="${pfx}_right" ${revealAttr(1)} class="abs anim-el glass-card" style="left:110px;right:110px;top:${stageTop + 680}px;height:380px;border-color:#10b981;gap:18px;">
+          ${rightNode.sublabel ? `<div class="pill" style="background:rgba(16,185,129,0.18);border:2px solid #10b981;color:#6ee7b7;padding:8px 24px;font-size:22px;">${esc(rightNode.sublabel)}</div>` : ""}
+          ${ramChipSvg(108, "#66fcf1")}
+          <div style="font-size:30px;font-weight:800;color:#f8fafc;text-align:center;padding:0 24px;">${esc(rightNode.label)}</div>
+        </div>`;
+    }
+    return `
+      ${heading(title, 88, "#66fcf1")}
+      <div id="${pfx}_left" ${revealAttr(0)} class="abs anim-el glass-card" style="left:165px;top:250px;width:710px;height:610px;border-width:3px;border-color:#f59e0b;background:rgba(26,20,16,0.78);gap:28px;padding:40px;">
+        ${leftNode.sublabel ? `<div class="pill" style="background:rgba(245,158,11,0.16);border:2px solid #f59e0b;color:#fcd34d;padding:12px 30px;font-size:24px;">${esc(leftNode.sublabel)}</div>` : ""}
+        ${diskDriveSvg(148, 164, "#f59e0b")}
+        <div style="font-size:34px;font-weight:800;color:#f8fafc;text-align:center;line-height:1.3;">${esc(leftNode.label)}</div>
+      </div>
+      <div id="${pfx}_vs" ${revealAttr(1)} class="abs anim-el" style="left:${cx - 46}px;top:508px;width:92px;height:92px;border-radius:50%;background:#0d141d;border:3px solid #66fcf1;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:900;color:#66fcf1;box-shadow:0 0 24px rgba(102,252,241,0.22);">VS</div>
+      <div id="${pfx}_right" ${revealAttr(1)} class="abs anim-el glass-card" style="left:1045px;top:250px;width:710px;height:610px;border-width:3px;border-color:#10b981;background:rgba(12,26,24,0.82);gap:28px;padding:40px;box-shadow:0 0 36px rgba(16,185,129,0.16);">
+        ${rightNode.sublabel ? `<div class="pill" style="background:rgba(16,185,129,0.18);border:2px solid #10b981;color:#6ee7b7;padding:12px 30px;font-size:24px;">${esc(rightNode.sublabel)}</div>` : ""}
+        ${ramChipSvg(156, "#66fcf1")}
+        <div style="font-size:34px;font-weight:800;color:#f8fafc;text-align:center;line-height:1.3;">${esc(rightNode.label)}</div>
       </div>`;
   }
 
-  if (arch === "cluster_hub") {
-    const spokeNodes = kps.slice(0, 4);
+  // 3. KEY-TO-VALUE STRUCTURE SLOTS (replaces legacy stacked_anatomy — zero HEADER/KEY/PAYLOAD/META placeholders)
+  if (arch === "stacked_anatomy") {
+    const slots = kps.slice(0, 6);
+    if (!slots.length) return heading(title, 90, "#66fcf1");
     if (isVertical) {
+      const boxW = 840;
+      const boxH = 140;
+      const leftX = Math.round((W - boxW) / 2);
       return `
-        ${heading(title, stageTop + 70, "#16a085")}
-        <div id="${pfx}_center" class="abs anim-el" style="left:${cx - 120}px;top:${cy - 120}px;width:240px;height:240px;border-radius:36px;background:#2b2f33;border:4px solid #16a085;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;">
-          ${networkHubSvg(118, "#16a085")}
-          <div style="font-size:24px;font-weight:800;color:#f3f4f6;text-align:center;padding:0 12px;">${esc(clip(nodes[0]?.label || title, 20))}</div>
+        ${heading(title, stageTop + 65, "#66fcf1")}
+        <div id="${pfx}_kbox" class="abs anim-el glass-card" style="left:${cx - 190}px;top:${stageTop + 190}px;width:380px;height:110px;border-color:#66fcf1;flex-direction:row;gap:16px;">
+          ${ramChipSvg(60, "#66fcf1")}
+          <div style="font-size:28px;font-weight:800;color:#66fcf1;">Key Lookup</div>
         </div>
-        <div class="abs" style="left:90px;right:90px;top:${stageTop + 210}px;display:grid;grid-template-columns:1fr 1fr;gap:26px;">
-          ${spokeNodes.slice(0, 2).map((lbl, i) => `
-            <div id="${pfx}_n${i}" class="anim-el vec-card" style="padding:26px 20px;border-color:${i === 0 ? "#93b5d1" : "#e6c24c"};">
-              ${i === 0 ? serverStackSvg(72, 84, "#93b5d1") : brokerSvg(72, 84, "#e6c24c")}
-              <div class="node-label" style="font-size:24px;">${esc(clip(lbl, 22))}</div>
-            </div>`).join("")}
-        </div>
-        <div class="abs" style="left:90px;right:90px;top:${cy + 205}px;display:grid;grid-template-columns:1fr 1fr;gap:26px;">
-          ${spokeNodes.slice(2, 4).map((lbl, i) => `
-            <div id="${pfx}_n${i + 2}" class="anim-el vec-card" style="padding:26px 20px;border-color:${i === 0 ? "#6da35c" : "#93b5d1"};">
-              ${i === 0 ? databaseSvg(66, 78, "#6da35c") : consumerIconSvg(68, "#93b5d1")}
-              <div class="node-label" style="font-size:24px;">${esc(clip(lbl, 22))}</div>
-            </div>`).join("")}
-        </div>`;
+        ${slots.map((lbl, i) => `
+          <div id="${pfx}_l${i}" ${revealAttr(i)} class="abs anim-el glass-card" style="left:${leftX}px;top:${stageTop + 345 + i * 165}px;width:${boxW}px;height:${boxH}px;border-color:${i % 2 === 0 ? "#66fcf1" : "#10b981"};flex-direction:row;justify-content:flex-start;padding:0 36px;gap:24px;">
+            <div style="width:44px;height:44px;border-radius:12px;background:rgba(102,252,241,0.14);border:2px solid #66fcf1;color:#66fcf1;font-size:22px;font-weight:900;display:flex;align-items:center;justify-content:center;">${i + 1}</div>
+            <div style="font-size:32px;font-weight:800;color:#f8fafc;">${esc(lbl)}</div>
+          </div>`).join("")}`;
     }
-    const leftPositions = [210, 210];
-    const rightPositions = [1390, 1390];
-    const yPositions = [295, 650];
-    const centerLeft = cx - 155;
-    const centerTop = 415;
+    const keyX = 200;
+    const keyY = 445;
+    const keyW = 340;
+    const keyH = 190;
+    const slotW = 760;
+    const slotH = slots.length <= 4 ? 132 : 110;
+    const gap = slots.length <= 4 ? 28 : 20;
+    const totalH = slots.length * slotH + (slots.length - 1) * gap;
+    const startY = Math.round(540 - totalH / 2 + 25);
+    const slotX = 860;
     return `
-      ${heading(title, 78, "#16a085")}
+      ${heading(title, 84, "#66fcf1")}
       <svg class="abs" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="inset:0;pointer-events:none;">
-        <line x1="530" y1="395" x2="${centerLeft}" y2="${centerTop + 110}" stroke="#93b5d1" stroke-width="4" stroke-dasharray="10 8"/>
-        <line x1="530" y1="750" x2="${centerLeft}" y2="${centerTop + 170}" stroke="#6da35c" stroke-width="4" stroke-dasharray="10 8"/>
-        <line x1="${centerLeft + 310}" y1="${centerTop + 110}" x2="1390" y2="395" stroke="#e6c24c" stroke-width="4" stroke-dasharray="10 8"/>
-        <line x1="${centerLeft + 310}" y1="${centerTop + 170}" x2="1390" y2="750" stroke="#93b5d1" stroke-width="4" stroke-dasharray="10 8"/>
+        ${slots.map((_, i) => {
+          const sy = startY + i * (slotH + gap) + Math.round(slotH / 2);
+          const stroke = i % 2 === 0 ? "#66fcf1" : "#10b981";
+          return `<path class="flow-line" ${revealAttr(i)} d="M ${keyX + keyW} ${keyY + Math.round(keyH / 2)} C ${keyX + keyW + 140} ${keyY + Math.round(keyH / 2)}, ${slotX - 140} ${sy}, ${slotX} ${sy}" stroke="${stroke}" stroke-width="3.5" fill="none" stroke-dasharray="10 7"/>`;
+        }).join("")}
       </svg>
-      <div id="${pfx}_center" class="abs anim-el vec-card" style="left:${centerLeft}px;top:${centerTop}px;width:310px;height:285px;border-width:4px;border-color:#16a085;background:#2a2e30;">
-        ${networkHubSvg(138, "#16a085")}
-        <div class="node-label" style="font-size:28px;color:#fff;">${esc(clip(nodes[1]?.label || title, 20))}</div>
+      <div id="${pfx}_kbox" ${revealAttr(0)} class="abs anim-el glass-card" style="left:${keyX}px;top:${keyY}px;width:${keyW}px;height:${keyH}px;border-width:3px;border-color:#66fcf1;gap:14px;">
+        ${ramChipSvg(76, "#66fcf1")}
+        <div style="font-size:30px;font-weight:800;color:#66fcf1;">Key Lookup</div>
       </div>
-      ${spokeNodes.map((lbl, i) => {
-        const isRight = i >= 2;
-        const x = isRight ? rightPositions[i - 2] : leftPositions[i];
-        const y = yPositions[i % 2];
-        const cols = ["#93b5d1", "#6da35c", "#e6c24c", "#93b5d1"];
-        const icons = [serverStackSvg(78, 92, "#93b5d1"), databaseSvg(72, 86, "#6da35c"), brokerSvg(76, 90, "#e6c24c"), consumerIconSvg(70, "#93b5d1")];
+      ${slots.map((lbl, i) => {
+        const y = startY + i * (slotH + gap);
+        const col = i % 2 === 0 ? "#66fcf1" : "#10b981";
         return `
-          <div id="${pfx}_n${i}" class="abs anim-el vec-card" style="left:${x}px;top:${y}px;width:320px;height:205px;border-color:${cols[i]};">
-            ${icons[i]}
-            <div class="node-label" style="font-size:23px;">${esc(clip(lbl, 24))}</div>
+          <div id="${pfx}_l${i}" ${revealAttr(i)} class="abs anim-el glass-card" style="left:${slotX}px;top:${y}px;width:${slotW}px;height:${slotH}px;border-width:3px;border-color:${col};flex-direction:row;justify-content:space-between;padding:0 38px;">
+            <div style="display:flex;align-items:center;gap:22px;">
+              <div style="width:46px;height:46px;border-radius:12px;background:rgba(102,252,241,0.12);border:2px solid ${col};color:${col};font-size:22px;font-weight:900;display:flex;align-items:center;justify-content:center;">${i + 1}</div>
+              <div style="font-size:34px;font-weight:800;color:#f8fafc;">${esc(lbl)}</div>
+            </div>
+            <div style="font-size:18px;font-weight:700;color:${col};letter-spacing:0.06em;text-transform:uppercase;">IN-RAM</div>
           </div>`;
       }).join("")}`;
   }
 
+  // 4. USE CASE CARDS GRID (e.g. Caching, Sessions, Leaderboards, Pub/Sub)
   if (arch === "roadmap") {
-    const cards = kps.slice(0, isVertical ? 4 : 6);
-    const cols = isVertical ? 1 : 3;
-    const cardW = isVertical ? 840 : 495;
-    const cardH = isVertical ? 205 : 290;
-    const gapX = 52;
-    const gapY = isVertical ? 34 : 52;
+    const cards = kps;
+    if (!cards.length) return heading(title, 90, "#10b981");
+    const cols = isVertical ? 1 : (cards.length <= 4 ? 2 : 3);
+    const rows = Math.ceil(cards.length / cols);
+    const cardW = isVertical ? 840 : (cols === 2 ? 640 : 495);
+    const cardH = isVertical ? 190 : (rows === 2 ? 270 : 320);
+    const gapX = 56;
+    const gapY = isVertical ? 28 : 44;
     const totalW = cols * cardW + (cols - 1) * gapX;
     const startX = Math.round((W - totalW) / 2);
-    const startY = isVertical ? stageTop + 195 : 245;
-    const colors = ["#16a085", "#6da35c", "#e6c24c", "#93b5d1", "#e06d6d", "#16a085"];
-    const icons = [serverStackSvg(62, 74, "#93b5d1"), brokerSvg(62, 74, "#e6c24c"), databaseSvg(60, 72, "#6da35c"), cpuChipSvg(64), miniChartWindowSvg(114, 70, "#93b5d1"), docIconSvg(48, 58, "#e6c24c", "DOC")];
+    const totalH = rows * cardH + (rows - 1) * gapY;
+    const startY = isVertical ? stageTop + 210 : Math.max(230, Math.round(560 - totalH / 2 + 25));
+    const accents = ["#66fcf1", "#10b981", "#38bdf8", "#10b981"];
     return `
-      ${heading(title, isVertical ? stageTop + 60 : 88, "#16a085")}
+      ${heading(title, isVertical ? stageTop + 65 : 88, "#10b981")}
       ${cards.map((lbl, i) => {
         const col = i % cols;
         const row = Math.floor(i / cols);
         const x = startX + col * (cardW + gapX);
         const y = startY + row * (cardH + gapY);
-        const c = colors[i % colors.length];
+        const c = accents[i % accents.length];
         return `
-          <div id="${pfx}_c${i}" class="abs anim-el rm-card" style="left:${x}px;top:${y}px;width:${cardW}px;height:${cardH}px;">
-            <div class="rm-header">
-              <div class="rm-num" style="background:${c};">${i + 1}</div>
-              <div class="rm-pill" style="background:${c};color:${c === "#e6c24c" ? "#1f2937" : "#ffffff"};">${esc(clip(lbl, 26))}</div>
+          <div id="${pfx}_c${i}" ${revealAttr(i)} class="abs anim-el glass-card" style="left:${x}px;top:${y}px;width:${cardW}px;height:${cardH}px;border-width:3px;border-color:${c};flex-direction:row;justify-content:flex-start;padding:0 40px;gap:28px;">
+            <div style="width:92px;height:92px;border-radius:22px;background:rgba(7,8,12,0.85);border:2px solid ${c}88;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+              ${useCaseIconSvg(lbl, c)}
             </div>
-            <div class="rm-body" style="height:${cardH - 72}px;border-color:${c}66;display:flex;align-items:center;justify-content:center;gap:24px;padding:0 24px;">
-              ${icons[i % icons.length]}
-              ${isVertical ? `<div style="font-size:26px;font-weight:600;color:#e5e7eb;flex:1;">${esc(clip(sc.subtitle || lbl, 36))}</div>` : ""}
-            </div>
+            <div style="font-size:${isVertical ? 32 : 34}px;font-weight:800;color:#f8fafc;line-height:1.2;">${esc(lbl)}</div>
           </div>`;
       }).join("")}`;
   }
 
-  if (arch === "stacked_anatomy") {
-    const layers = kps.slice(0, 4);
-    const boxW = isVertical ? 840 : 940;
-    const boxH = isVertical ? 148 : 132;
-    const gap = isVertical ? 28 : 26;
-    const startY = isVertical ? stageTop + 260 : 285;
-    const leftX = Math.round((W - boxW) / 2);
-    const colors = ["#93b5d1", "#e6c24c", "#16a085", "#6da35c"];
-    const tags = ["HEADER", "KEY", "PAYLOAD", "META"];
-    return `
-      ${heading(title, isVertical ? stageTop + 70 : 92, "#16a085")}
-      <div id="${pfx}_env" class="abs anim-el" style="left:${cx - 46}px;top:${isVertical ? stageTop + 170 : 185}px;">${envelopeSvg(92, 66, "#e6c24c")}</div>
-      ${layers.map((lbl, i) => `
-        <div id="${pfx}_l${i}" class="abs anim-el" style="left:${leftX}px;top:${startY + i * (boxH + gap)}px;width:${boxW}px;height:${boxH}px;border-radius:20px;background:#2b2e33;border:3.5px solid ${colors[i % 4]};display:flex;align-items:center;padding:0 36px;gap:28px;">
-          <div style="min-width:142px;padding:12px 18px;border-radius:999px;background:${colors[i % 4]};color:#1f2937;font-size:21px;font-weight:800;text-align:center;">${tags[i % 4]}</div>
-          <div style="font-size:${isVertical ? 30 : 32}px;font-weight:700;color:#f3f4f6;">${esc(clip(lbl, 34))}</div>
-        </div>`).join("")}`;
-  }
-
-  if (arch === "partition_grid") {
-    const laneCount = 3;
-    const laneW = isVertical ? 840 : 1180;
-    const laneH = isVertical ? 175 : 158;
-    const laneX = Math.round((W - laneW) / 2);
-    const startY = isVertical ? stageTop + 260 : 285;
-    const gapY = isVertical ? 54 : 52;
-    const laneColors = ["#16a085", "#e6c24c", "#6da35c"];
-    const laneLabels = kps.slice(0, laneCount);
-    return `
-      ${heading(title, isVertical ? stageTop + 70 : 92, "#16a085")}
-      ${laneLabels.map((lbl, i) => {
-        const y = startY + i * (laneH + gapY);
-        const col = laneColors[i % 3];
-        const cellCount = isVertical ? 4 : 6;
-        return `
-          <div id="${pfx}_ln${i}" class="abs anim-el" style="left:${laneX}px;top:${y}px;width:${laneW}px;height:${laneH}px;border-radius:20px;background:#2b2e33;border:3px solid ${col};display:flex;align-items:center;padding:0 28px;gap:20px;">
-            <div style="width:${isVertical ? 235 : 300}px;font-size:${isVertical ? 24 : 26}px;font-weight:800;color:${col};line-height:1.25;">${esc(clip(lbl, 24))}</div>
-            <div style="flex:1;display:flex;gap:14px;align-items:center;">
-              ${Array.from({ length: cellCount }).map((_, cIdx) => `
-                <div style="flex:1;height:${laneH - 54}px;border-radius:12px;background:#212121;border:2.5px solid ${col}88;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:#e5e7eb;">${cIdx}</div>`).join("")}
-            </div>
-          </div>`;
-      }).join("")}`;
-  }
-
-  if (arch === "offset_timeline") {
-    const steps = kps.slice(0, isVertical ? 4 : 5);
-    const barW = isVertical ? 840 : 1460;
-    const barX = Math.round((W - barW) / 2);
-    const barY = isVertical ? cy - 20 : 480;
-    const count = steps.length;
+  // 5. ECOSYSTEM HUB (e.g. Central Redis -> Python, Java, Node.js, Go, Ruby)
+  if (arch === "cluster_hub") {
+    const centerNode = nodes[0] || { label: "Redis" };
+    const spokes = nodes.length > 1 ? nodes.slice(1) : kps.map((lbl) => ({ label: lbl, sublabel: "" }));
+    const count = spokes.length;
     if (isVertical) {
       return `
-        ${heading(title, stageTop + 70, "#16a085")}
-        <div class="abs" style="left:${cx - 4}px;top:${stageTop + 260}px;width:8px;height:780px;background:#3a3e44;border-radius:4px;"></div>
-        ${steps.map((lbl, i) => {
-          const y = stageTop + 275 + i * 205;
-          const col = i === Math.floor(count / 2) ? "#e6c24c" : "#16a085";
-          return `
-            <div id="${pfx}_t${i}" class="abs anim-el" style="left:110px;right:110px;top:${y}px;display:flex;align-items:center;gap:28px;background:#2b2e33;border:3px solid ${col};border-radius:18px;padding:24px 28px;">
-              <div style="width:62px;height:62px;border-radius:50%;background:${col};color:#1f2937;font-size:26px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${i}</div>
-              <div style="font-size:28px;font-weight:700;color:#f3f4f6;">${esc(clip(lbl, 34))}</div>
-            </div>`;
-        }).join("")}`;
-    }
-    const cellW = Math.floor((barW - (count - 1) * 26) / count);
-    return `
-      ${heading(title, 96, "#16a085")}
-      <div class="abs" style="left:${barX}px;top:${barY + 84}px;width:${barW}px;height:8px;background:#3a3e44;border-radius:4px;"></div>
-      ${steps.map((lbl, i) => {
-        const x = barX + i * (cellW + 26);
-        const isActive = i === Math.min(count - 1, 2);
-        const col = isActive ? "#e6c24c" : (i < 2 ? "#6da35c" : "#93b5d1");
-        return `
-          <div id="${pfx}_t${i}" class="abs anim-el" style="left:${x}px;top:${barY - 50}px;width:${cellW}px;display:flex;flex-direction:column;align-items:center;gap:22px;">
-            <div style="width:${cellW}px;height:150px;border-radius:20px;background:${isActive ? "#312e21" : "#2b2e33"};border:4px solid ${col};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;">
-              <div style="font-size:22px;font-weight:800;color:${col};">#${i}</div>
-              <div style="font-size:22px;font-weight:700;color:#f3f4f6;text-align:center;line-height:1.25;">${esc(clip(lbl, 22))}</div>
-            </div>
-            ${isActive ? `<div style="padding:10px 22px;border-radius:999px;background:#e6c24c;color:#1f2937;font-size:20px;font-weight:800;">CURSOR</div>` : `<div style="height:42px;"></div>`}
-          </div>`;
-      }).join("")}
-      <div id="${pfx}_note" class="abs anim-el" style="left:0;right:0;top:760px;display:flex;justify-content:center;">
-        <div style="background:#333333;border:2px solid #93b5d166;border-radius:16px;padding:20px 38px;font-size:26px;font-weight:600;color:#e5e7eb;max-width:1300px;text-align:center;">
-          ${esc(clip(sc.takeaway || title, 72))}
+        ${heading(title, stageTop + 65, "#66fcf1")}
+        <div id="${pfx}_center" class="abs anim-el glass-card" style="left:${cx - 140}px;top:${stageTop + 190}px;width:280px;height:160px;border-color:#66fcf1;gap:10px;">
+          ${networkHubSvg(76, "#66fcf1")}
+          <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(centerNode.label)}</div>
         </div>
-      </div>`;
-  }
-
-  if (arch === "comparison_split") {
-    const leftTitle = kps[0] || "Before";
-    const rightTitle = kps[1] || "After";
-    const leftSub = kps[2] || (nodes[0]?.label || "Single Path");
-    const rightSub = kps[3] || (nodes[2]?.label || "Scaled Path");
-    if (isVertical) {
-      return `
-        ${heading(title, stageTop + 70, "#16a085")}
-        <div id="${pfx}_left" class="abs anim-el vec-card" style="left:110px;right:110px;top:${stageTop + 260}px;height:380px;border-color:#e06d6d;background:#2d2525;gap:20px;">
-          <div class="pill" style="background:#e06d6d;padding:10px 28px;font-size:24px;">${esc(clip(leftTitle, 24))}</div>
-          ${serverStackSvg(104, 120, "#e06d6d")}
-          <div style="font-size:28px;font-weight:700;color:#f3f4f6;text-align:center;padding:0 24px;">${esc(clip(leftSub, 34))}</div>
-        </div>
-        <div id="${pfx}_right" class="abs anim-el vec-card" style="left:110px;right:110px;top:${stageTop + 700}px;height:380px;border-color:#6da35c;background:#242e25;gap:20px;">
-          <div class="pill" style="background:#6da35c;padding:10px 28px;font-size:24px;">${esc(clip(rightTitle, 24))}</div>
-          ${brokerSvg(104, 120, "#6da35c")}
-          <div style="font-size:28px;font-weight:700;color:#f3f4f6;text-align:center;padding:0 24px;">${esc(clip(rightSub, 34))}</div>
+        <div class="abs" style="left:100px;right:100px;top:${stageTop + 400}px;display:grid;grid-template-columns:1fr 1fr;gap:24px;">
+          ${spokes.map((nd, i) => `
+            <div id="${pfx}_n${i}" ${revealAttr(i + 1)} class="anim-el glass-card" style="padding:24px;border-color:${i % 2 === 0 ? "#66fcf1" : "#10b981"};gap:12px;">
+              ${techBadgeSvg(nd.label, i % 2 === 0 ? "#66fcf1" : "#10b981")}
+              <div style="font-size:26px;font-weight:800;color:#f8fafc;">${esc(nd.label)}</div>
+            </div>`).join("")}
         </div>`;
     }
-    return `
-      ${heading(title, 96, "#16a085")}
-      <div id="${pfx}_left" class="abs anim-el vec-card" style="left:180px;top:250px;width:690px;height:620px;border-width:4px;border-color:#e06d6d;background:#2c2525;gap:34px;padding:42px;">
-        <div class="pill" style="background:#e06d6d;padding:14px 36px;font-size:28px;">${esc(clip(leftTitle, 26))}</div>
-        ${serverStackSvg(160, 185, "#e06d6d")}
-        <div style="font-size:32px;font-weight:700;color:#f3f4f6;text-align:center;line-height:1.35;">${esc(clip(leftSub, 40))}</div>
-      </div>
-      <div id="${pfx}_vs" class="abs anim-el" style="left:${cx - 48}px;top:510px;width:96px;height:96px;border-radius:50%;background:#333333;border:4px solid #e6c24c;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;color:#e6c24c;">VS</div>
-      <div id="${pfx}_right" class="abs anim-el vec-card" style="left:1050px;top:250px;width:690px;height:620px;border-width:4px;border-color:#6da35c;background:#242e25;gap:34px;padding:42px;">
-        <div class="pill" style="background:#6da35c;padding:14px 36px;font-size:28px;">${esc(clip(rightTitle, 26))}</div>
-        ${brokerSvg(160, 185, "#6da35c")}
-        <div style="font-size:32px;font-weight:700;color:#f3f4f6;text-align:center;line-height:1.35;">${esc(clip(rightSub, 40))}</div>
-      </div>`;
-  }
 
-  if (arch === "outro_summary") {
-    const cards = kps.slice(0, 4);
-    const cols = isVertical ? 1 : 2;
-    const cardW = isVertical ? 840 : 680;
-    const cardH = isVertical ? 175 : 230;
-    const gapX = 56;
-    const gapY = isVertical ? 32 : 46;
-    const startX = Math.round((W - (cols * cardW + (cols - 1) * gapX)) / 2);
-    const startY = isVertical ? stageTop + 260 : 285;
-    const colors = ["#16a085", "#e6c24c", "#6da35c", "#93b5d1"];
+    const hubX = cx;
+    const hubY = 555;
+    const hubW = 290;
+    const hubH = 230;
+    const radiusX = 550;
+    const radiusY = 270;
+    const coords = spokes.map((_, i) => {
+      const angle = (-Math.PI / 2) + (i * 2 * Math.PI) / Math.max(1, count);
+      return {
+        x: Math.round(hubX + radiusX * Math.cos(angle)),
+        y: Math.round(hubY + radiusY * Math.sin(angle)),
+      };
+    });
+    const nodeW = 270;
+    const nodeH = 148;
     return `
-      ${heading(title || "Key Takeaways", isVertical ? stageTop + 70 : 96, "#6da35c")}
-      ${cards.map((lbl, i) => {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        const x = startX + col * (cardW + gapX);
-        const y = startY + row * (cardH + gapY);
-        const c = colors[i % 4];
+      ${heading(title, 78, "#66fcf1")}
+      <svg class="abs" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="inset:0;pointer-events:none;">
+        <ellipse class="flow-line" ${revealAttr(0)} cx="${hubX}" cy="${hubY}" rx="${radiusX - 120}" ry="${radiusY - 30}" stroke="#66fcf1" stroke-opacity="0.14" stroke-width="2" stroke-dasharray="6 10" fill="none"/>
+        ${coords.map((pt, i) => {
+          const stroke = i % 2 === 0 ? "#66fcf1" : "#10b981";
+          return `<line class="flow-line" ${revealAttr(i + 1)} x1="${hubX}" y1="${hubY}" x2="${pt.x}" y2="${pt.y}" stroke="${stroke}" stroke-width="3.5" stroke-dasharray="10 7"/>`;
+        }).join("")}
+      </svg>
+      <div id="${pfx}_center" ${revealAttr(0)} class="abs anim-el glass-card" style="left:${hubX - hubW / 2}px;top:${hubY - hubH / 2}px;width:${hubW}px;height:${hubH}px;border-width:3.5px;border-color:#66fcf1;box-shadow:0 0 42px rgba(102,252,241,0.2);gap:12px;">
+        ${networkHubSvg(106, "#66fcf1")}
+        <div style="font-size:34px;font-weight:900;color:#ffffff;">${esc(centerNode.label)}</div>
+      </div>
+      ${spokes.map((nd, i) => {
+        const pt = coords[i];
+        const col = i % 2 === 0 ? "#66fcf1" : "#10b981";
         return `
-          <div id="${pfx}_o${i}" class="abs anim-el" style="left:${x}px;top:${y}px;width:${cardW}px;height:${cardH}px;border-radius:24px;background:#2b2e33;border:4px solid ${c};display:flex;align-items:center;padding:0 38px;gap:28px;">
-            <div style="width:68px;height:68px;border-radius:50%;background:${c};color:#1f2937;font-size:34px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0;">✓</div>
-            <div style="font-size:${isVertical ? 30 : 32}px;font-weight:700;color:#f3f4f6;line-height:1.25;">${esc(clip(lbl, 34))}</div>
+          <div id="${pfx}_n${i}" ${revealAttr(i + 1)} class="abs anim-el glass-card" style="left:${pt.x - nodeW / 2}px;top:${pt.y - nodeH / 2}px;width:${nodeW}px;height:${nodeH}px;border-width:3px;border-color:${col};flex-direction:row;gap:18px;padding:0 24px;">
+            ${techBadgeSvg(nd.label, col)}
+            <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(nd.label)}</div>
           </div>`;
       }).join("")}`;
   }
 
-  // Default: "concept_pill_flow" (clean horizontal/vertical 3-stage ByteByteGo vector diagram)
-  const flowNodes = nodes.slice(0, 3);
-  const colors = ["#93b5d1", "#e6c24c", "#6da35c"];
-  const icons = [serverStackSvg(104, 120, "#93b5d1"), brokerSvg(104, 120, "#e6c24c"), consumerIconSvg(88, "#6da35c")];
-  if (isVertical) {
-    const cardW = 760;
-    const cardH = 225;
-    const x = Math.round((W - cardW) / 2);
-    const startY = stageTop + 235;
-    const gapY = 95;
-    return `
-      ${heading(title, stageTop + 70, "#16a085")}
-      ${flowNodes.map((nd, i) => {
-        const y = startY + i * (cardH + gapY);
-        const col = colors[i % 3];
-        return `
-          <div id="${pfx}_f${i}" class="abs anim-el vec-card" style="left:${x}px;top:${y}px;width:${cardW}px;height:${cardH}px;flex-direction:row;gap:28px;padding:0 38px;border-color:${col};">
-            ${icons[i % 3]}
-            <div style="flex:1;">
-              <div style="font-size:20px;font-weight:800;color:${col};letter-spacing:0.06em;">${esc(nd.sublabel || `STAGE 0${i + 1}`)}</div>
-              <div style="font-size:32px;font-weight:700;color:#f3f4f6;margin-top:8px;">${esc(clip(nd.label, 28))}</div>
+  // 6. SCALABILITY SHARD TREE (1 primary node branching into N shard/node boxes — zero [0..5] arrays)
+  if (arch === "partition_grid") {
+    const primary = nodes[0] || { label: "Cluster Router", sublabel: "" };
+    const shards = nodes.length > 1 ? nodes.slice(1) : kps.map((lbl) => ({ label: lbl, sublabel: "" }));
+    const count = Math.max(1, shards.length);
+    if (isVertical) {
+      return `
+        ${heading(title, stageTop + 65, "#10b981")}
+        <div id="${pfx}_root" ${revealAttr(0)} class="abs anim-el glass-card" style="left:${cx - 240}px;top:${stageTop + 195}px;width:480px;height:150px;border-color:#66fcf1;flex-direction:row;gap:18px;">
+          ${networkHubSvg(78, "#66fcf1")}
+          <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(primary.label)}</div>
+        </div>
+        ${shards.map((sh, i) => `
+          <div id="${pfx}_sh${i}" ${revealAttr(i + 1)} class="abs anim-el glass-card" style="left:110px;right:110px;top:${stageTop + 420 + i * 210}px;height:170px;border-color:#10b981;flex-direction:row;padding:0 32px;gap:24px;">
+            ${serverStackSvg(72, 84, "#10b981")}
+            <div>
+              <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(sh.label)}</div>
+              ${sh.sublabel ? `<div style="font-size:22px;font-weight:700;color:#66fcf1;margin-top:6px;">${esc(sh.sublabel)}</div>` : ""}
             </div>
-          </div>
-          ${i < flowNodes.length - 1 ? `<div class="abs anim-el" style="left:${cx - 24}px;top:${y + cardH + 22}px;font-size:48px;color:#16a085;font-weight:800;">↓</div>` : ""}`;
+          </div>`).join("")}`;
+    }
+
+    const rootW = 460;
+    const rootH = 168;
+    const rootX = Math.round(cx - rootW / 2);
+    const rootY = 235;
+    const shardW = Math.min(480, Math.floor((1560 - (count - 1) * 56) / count));
+    const shardH = 310;
+    const gap = 56;
+    const totalW = count * shardW + (count - 1) * gap;
+    const startX = Math.round((W - totalW) / 2);
+    const shardY = 560;
+    return `
+      ${heading(title, 84, "#10b981")}
+      <svg class="abs" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="inset:0;pointer-events:none;">
+        ${shards.map((_, i) => {
+          const sx = startX + i * (shardW + gap) + Math.round(shardW / 2);
+          const col = i % 2 === 0 ? "#66fcf1" : "#10b981";
+          return `<path class="flow-line" ${revealAttr(i + 1)} d="M ${cx} ${rootY + rootH} C ${cx} ${rootY + rootH + 85}, ${sx} ${shardY - 85}, ${sx} ${shardY}" stroke="${col}" stroke-width="3.5" fill="none" stroke-dasharray="10 7"/>`;
+        }).join("")}
+      </svg>
+      <div id="${pfx}_root" ${revealAttr(0)} class="abs anim-el glass-card" style="left:${rootX}px;top:${rootY}px;width:${rootW}px;height:${rootH}px;border-width:3px;border-color:#66fcf1;flex-direction:row;gap:22px;padding:0 30px;">
+        ${networkHubSvg(84, "#66fcf1")}
+        <div>
+          <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(primary.label)}</div>
+          ${primary.sublabel ? `<div style="font-size:18px;font-weight:700;color:#66fcf1;margin-top:4px;">${esc(primary.sublabel)}</div>` : ""}
+        </div>
+      </div>
+      ${shards.map((sh, i) => {
+        const x = startX + i * (shardW + gap);
+        const col = i % 2 === 0 ? "#10b981" : "#66fcf1";
+        return `
+          <div id="${pfx}_sh${i}" ${revealAttr(i + 1)} class="abs anim-el glass-card" style="left:${x}px;top:${shardY}px;width:${shardW}px;height:${shardH}px;border-width:3px;border-color:${col};gap:16px;padding:24px;">
+            ${serverStackSvg(88, 100, col)}
+            <div style="font-size:28px;font-weight:800;color:#f8fafc;text-align:center;">${esc(sh.label)}</div>
+            ${sh.sublabel ? `<div class="pill" style="background:rgba(102,252,241,0.12);border:1.5px solid ${col};color:${col};padding:8px 18px;font-size:19px;">${esc(sh.sublabel)}</div>` : ""}
+          </div>`;
       }).join("")}`;
   }
 
-  const cardW = 420;
-  const cardH = 345;
-  const gap = 140;
+  // 7. RELIABILITY TOPOLOGY (Primary Node -> Replica Nodes + Disk Snapshot below — zero CURSOR)
+  if (arch === "offset_timeline") {
+    const primary = nodes[0] || { label: "Primary Node", sublabel: "" };
+    const rest = nodes.slice(1);
+    const replicas = rest.filter((n) => !/disk|snapshot|aof|rdb|persist/i.test(n.label));
+    const diskNode = rest.find((n) => /disk|snapshot|aof|rdb|persist/i.test(n.label)) || (replicas.length < rest.length ? rest[rest.length - 1] : null);
+    const repList = replicas.length ? replicas : (rest.length ? [rest[0]] : []);
+
+    if (isVertical) {
+      return `
+        ${heading(title, stageTop + 65, "#10b981")}
+        <div id="${pfx}_pri" ${revealAttr(0)} class="abs anim-el glass-card" style="left:${cx - 250}px;top:${stageTop + 195}px;width:500px;height:185px;border-color:#66fcf1;flex-direction:row;gap:20px;">
+          ${serverStackSvg(76, 88, "#66fcf1")}
+          <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(primary.label)}</div>
+        </div>
+        ${repList.map((rp, i) => `
+          <div id="${pfx}_rep${i}" ${revealAttr(i + 1)} class="abs anim-el glass-card" style="left:110px;right:110px;top:${stageTop + 440 + i * 200}px;height:165px;border-color:#10b981;flex-direction:row;gap:20px;">
+            ${serverStackSvg(70, 80, "#10b981")}
+            <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(rp.label)}</div>
+          </div>`).join("")}
+        ${diskNode ? `
+          <div id="${pfx}_disk" ${revealAttr(repList.length + 1)} class="abs anim-el glass-card" style="left:110px;right:110px;top:${stageTop + 440 + repList.length * 200}px;height:165px;border-color:#38bdf8;flex-direction:row;gap:20px;">
+            ${diskDriveSvg(70, 78, "#38bdf8")}
+            <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(diskNode.label)}</div>
+          </div>` : ""}`;
+    }
+
+    const priX = 210;
+    const priY = 260;
+    const priW = 460;
+    const priH = 260;
+    const repX = 1040;
+    const repW = 540;
+    const repH = repList.length > 1 ? 155 : 220;
+    const repGap = 36;
+    const repStartY = repList.length > 1 ? 225 : 280;
+    const diskW = 520;
+    const diskH = 160;
+    const diskX = Math.round(priX + priW / 2 - diskW / 2);
+    const diskY = 675;
+
+    return `
+      ${heading(title, 84, "#10b981")}
+      <svg class="abs" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="inset:0;pointer-events:none;">
+        ${repList.map((_, i) => {
+          const ry = repStartY + i * (repH + repGap) + Math.round(repH / 2);
+          return `<path class="flow-line" ${revealAttr(i + 1)} d="M ${priX + priW} ${priY + Math.round(priH / 2)} C ${priX + priW + 150} ${priY + Math.round(priH / 2)}, ${repX - 150} ${ry}, ${repX} ${ry}" stroke="#10b981" stroke-width="4" fill="none" stroke-dasharray="10 7"/>`;
+        }).join("")}
+        ${diskNode ? `<line class="flow-line" ${revealAttr(repList.length + 1)} x1="${priX + Math.round(priW / 2)}" y1="${priY + priH}" x2="${priX + Math.round(priW / 2)}" y2="${diskY}" stroke="#66fcf1" stroke-width="4" stroke-dasharray="10 7"/>` : ""}
+      </svg>
+      <div id="${pfx}_pri" ${revealAttr(0)} class="abs anim-el glass-card" style="left:${priX}px;top:${priY}px;width:${priW}px;height:${priH}px;border-width:3.5px;border-color:#66fcf1;gap:16px;">
+        ${serverStackSvg(104, 116, "#66fcf1")}
+        <div style="font-size:32px;font-weight:800;color:#f8fafc;">${esc(primary.label)}</div>
+      </div>
+      ${repList.map((rp, i) => {
+        const y = repStartY + i * (repH + repGap);
+        return `
+          <div id="${pfx}_rep${i}" ${revealAttr(i + 1)} class="abs anim-el glass-card" style="left:${repX}px;top:${y}px;width:${repW}px;height:${repH}px;border-width:3px;border-color:#10b981;flex-direction:row;gap:24px;padding:0 34px;">
+            ${serverStackSvg(72, 82, "#10b981")}
+            <div>
+              <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(rp.label)}</div>
+              ${rp.sublabel ? `<div style="font-size:18px;font-weight:700;color:#10b981;margin-top:4px;">${esc(rp.sublabel)}</div>` : ""}
+            </div>
+          </div>`;
+      }).join("")}
+      ${diskNode ? `
+        <div id="${pfx}_disk" ${revealAttr(repList.length + 1)} class="abs anim-el glass-card" style="left:${diskX}px;top:${diskY}px;width:${diskW}px;height:${diskH}px;border-width:3px;border-color:#38bdf8;flex-direction:row;gap:22px;padding:0 34px;">
+          ${diskDriveSvg(76, 84, "#38bdf8")}
+          <div>
+            <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(diskNode.label)}</div>
+            ${diskNode.sublabel ? `<div style="font-size:18px;font-weight:700;color:#38bdf8;margin-top:4px;">${esc(diskNode.sublabel)}</div>` : ""}
+          </div>
+        </div>` : ""}`;
+  }
+
+  // 8. SINGLE CLEAN END SCREEN (Channel Logo + Subscribe CTA)
+  if (arch === "outro_summary") {
+    const ctaText = String(spec.outroCta || "Subscribe to Distributed Craft for more backend deep dives.").trim();
+    return `
+      <div id="${pfx}_endcard" class="abs anim-el" style="left:0;right:0;top:${isVertical ? stageTop + 290 : 255}px;display:flex;flex-direction:column;align-items:center;gap:34px;padding:0 80px;">
+        <div style="width:${isVertical ? 168 : 188}px;height:${isVertical ? 168 : 188}px;border-radius:50%;padding:6px;background:linear-gradient(135deg,#66fcf1 0%,#10b981 100%);box-shadow:0 0 56px rgba(102,252,241,0.32);">
+          <img src="assets/distributed_craft_logo.png" alt="Distributed Craft" style="width:100%;height:100%;border-radius:50%;object-fit:cover;background:#07080c;" onerror="this.style.display='none'" />
+        </div>
+        <div style="font-size:${isVertical ? 56 : 64}px;font-weight:900;letter-spacing:0.06em;color:#f8fafc;text-align:center;">${esc(title)}</div>
+        <div style="padding:${isVertical ? "20px 34px" : "22px 46px"};border-radius:999px;background:rgba(15,24,36,0.9);border:2.5px solid #66fcf1;box-shadow:0 16px 40px rgba(0,0,0,0.45);font-size:${isVertical ? 26 : 30}px;font-weight:700;color:#66fcf1;text-align:center;">
+          ${esc(ctaText)}
+        </div>
+      </div>`;
+  }
+
+  // 9. HORIZONTAL / VERTICAL FLOW PIPELINE (e.g. Request -> Event Loop -> Instant Response)
+  const flowNodes = nodes;
+  if (!flowNodes.length) return heading(title, 90, "#66fcf1");
+  const accents = ["#66fcf1", "#10b981", "#38bdf8"];
+
+  if (isVertical) {
+    const cardW = 780;
+    const cardH = 210;
+    const x = Math.round((W - cardW) / 2);
+    const startY = stageTop + 225;
+    const gapY = 90;
+    return `
+      ${heading(title, stageTop + 65, "#66fcf1")}
+      ${flowNodes.map((nd, i) => {
+        const y = startY + i * (cardH + gapY);
+        const col = accents[i % accents.length];
+        return `
+          <div id="${pfx}_f${i}" ${revealAttr(i)} class="abs anim-el glass-card" style="left:${x}px;top:${y}px;width:${cardW}px;height:${cardH}px;flex-direction:row;gap:26px;padding:0 38px;border-color:${col};">
+            ${useCaseIconSvg(nd.label, col)}
+            <div style="flex:1;">
+              ${nd.sublabel ? `<div style="font-size:18px;font-weight:800;color:${col};letter-spacing:0.06em;">${esc(nd.sublabel)}</div>` : ""}
+              <div style="font-size:32px;font-weight:800;color:#f8fafc;margin-top:4px;">${esc(nd.label)}</div>
+            </div>
+          </div>
+          ${i < flowNodes.length - 1 ? `<div class="abs anim-el" style="left:${cx - 18}px;top:${y + cardH + 18}px;font-size:42px;color:#10b981;font-weight:900;">↓</div>` : ""}`;
+      }).join("")}`;
+  }
+
+  const cardW = Math.min(430, Math.floor((1580 - Math.max(0, flowNodes.length - 1) * 130) / flowNodes.length));
+  const cardH = 340;
+  const gap = 130;
   const totalW = flowNodes.length * cardW + Math.max(0, flowNodes.length - 1) * gap;
   const startX = Math.round((W - totalW) / 2);
-  const cardY = 345;
+  const cardY = 355;
   return `
-    ${heading(title, 96, "#16a085")}
+    ${heading(title, 90, "#66fcf1")}
     <svg class="abs" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="inset:0;pointer-events:none;">
       ${flowNodes.slice(0, -1).map((_, i) => {
         const x1 = startX + i * (cardW + gap) + cardW + 8;
-        const x2 = x1 + gap - 16;
+        const x2 = x1 + gap - 18;
         const ym = cardY + Math.round(cardH / 2);
-        return `
-          <line x1="${x1}" y1="${ym}" x2="${x2}" y2="${ym}" stroke="#16a085" stroke-width="6" stroke-linecap="round"/>
-          <polygon points="${x2},${ym} ${x2 - 22},${ym - 14} ${x2 - 22},${ym + 14}" fill="#16a085"/>`;
+        return `<g class="flow-line" ${revealAttr(i + 1)}>
+          <line x1="${x1}" y1="${ym}" x2="${x2 - 10}" y2="${ym}" stroke="#10b981" stroke-width="5" stroke-linecap="round"/>
+          <polygon points="${x2},${ym} ${x2 - 20},${ym - 13} ${x2 - 20},${ym + 13}" fill="#10b981"/>
+        </g>`;
       }).join("")}
     </svg>
     ${flowNodes.map((nd, i) => {
       const x = startX + i * (cardW + gap);
-      const col = colors[i % 3];
+      const col = accents[i % accents.length];
       return `
-        <div id="${pfx}_f${i}" class="abs anim-el vec-card" style="left:${x}px;top:${cardY}px;width:${cardW}px;height:${cardH}px;border-width:4px;border-color:${col};gap:18px;padding:30px;">
-          ${icons[i % 3]}
-          <div style="font-size:20px;font-weight:800;color:${col};letter-spacing:0.06em;">${esc(nd.sublabel || `STAGE 0${i + 1}`)}</div>
-          <div class="node-label" style="font-size:28px;color:#f3f4f6;">${esc(clip(nd.label, 24))}</div>
+        <div id="${pfx}_f${i}" ${revealAttr(i)} class="abs anim-el glass-card" style="left:${x}px;top:${cardY}px;width:${cardW}px;height:${cardH}px;border-width:3px;border-color:${col};gap:18px;padding:28px;">
+          ${useCaseIconSvg(nd.label, col)}
+          ${nd.sublabel ? `<div style="font-size:18px;font-weight:800;color:${col};letter-spacing:0.06em;">${esc(nd.sublabel)}</div>` : ""}
+          <div style="font-size:30px;font-weight:800;color:#f8fafc;text-align:center;line-height:1.25;">${esc(nd.label)}</div>
         </div>`;
     }).join("")}
-    ${sc.takeaway ? `<div id="${pfx}_tk" class="abs anim-el" style="left:0;right:0;top:765px;display:flex;justify-content:center;"><div style="background:#333333;border:2px solid #16a08577;border-radius:16px;padding:18px 36px;font-size:25px;font-weight:600;color:#e5e7eb;max-width:1360px;text-align:center;">${esc(clip(sc.takeaway, 72))}</div></div>` : ""}`;
+    ${sc.takeaway ? `<div id="${pfx}_tk" class="abs anim-el" style="left:0;right:0;top:770px;display:flex;justify-content:center;"><div class="glass-card" style="border-radius:16px;padding:18px 36px;font-size:24px;font-weight:600;color:#e2e8f0;max-width:1280px;text-align:center;height:auto;">${esc(sc.takeaway)}</div></div>` : ""}`;
 }
 
 function buildHtml(spec, hasAudio, hasLogo) {
@@ -512,6 +692,11 @@ function buildHtml(spec, hasAudio, hasLogo) {
   const captions = Array.isArray(spec.captions) ? spec.captions : [];
   const showHud = Boolean(spec.showHud);
   const showCaptions = Boolean(spec.showCaptions);
+  const lastIsOutro = scenes.length > 0 && scenes[scenes.length - 1]?.archetype === "outro_summary";
+  const showWatermark = spec.showWatermark !== false && hasLogo && !(scenes.length === 1 && lastIsOutro);
+  const watermarkDur = lastIsOutro && scenes.length > 1
+    ? Math.max(0.5, Number(scenes[scenes.length - 1].startSec || totalDur) - 0.15)
+    : totalDur;
 
   let sceneMarkup = "";
   let sceneAnimJs = "";
@@ -519,8 +704,12 @@ function buildHtml(spec, hasAudio, hasLogo) {
   scenes.forEach((sc, sIdx) => {
     const start = Number(sc.startSec || 0);
     const dur = Math.max(1.0, Number(sc.durationSec || totalDur));
+    const spStart = Number(sc.speechStartSec || start + 0.15);
+    const spEnd = Number(sc.speechEndSec || start + dur - 0.5);
+    const isLast = sIdx === scenes.length - 1;
     const innerId = `scene_${sIdx}_inner`;
-    const endFadeAt = Math.max(start + 0.4, start + dur - 0.30);
+    const endFadeAt = isLast ? Math.max(spEnd + 0.6, start + dur - 0.9) : Math.max(start + 0.4, start + dur - 0.25);
+    const fadeDur = isLast ? 0.85 : 0.22;
 
     sceneMarkup += `
       <div id="scene_${sIdx}" class="clip scene-layer" data-start="${start.toFixed(3)}" data-duration="${dur.toFixed(3)}" data-track-index="1">
@@ -530,9 +719,9 @@ function buildHtml(spec, hasAudio, hasLogo) {
       </div>`;
 
     sceneAnimJs += `
-      tl.fromTo("#${innerId}", { opacity: 0 }, { opacity: 1, duration: 0.28, ease: "power2.out" }, ${start.toFixed(3)});
-      tl.fromTo("#${innerId} .anim-el", { opacity: 0, y: 20, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.46, stagger: 0.14, ease: "power3.out" }, ${(start + 0.08).toFixed(3)});
-      tl.to("#${innerId}", { opacity: 0, duration: 0.24, ease: "power2.in" }, ${endFadeAt.toFixed(3)});
+      tl.fromTo("#${innerId}", { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, ${start.toFixed(3)});
+      scheduleSceneEls("#${innerId}", ${start.toFixed(3)}, ${spStart.toFixed(3)}, ${spEnd.toFixed(3)});
+      tl.to("#${innerId}", { opacity: 0, duration: ${fadeDur.toFixed(2)}, ease: "power2.in" }, ${endFadeAt.toFixed(3)});
     `;
   });
 
@@ -545,7 +734,7 @@ function buildHtml(spec, hasAudio, hasLogo) {
       const cDur = Math.max(0.5, cEnd - cStart);
       captionMarkup += `
         <div id="cap_${cIdx}" class="clip cap-item" data-start="${cStart.toFixed(3)}" data-duration="${cDur.toFixed(3)}" data-track-index="3">
-          <div id="cap_${cIdx}_inner" class="cap-box">${esc(clip(cap.text, 120))}</div>
+          <div id="cap_${cIdx}_inner" class="cap-box">${esc(cap.text)}</div>
         </div>`;
       captionAnimJs += `
         tl.fromTo("#cap_${cIdx}_inner", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.18, ease: "power2.out" }, ${cStart.toFixed(3)});
@@ -560,12 +749,18 @@ function buildHtml(spec, hasAudio, hasLogo) {
 
   const hudMarkup = showHud
     ? `<header id="hud_top" class="clip hud-header" data-start="0" data-duration="${totalDur.toFixed(3)}" data-track-index="0">
-         <div class="hud-badge">${esc(spec.badge || "EXPLAINER")}</div>
+         <div class="hud-badge">${esc(spec.badge || "SYSTEM DESIGN")}</div>
        </header>`
     : "";
 
-  const logoMarkup = hasLogo
-    ? `<img src="assets/craftstudio_logo.png" alt="CraftStudio" style="position:absolute;right:26px;bottom:22px;width:38px;height:38px;border-radius:50%;opacity:0.72;z-index:35;object-fit:cover;" />`
+  const logoMarkup = showWatermark
+    ? `<div id="dc_corner_logo" class="clip logo-badge-wrap" data-start="0" data-duration="${watermarkDur.toFixed(3)}" data-track-index="4">
+         <img src="assets/distributed_craft_logo.png" alt="Distributed Craft" class="logo-badge" />
+       </div>`
+    : "";
+
+  const logoFadeJs = showWatermark && lastIsOutro && scenes.length > 1
+    ? `tl.to("#dc_corner_logo", { opacity: 0, duration: 0.25, ease: "power2.in" }, ${Math.max(0, watermarkDur - 0.25).toFixed(3)});`
     : "";
 
   return `<!doctype html>
@@ -576,16 +771,12 @@ function buildHtml(spec, hasAudio, hasLogo) {
     <script src="assets/gsap.min.js"></script>
     <style>
       :root {
-        --bg: #212121;
-        --card: #333333;
-        --teal: #16a085;
-        --sage: #6da35c;
-        --gold: #e6c24c;
-        --blue: #93b5d1;
-        --coral: #e06d6d;
-        --ink: #f3f4f6;
-        --muted: #9ca3af;
-        --font-ui: "Noto Sans", "Liberation Sans", "DejaVu Sans", sans-serif;
+        --bg: #07080c;
+        --cyan: #66fcf1;
+        --emerald: #10b981;
+        --ink: #f8fafc;
+        --muted: #94a3b8;
+        --font-ui: "Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans", sans-serif;
       }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body {
@@ -614,6 +805,24 @@ function buildHtml(spec, hasAudio, hasLogo) {
         inset: 0;
         z-index: 10;
       }
+      .anim-el, .flow-line { opacity: 0; }
+      .logo-badge-wrap {
+        position: absolute;
+        right: 28px;
+        bottom: 24px;
+        z-index: 80;
+        pointer-events: none;
+      }
+      .logo-badge {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 1.5px solid rgba(102, 252, 241, 0.45);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+        opacity: 0.86;
+        display: block;
+      }
       .abs { position: absolute; }
       .pill {
         display: inline-flex;
@@ -621,80 +830,61 @@ function buildHtml(spec, hasAudio, hasLogo) {
         justify-content: center;
         border-radius: 999px;
         font-weight: 700;
-        color: #ffffff;
+        color: #f8fafc;
         white-space: nowrap;
       }
       .scene-pill-title {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: ${isVertical ? "14px 36px" : "15px 42px"};
+        padding: ${isVertical ? "14px 36px" : "15px 44px"};
         border-radius: 999px;
-        color: #ffffff;
-        font-size: ${isVertical ? 34 : 38}px;
+        background: rgba(13, 20, 31, 0.88);
+        border: 2.5px solid #66fcf1;
+        box-shadow: 0 0 28px rgba(102, 252, 241, 0.16);
+        color: #f8fafc;
+        font-size: ${isVertical ? 32 : 36}px;
         font-weight: 800;
-        letter-spacing: -0.01em;
+        letter-spacing: 0.05em;
         white-space: nowrap;
       }
-      .vec-card {
-        border-radius: 26px;
-        background: #2b2e33;
-        border: 3.5px solid #93b5d1;
+      .glass-card {
+        border-radius: 24px;
+        background: rgba(14, 20, 31, 0.80);
+        backdrop-filter: blur(14px);
+        border: 2.5px solid rgba(102, 252, 241, 0.55);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        padding: 18px;
-      }
-      .node-label {
-        font-size: 26px;
-        font-weight: 700;
-        color: #e5e7eb;
-        text-align: center;
-        margin-top: 8px;
-        line-height: 1.25;
-      }
-      .rm-card { display: flex; flex-direction: column; }
-      .rm-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-      .rm-num {
-        width: 52px; height: 52px; border-radius: 50%;
-        background: var(--teal); color: #ffffff;
-        font-size: 25px; font-weight: 800;
-        display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-      }
-      .rm-pill {
-        flex: 1; height: 52px; border-radius: 999px;
-        color: #ffffff; font-size: 22px; font-weight: 700;
-        display: flex; align-items: center; padding: 0 22px; white-space: nowrap; overflow: hidden;
-      }
-      .rm-body {
-        width: 100%; border-radius: 20px; background: #2b2e33; border: 3px solid #16a08566;
+        padding: 20px;
       }
       .hud-header {
-        position: absolute; left: 0; right: 0; top: ${isVertical ? 140 : 48}px;
+        position: absolute; left: 0; right: 0; top: ${isVertical ? 120 : 42}px;
         display: flex; justify-content: center; z-index: 25;
       }
       .hud-badge {
         padding: 10px 26px; border-radius: 999px;
-        background: #2b2e33; border: 2px solid #16a085;
-        color: #e5e7eb; font-size: 22px; font-weight: 800; letter-spacing: 0.06em;
+        background: rgba(14, 20, 31, 0.88); border: 2px solid #10b981;
+        color: #66fcf1; font-size: 21px; font-weight: 800; letter-spacing: 0.08em;
       }
       .caption-host {
-        position: absolute; left: 0; right: 0; bottom: ${isVertical ? 220 : 48}px;
+        position: absolute; left: 0; right: 0; bottom: ${isVertical ? 200 : 48}px;
         display: flex; justify-content: center; pointer-events: none; z-index: 40;
       }
       .cap-item { display: flex; justify-content: center; width: 100%; }
       .cap-box {
         max-width: ${Math.round(W * 0.80)}px; padding: 14px 28px; border-radius: 14px;
-        background: rgba(20, 20, 22, 0.90); border: 1.5px solid rgba(255, 255, 255, 0.16);
-        color: #f3f4f6; font-size: ${isVertical ? 28 : 24}px; font-weight: 700;
+        background: rgba(7, 8, 12, 0.90); border: 1.5px solid rgba(102, 252, 241, 0.25);
+        color: #f8fafc; font-size: ${isVertical ? 28 : 24}px; font-weight: 700;
         line-height: 1.32; text-align: center;
       }
     </style>
   </head>
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-duration="${totalDur.toFixed(3)}" data-width="${W}" data-height="${H}" data-fps="${fps}">
-      ${bgWaveSvg(W, H)}
+      ${bgGridSvg(W, H)}
       ${hudMarkup}
       <div id="scenes_host" data-track-kind="graphics">
         ${sceneMarkup}
@@ -706,8 +896,38 @@ function buildHtml(spec, hasAudio, hasLogo) {
     <script>
       window.__timelines = window.__timelines || {};
       const tl = gsap.timeline({ paused: true });
+
+      function scheduleSceneEls(sel, start, spStart, spEnd) {
+        const els = Array.from(document.querySelectorAll(sel + " .anim-el"));
+        const lines = Array.from(document.querySelectorAll(sel + " .flow-line"));
+        const span = Math.max(0.8, Math.min(3.4, (spEnd - spStart) * 0.45));
+        let unpinnedIdx = 0;
+        const unpinnedCount = els.filter((el) => !el.dataset.revealAt && !el.id.endsWith("_hdr")).length;
+        els.forEach((el) => {
+          let at = start + 0.04;
+          if (el.id.endsWith("_hdr")) {
+            at = start + 0.02;
+          } else if (el.dataset.revealAt) {
+            at = Math.max(start + 0.04, Number(el.dataset.revealAt));
+          } else {
+            const frac = unpinnedCount > 1 ? unpinnedIdx / unpinnedCount : 0;
+            at = spStart + 0.06 + frac * span;
+            unpinnedIdx += 1;
+          }
+          tl.fromTo(el, { opacity: 0, y: 16, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.36, ease: "power3.out" }, at);
+        });
+        lines.forEach((ln, idx) => {
+          const lineAt = ln.dataset.revealAt
+            ? Math.max(start + 0.04, Number(ln.dataset.revealAt) - 0.04)
+            : (spStart + 0.10 + idx * 0.20);
+          tl.fromTo(ln, { opacity: 0 }, { opacity: 0.92, duration: 0.32, ease: "power2.out" }, lineAt);
+          tl.to(ln, { strokeDashoffset: -36, duration: Math.max(1.0, spEnd - lineAt), ease: "none" }, lineAt);
+        });
+      }
+
       ${sceneAnimJs}
       ${captionAnimJs}
+      ${logoFadeJs}
       window.__timelines["main"] = tl;
       tl.seek(0);
     </script>
@@ -737,10 +957,10 @@ function main() {
   }
 
   let hasLogo = false;
-  const fallbackLogo = path.resolve(__dirname, "..", "..", "static", "craftstudio_logo.png");
+  const fallbackLogo = path.resolve(__dirname, "..", "..", "static", "distributed_craft_logo.png");
   const logoSrc = spec.logoPath && fs.existsSync(spec.logoPath) ? spec.logoPath : (fs.existsSync(fallbackLogo) ? fallbackLogo : "");
   if (logoSrc) {
-    fs.copyFileSync(logoSrc, path.join(assetsDir, "craftstudio_logo.png"));
+    fs.copyFileSync(logoSrc, path.join(assetsDir, "distributed_craft_logo.png"));
     hasLogo = true;
   }
 

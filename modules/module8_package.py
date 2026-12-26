@@ -109,6 +109,16 @@ def module8_package(req: PackageReq, x_user_token: Optional[str] = Header(defaul
         })
         save_history(hist)
 
+    v16 = f"/projects/{req.slug}/{req.slug}_youtube_16x9.mp4" if os.path.exists(os.path.join(pdir, f"{req.slug}_youtube_16x9.mp4")) else ""
+    v9 = f"/projects/{req.slug}/{req.slug}_reels_9x16.mp4" if os.path.exists(os.path.join(pdir, f"{req.slug}_reels_9x16.mp4")) else ""
+    vfixed = f"/projects/{req.slug}/{req.slug}_fixed.mp4" if os.path.exists(os.path.join(pdir, f"{req.slug}_fixed.mp4")) else ""
+    v_best = vfixed or v16 or v9
+    if not v_best and os.path.isdir(pdir):
+        for fn in sorted(os.listdir(pdir)):
+            if fn.endswith(".mp4") and not fn.startswith("_"):
+                v_best = f"/projects/{req.slug}/{fn}"
+                break
+
     res = {
         "slug": req.slug,
         "youtube_title": plan.get("youtube_title"),
@@ -118,12 +128,15 @@ def module8_package(req: PackageReq, x_user_token: Optional[str] = Header(defaul
         "chapters_txt": chapters_txt,
         "magic_shorts": plan.get("magic_shorts") or [],
         "packaging_lab": plan.get("packaging_lab"),
+        "video_16x9": v16,
+        "video_9x16": v9,
+        "video_fixed": vfixed,
+        "video_preview_url": v_best,
         "export_zip_url": f"/api/module8/export/{req.slug}",
         "history": load_history(),
     }
     log_activity(x_user_token, "module8_package", "package_approve" if req.approve else "package_preview", topic_or_context=plan.get("topic", req.slug), slug=req.slug, payload=res)
     if req.approve:
-        v16 = f"/projects/{req.slug}/{req.slug}_youtube_16x9.mp4"
         upsert_project_state(
             x_user_token,
             slug=req.slug,
@@ -131,7 +144,7 @@ def module8_package(req: PackageReq, x_user_token: Optional[str] = Header(defaul
             status="live",
             last_module="module8_package",
             last_action="published_live",
-            video_url=v16 if os.path.exists(os.path.join(pdir, f"{req.slug}_youtube_16x9.mp4")) else "",
+            video_url=v_best,
         )
     return res
 

@@ -1,12 +1,17 @@
-"""Unified engine-agnostic scene JSON schema & adapter helpers for CraftStudio.
+"""Unified engine-agnostic scene JSON schema, strict validation & copy rules for CraftStudio.
 
 Supports parallel rendering across:
-  - "hyperframes" (default; HTML/CSS + GSAP + HyperFrames CLI headless MP4 renderer)
+  - "hyperframes" (HTML/CSS + GSAP + HyperFrames CLI headless MP4 renderer)
   - "revideo"     (TypeScript makeScene2D + headless @revideo/renderer MP4)
 """
+import logging
 import os
 import re
 from typing import Any, Optional
+
+from core.config import LOGO_CIRC
+
+logger = logging.getLogger(__name__)
 
 CANONICAL_RENDER_ENGINES = ("hyperframes", "revideo")
 
@@ -23,8 +28,13 @@ BYTEBYTEGO_ARCHETYPES = (
 )
 
 _ACCENTS = ("#66fcf1", "#10b981", "#38bdf8", "#f59e0b")
-_CRAFTSTUDIO_LOGO = os.path.abspath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "static", "craftstudio_logo.png")
+_DISTRIBUTED_CRAFT_LOGO = LOGO_CIRC if os.path.exists(LOGO_CIRC) else os.path.abspath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "static", "distributed_craft_logo.png")
+)
+
+_PLACEHOLDER_RE = re.compile(
+    r"(?:^|\b)(?:stage\s*\d+|cursor|payload|header|meta)(?:\b|$)|\[\s*\d+\s*\]",
+    re.IGNORECASE,
 )
 
 
@@ -40,41 +50,82 @@ def normalize_render_engine(engine: Optional[str]) -> str:
     return raw
 
 
+def _content_words(text: str) -> list[str]:
+    return [w for w in text.split() if w not in ("->", "→", "&", "/", "•", "-")]
+
+
+def cap_label_words(text: Any, max_words: int = 5) -> str:
+    """Trim diagram/card text to a crisp 3-5 content-word label with zero truncation ellipses."""
+    cleaned = re.sub(r"[…\.]{2,}", "", str(text or "")).strip(" -•:.,;")
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    if not cleaned:
+        return ""
+    tokens = cleaned.split()
+    kept: list[str] = []
+    content_count = 0
+    for tok in tokens:
+        is_conn = tok in ("->", "→", "&", "/", "•", "-")
+        if not is_conn:
+            if content_count >= max_words:
+                break
+            content_count += 1
+        kept.append(tok)
+    return " ".join(kept).strip(" ,;:-")
+
+
+def _is_placeholder_text(text: str) -> bool:
+    s = (text or "").strip()
+    if not s:
+        return False
+    if s.upper() == "KEY":
+        return True
+    return bool(_PLACEHOLDER_RE.search(s))
+
+
+def _dedupe_labels(items: list[str], max_items: int = 8, max_words: int = 5) -> list[str]:
+    """Deduplicate non-empty labels case-insensitively and drop any banned placeholder strings."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in items:
+        label = cap_label_words(raw, max_words=max_words)
+        if not label or _is_placeholder_text(label):
+            continue
+        norm = re.sub(r"[^a-z0-9]+", "", label.lower())
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        out.append(label)
+        if len(out) >= max_items:
+            break
+    return out
+
+
 def _clean_key_points(scene: dict, fallback_title: str = "") -> list[str]:
-    """Extract up to 6 concise, non-empty diagram labels strictly from scene JSON fields."""
-    pts: list[str] = []
+    """Extract explicit, deduplicated 3-5 word labels strictly from key_points/nodes (never inject narration)."""
+    raw_items: list[str] = []
     for raw in (scene.get("key_points") or scene.get("keyPoints") or []):
         if isinstance(raw, dict):
             txt = str(raw.get("label") or raw.get("title") or raw.get("text") or "").strip()
         else:
             txt = str(raw or "").strip()
-        txt = re.sub(r"\s+", " ", txt).strip(" -•:")
-        if txt and txt not in pts:
-            pts.append(txt[:48])
-        if len(pts) >= 6:
-            break
+        if txt:
+            raw_items.append(txt)
 
-    if len(pts) < 3:
-        nar_clauses = [
-            s.strip(" .,:;-")
-            for s in re.split(r"[,.;:\n]+", str(scene.get("narration") or scene.get("caption") or ""))
-            if len(s.strip()) >= 6
-        ]
-        for cl in nar_clauses:
-            words = cl.split()[:4]
-            label = " ".join(words).strip()
-            if label and label not in pts:
-                pts.append(label[:48])
-            if len(pts) >= 4:
-                break
+    if not raw_items and isinstance(scene.get("nodes"), list):
+        for nd in scene["nodes"]:
+            if isinstance(nd, dict) and nd.get("label"):
+                raw_items.append(str(nd["label"]))
 
+    pts = _dedupe_labels(raw_items, max_items=8, max_words=5)
     if not pts and fallback_title:
-        pts.append(fallback_title[:48])
-    return pts[:6]
+        fb = cap_label_words(fallback_title, max_words=5)
+        if fb and not _is_placeholder_text(fb):
+            pts = [fb]
+    return pts
 
 
 def select_archetype(scene: dict, idx: int, total: int, prev_archetype: str = "") -> str:
-    """Pick a clean visual archetype for a scene without repeating consecutive layouts."""
+    """Pick a clean visual archetype without repeating consecutive layouts."""
     explicit = str(scene.get("archetype") or "").strip().lower()
     if explicit in BYTEBYTEGO_ARCHETYPES:
         return explicit
@@ -82,32 +133,34 @@ def select_archetype(scene: dict, idx: int, total: int, prev_archetype: str = ""
     text = f"{scene.get('scene_title') or scene.get('title') or ''} {scene.get('narration') or ''}".lower()
     candidates: list[str] = []
 
-    if idx == 0 and total >= 2:
-        candidates.append("intro_hero")
-    if idx == total - 1 and total >= 4:
+    if idx == total - 1 and total >= 3:
         candidates.append("outro_summary")
-
-    if any(k in text for k in ("roadmap", "agenda", "overview", "recap", "use case", "essentials", "steps")):
-        candidates.append("roadmap")
-    if any(k in text for k in ("anatomy", "structure", "format", "layer", "header", "payload", "inside")):
-        candidates.append("stacked_anatomy")
-    if any(k in text for k in ("partition", "shard", "bucket", "parallel", "queue", "pool", "worker", "group")):
-        candidates.append("partition_grid")
-    if any(k in text for k in ("offset", "timeline", "checkpoint", "retention", "window", "token", "sequence", "log")):
-        candidates.append("offset_timeline")
-    if any(k in text for k in (" vs ", "versus", "compare", "before", "after", "replace", "failover", "replica", "limit", "bottleneck")):
+    if idx == 0 and total >= 2 and any(k in text for k in ("vs", "flip", "slow", "fast", "compare", "disk")):
         candidates.append("comparison_split")
-    if any(k in text for k in ("cluster", "hub", "broker", "router", "gateway", "mesh", "node", "central")):
+    elif idx == 0 and total >= 2:
+        candidates.append("intro_hero")
+
+    if any(k in text for k in (" vs ", "versus", "compare", "before", "after", "flips", "disk")):
+        candidates.append("comparison_split")
+    if any(k in text for k in ("anatomy", "structure", "format", "key-value", "string", "hash", "sorted set")):
+        candidates.append("stacked_anatomy")
+    if any(k in text for k in ("use case", "roadmap", "agenda", "caching", "session", "leaderboard")):
+        candidates.append("roadmap")
+    if any(k in text for k in ("ecosystem", "libraries", "cluster", "hub", "broker", "router", "python", "node")):
         candidates.append("cluster_hub")
+    if any(k in text for k in ("scal", "shard", "partition", "bucket", "split", "worker")):
+        candidates.append("partition_grid")
+    if any(k in text for k in ("reliab", "replica", "failover", "persistence", "snapshot", "checkpoint")):
+        candidates.append("offset_timeline")
 
     rotation = [
+        "comparison_split",
+        "stacked_anatomy",
+        "roadmap",
         "concept_pill_flow",
         "cluster_hub",
-        "stacked_anatomy",
         "partition_grid",
         "offset_timeline",
-        "comparison_split",
-        "roadmap",
     ]
     candidates.extend([rotation[(idx + j) % len(rotation)] for j in range(len(rotation))])
 
@@ -117,61 +170,174 @@ def select_archetype(scene: dict, idx: int, total: int, prev_archetype: str = ""
     return "concept_pill_flow"
 
 
-def _extract_generic_nodes(scene: dict, fallback_topic: str) -> tuple[list[dict], list[list[int]]]:
-    """Derive 3 non-hardcoded pipeline/architecture nodes strictly from scene JSON fields."""
+def _extract_generic_nodes(scene: dict) -> tuple[list[dict], list[list[int]]]:
+    """Extract only explicit, deduplicated diagram nodes from scene JSON (never pad placeholders)."""
     raw_nodes = scene.get("nodes")
-    if isinstance(raw_nodes, list) and len(raw_nodes) >= 2:
-        nodes = []
-        for idx, nd in enumerate(raw_nodes[:4]):
+    if isinstance(raw_nodes, list) and raw_nodes:
+        nodes: list[dict] = []
+        seen: set[str] = set()
+        for idx, nd in enumerate(raw_nodes[:8]):
+            if not isinstance(nd, dict):
+                continue
+            label = cap_label_words(nd.get("label") or "", max_words=5)
+            if not label or _is_placeholder_text(label):
+                continue
+            norm = re.sub(r"[^a-z0-9]+", "", label.lower())
+            if not norm or norm in seen:
+                continue
+            seen.add(norm)
+            sub = cap_label_words(nd.get("sublabel") or nd.get("sub") or "", max_words=5)
+            if _is_placeholder_text(sub):
+                sub = ""
             nodes.append({
-                "id": str(nd.get("id") or f"n{idx + 1}"),
-                "label": str(nd.get("label") or f"Stage {idx + 1}")[:24],
-                "sublabel": str(nd.get("sublabel") or nd.get("sub") or "ACTIVE")[:24],
+                "id": str(nd.get("id") or f"n{len(nodes) + 1}"),
+                "label": label,
+                "sublabel": sub,
                 "accent": str(nd.get("accent") or nd.get("color") or _ACCENTS[idx % len(_ACCENTS)]),
             })
         raw_edges = scene.get("edges")
         if isinstance(raw_edges, list) and raw_edges:
-            edges = [[int(e[0]), int(e[1])] for e in raw_edges if isinstance(e, (list, tuple)) and len(e) == 2]
+            edges = [
+                [int(e[0]), int(e[1])]
+                for e in raw_edges
+                if isinstance(e, (list, tuple)) and len(e) == 2
+                and 0 <= int(e[0]) < len(nodes) and 0 <= int(e[1]) < len(nodes)
+            ]
         else:
-            edges = [[i, i + 1] for i in range(len(nodes) - 1)]
+            edges = [[i, i + 1] for i in range(max(0, len(nodes) - 1))]
         return nodes, edges
 
-    # Build strictly from scene key_points / title / narration keywords — never domain-hardcoded
-    pts = [str(p).strip() for p in (scene.get("key_points") or scene.get("keyPoints") or []) if str(p).strip()]
-    if len(pts) < 3:
-        nar_clauses = [
-            s.strip(" .,:;-")
-            for s in re.split(r"[,.;:\n]+", str(scene.get("narration") or ""))
-            if len(s.strip()) >= 4
-        ]
-        for cl in nar_clauses:
-            words = cl.split()[:3]
-            label = " ".join(words)
-            if label and label not in pts:
-                pts.append(label)
-            if len(pts) >= 3:
-                break
-
-    base_title = str(scene.get("scene_title") or scene.get("title") or fallback_topic or "Component").strip()
-    defaults = [
-        base_title[:22],
-        "Process Step",
-        "Verified Output",
-    ]
-    labels = [(pts[i] if i < len(pts) else defaults[i])[:22] for i in range(3)]
-    sublabels = ["STAGE 01", "STAGE 02", "STAGE 03"]
-
+    pts = _clean_key_points(scene)
     nodes = [
         {
             "id": f"node_{i + 1}",
-            "label": labels[i],
-            "sublabel": sublabels[i],
+            "label": lbl,
+            "sublabel": "",
             "accent": _ACCENTS[i % len(_ACCENTS)],
         }
-        for i in range(3)
+        for i, lbl in enumerate(pts[:8])
     ]
-    edges = [[0, 1], [1, 2]]
+    edges = [[i, i + 1] for i in range(max(0, len(nodes) - 1))]
     return nodes, edges
+
+
+def compute_word_reveal_times(
+    narration: str,
+    labels: list[str],
+    speech_start: float,
+    speech_end: float,
+    *,
+    strict_word_timing: bool = False,
+) -> list[float]:
+    """Compute crisp progressive reveal timestamps anchored immediately at slide entry."""
+    if not labels:
+        return []
+    span = max(0.8, float(speech_end) - float(speech_start))
+    # First element ALWAYS anchors immediately so the slide never starts empty
+    first_t = round(speech_start + 0.06, 3)
+    if len(labels) == 1:
+        return [first_t]
+
+    words = re.findall(r"[a-z0-9.+#/-]+", (narration or "").lower())
+    n_words = max(1, len(words))
+    # Non-list slides finish building within the first ~45% of speech (max 3.4s) so diagrams never lag behind
+    early_cap = speech_start + (span * 0.88 if strict_word_timing else min(3.4, span * 0.45))
+
+    times: list[float] = [first_t]
+    for idx in range(1, len(labels)):
+        lbl = labels[idx]
+        tokens = [t for t in re.findall(r"[a-z0-9]+", lbl.lower()) if len(t) >= 2]
+        matched_pos: Optional[int] = None
+        if strict_word_timing:
+            for tok in tokens:
+                for wi, w in enumerate(words):
+                    if tok in w:
+                        matched_pos = wi
+                        break
+                if matched_pos is not None:
+                    break
+        if matched_pos is not None:
+            frac = max(0.06, min(0.86, matched_pos / n_words))
+            t_sec = speech_start + frac * span
+        else:
+            frac = idx / max(1, len(labels) - 1)
+            t_sec = (speech_start + 0.25) + frac * max(0.4, early_cap - (speech_start + 0.25))
+        times.append(round(min(early_cap, t_sec), 3))
+
+    for i in range(1, len(times)):
+        min_gap = 0.22 if strict_word_timing else 0.32
+        if times[i] <= times[i - 1] + 0.08:
+            times[i] = round(min(speech_end - 0.15, times[i - 1] + min_gap), 3)
+    return times
+
+
+def validate_scene_payload(
+    payload: dict[str, Any],
+    *,
+    strict: bool = True,
+    min_tail_sec: Optional[float] = None,
+) -> list[str]:
+    """Validate slide headers, deduplication, copy length, placeholders, and optional audio tail."""
+    issues: list[str] = []
+    scenes = payload.get("scenes") or []
+    if not scenes:
+        issues.append("Payload contains zero scenes.")
+
+    seen_headers: set[str] = set()
+    for idx, sc in enumerate(scenes):
+        raw_title = str(sc.get("title") or "").strip()
+        if not raw_title:
+            issues.append(f"Slide {idx + 1} is missing a header title.")
+            continue
+        if raw_title != raw_title.upper():
+            issues.append(f"Slide {idx + 1} header '{raw_title}' is not UPPERCASE.")
+        h_key = re.sub(r"\s+", " ", raw_title.upper())
+        if h_key in seen_headers:
+            issues.append(f"Duplicate slide header detected: '{raw_title}'.")
+        seen_headers.add(h_key)
+        if _is_placeholder_text(raw_title):
+            issues.append(f"Slide {idx + 1} header contains banned placeholder text: '{raw_title}'.")
+
+        labels: list[str] = list(sc.get("keyPoints") or [])
+        for nd in (sc.get("nodes") or []):
+            if isinstance(nd, dict):
+                if nd.get("label"):
+                    labels.append(str(nd["label"]))
+                if nd.get("sublabel"):
+                    if _is_placeholder_text(str(nd["sublabel"])):
+                        issues.append(f"Slide {idx + 1} node sublabel has placeholder: '{nd['sublabel']}'.")
+
+        seen_labels: set[str] = set()
+        for kp in (sc.get("keyPoints") or []):
+            norm = re.sub(r"[^a-z0-9]+", "", str(kp).lower())
+            if norm in seen_labels:
+                issues.append(f"Slide {idx + 1} ('{raw_title}') has duplicate card label '{kp}'.")
+            seen_labels.add(norm)
+
+        for lbl in labels:
+            s_lbl = str(lbl).strip()
+            if _is_placeholder_text(s_lbl):
+                issues.append(f"Slide {idx + 1} ('{raw_title}') contains placeholder label '{s_lbl}'.")
+            if "..." in s_lbl or "…" in s_lbl:
+                issues.append(f"Slide {idx + 1} ('{raw_title}') contains truncated label '{s_lbl}'.")
+            if len(_content_words(s_lbl)) > 5:
+                issues.append(f"Slide {idx + 1} ('{raw_title}') label exceeds 5 words: '{s_lbl}'.")
+
+    if min_tail_sec is not None and scenes:
+        last_sc = scenes[-1]
+        sp_end = float(last_sc.get("speechEndSec") or 0.0)
+        tot = float(payload.get("durationSec") or 0.0)
+        if sp_end > 0 and (tot - sp_end) < float(min_tail_sec) - 0.1:
+            issues.append(
+                f"Final audio/visual tail is only {tot - sp_end:.2f}s (expected >= {min_tail_sec:.2f}s)."
+            )
+
+    if issues:
+        for msg in issues:
+            logger.warning("Scene validation warning: %s", msg)
+        if strict:
+            raise ValueError("Scene validation failed:\n- " + "\n- ".join(issues))
+    return issues
 
 
 def build_scene_payload(
@@ -184,14 +350,15 @@ def build_scene_payload(
     ar = "9:16" if str(aspect_ratio).strip() == "9:16" else "16:9"
     width, height = (1080, 1920) if ar == "9:16" else (1920, 1080)
 
-    title = str(raw_scene.get("title") or raw_scene.get("header_title") or "Untitled Explainer")[:64]
-    badge = str(raw_scene.get("badge") or raw_scene.get("header_badge") or "VISUAL BREAKDOWN")[:36]
-    global_takeaway = str(raw_scene.get("takeaway") or "").strip()[:120]
-    default_logo = _CRAFTSTUDIO_LOGO if os.path.exists(_CRAFTSTUDIO_LOGO) else ""
-    logo_path = str(raw_scene.get("logoPath") if raw_scene.get("logoPath") is not None else default_logo)
+    title = str(raw_scene.get("title") or raw_scene.get("header_title") or "EXPLAINER").strip().upper()[:64]
+    badge = str(raw_scene.get("badge") or raw_scene.get("header_badge") or "SYSTEM DESIGN").strip().upper()[:36]
+    global_takeaway = cap_label_words(raw_scene.get("takeaway") or "", max_words=10)
+    default_logo = _DISTRIBUTED_CRAFT_LOGO if os.path.exists(_DISTRIBUTED_CRAFT_LOGO) else ""
+    outro_logo_path = str(raw_scene.get("logoPath") if raw_scene.get("logoPath") is not None else default_logo)
 
     show_hud = bool(raw_scene.get("showHud")) if "showHud" in raw_scene else (ar == "9:16")
-    show_captions = bool(raw_scene.get("showCaptions")) if "showCaptions" in raw_scene else (ar == "9:16")
+    show_captions = bool(raw_scene.get("showCaptions")) if "showCaptions" in raw_scene else False
+    show_watermark = bool(raw_scene.get("showWatermark", True))
 
     raw_scenes = raw_scene.get("scenes")
     if isinstance(raw_scenes, list) and raw_scenes:
@@ -208,18 +375,34 @@ def build_scene_payload(
             sp_start = float(sc.get("speechStartSec")) if sc.get("speechStartSec") is not None else (start_sec + 0.15)
             sp_end = float(sc.get("speechEndSec")) if sc.get("speechEndSec") is not None else max(sp_start + 0.8, end_sec - 0.3)
 
-            nodes, edges = _extract_generic_nodes(sc, sc.get("title") or sc.get("scene_title") or title)
-            caption = str(sc.get("caption") or sc.get("narration") or sc.get("subtitle") or "").strip()
-            tk = str(sc.get("takeaway") or global_takeaway or "").strip()[:120]
+            raw_sc_title = str(sc.get("title") or sc.get("scene_title") or title).strip()
+            norm_title = raw_sc_title.upper()[:56]
+            nodes, edges = _extract_generic_nodes(sc)
+            kps = _clean_key_points(sc, fallback_title=norm_title if not nodes else "")
+            narration = str(sc.get("narration") or sc.get("caption") or "").strip()
             arch = select_archetype(sc, idx, n_total, prev_arch)
             prev_arch = arch
-            kps = _clean_key_points(sc, sc.get("title") or sc.get("scene_title") or title)
+
+            node_first_archs = {"comparison_split", "cluster_hub", "partition_grid", "offset_timeline", "concept_pill_flow"}
+            reveal_src = [nd["label"] for nd in nodes] if (arch in node_first_archs and nodes) else (kps if kps else [nd["label"] for nd in nodes])
+            reveal_times = sc.get("revealTimes")
+            if not isinstance(reveal_times, list) or len(reveal_times) != len(reveal_src):
+                reveal_times = compute_word_reveal_times(
+                    narration,
+                    reveal_src,
+                    sp_start,
+                    sp_end,
+                    strict_word_timing=(arch == "cluster_hub"),
+                )
+
+            tk = cap_label_words(sc.get("takeaway") or "", max_words=10)
             norm_scenes.append({
                 "id": str(sc.get("id") or f"scene_{idx + 1}"),
-                "title": str(sc.get("title") or sc.get("scene_title") or title)[:56],
-                "subtitle": str(sc.get("subtitle") or badge)[:48],
+                "title": norm_title,
+                "subtitle": cap_label_words(sc.get("subtitle") or "", max_words=6),
                 "archetype": arch,
                 "keyPoints": kps,
+                "revealTimes": reveal_times,
                 "startSec": round(start_sec, 3),
                 "speechStartSec": round(sp_start, 3),
                 "speechEndSec": round(sp_end, 3),
@@ -228,21 +411,24 @@ def build_scene_payload(
                 "nodes": nodes,
                 "edges": edges,
                 "takeaway": tk,
-                "caption": caption,
+                "caption": narration,
             })
             t_cur = end_sec
         total_dur = max(1.5, round(float(raw_scene.get("durationSec") or t_cur), 3))
     else:
         dur = max(1.5, float(raw_scene.get("durationSec") or raw_scene.get("duration") or 6.0))
-        nodes, edges = _extract_generic_nodes(raw_scene, title)
+        nodes, edges = _extract_generic_nodes(raw_scene)
         arch = select_archetype(raw_scene, 0, 1, "")
-        kps = _clean_key_points(raw_scene, title)
+        kps = _clean_key_points(raw_scene, fallback_title=title if not nodes else "")
+        narration = str(raw_scene.get("caption") or raw_scene.get("narration") or "").strip()
+        reveal_times = compute_word_reveal_times(narration, kps, 0.15, max(0.95, dur - 0.3))
         norm_scenes = [{
             "id": "scene_1",
             "title": title,
             "subtitle": badge,
             "archetype": arch,
             "keyPoints": kps,
+            "revealTimes": reveal_times,
             "startSec": 0.0,
             "speechStartSec": 0.15,
             "speechEndSec": round(max(0.95, dur - 0.3), 3),
@@ -250,8 +436,8 @@ def build_scene_payload(
             "durationSec": round(dur, 3),
             "nodes": nodes,
             "edges": edges,
-            "takeaway": global_takeaway or str(raw_scene.get("caption") or "")[:120],
-            "caption": str(raw_scene.get("caption") or raw_scene.get("narration") or "").strip(),
+            "takeaway": global_takeaway,
+            "caption": narration,
         }]
         total_dur = round(dur, 3)
 
@@ -267,23 +453,26 @@ def build_scene_payload(
             if sc.get("caption")
         ]
 
-    return {
+    payload = {
         "title": title,
         "badge": badge,
-        "style": str(raw_scene.get("style") or "bytebytego_2d_vector"),
+        "style": str(raw_scene.get("style") or "obsidian_2d_glass"),
         "showHud": show_hud,
         "showCaptions": show_captions,
-        "logoPath": logo_path,
+        "showWatermark": show_watermark,
+        "logoPath": outro_logo_path,
         "aspectRatio": ar,
         "width": width,
         "height": height,
         "fps": max(15, min(60, int(fps or raw_scene.get("fps") or 30))),
         "durationSec": total_dur,
-        "takeaway": global_takeaway or norm_scenes[-1].get("takeaway", ""),
+        "takeaway": global_takeaway,
+        "outroCta": str(raw_scene.get("outroCta") or "Subscribe to Distributed Craft for more backend deep dives.").strip()[:96],
         "audioPath": str(audio_path or raw_scene.get("audioPath") or ""),
         "captions": captions,
         "scenes": norm_scenes,
     }
+    return payload
 
 
 def plan_to_engine_scene(
@@ -295,14 +484,17 @@ def plan_to_engine_scene(
     fps: int = 30,
     timing: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
-    """Convert CraftStudio's plan.json (one scene or whole timeline) to canonical engine JSON."""
-    topic = str(plan.get("header_title") or plan.get("topic") or "Explainer").strip()
-    badge = str(plan.get("header_badge") or plan.get("context") or "OVERVIEW").strip()
+    """Convert CraftStudio's plan.json (one scene or whole timeline) to canonical validated engine JSON."""
+    topic = str(plan.get("header_title") or plan.get("topic") or "EXPLAINER").strip().upper()
+    badge = str(plan.get("header_badge") or plan.get("context") or "OVERVIEW").strip().upper()
     all_scenes = plan.get("scenes") or []
     ar = "9:16" if str(aspect_ratio).strip() == "9:16" else "16:9"
 
     beats = (timing.get("beats") if isinstance(timing, dict) else None) or plan.get("beat_timings") or []
     has_exact_beats = isinstance(beats, list) and len(beats) == len(all_scenes) and len(all_scenes) > 0
+
+    logo_path = str(plan.get("brand_watermark") or _DISTRIBUTED_CRAFT_LOGO or "")
+    outro_cta = str(plan.get("outro_cta") or "Subscribe to Distributed Craft for more backend deep dives.").strip()
 
     if scene_index is not None:
         sc = all_scenes[scene_index] if 0 <= scene_index < len(all_scenes) else {}
@@ -314,23 +506,26 @@ def plan_to_engine_scene(
         pts = sc.get("key_points") or []
         return build_scene_payload(
             {
-                "title": str(sc.get("scene_title") or topic),
+                "title": str(sc.get("scene_title") or topic).upper(),
                 "badge": badge,
-                "style": "bytebytego_2d_vector",
+                "style": "obsidian_2d_glass",
                 "showHud": ar == "9:16",
-                "showCaptions": ar == "9:16",
+                "showCaptions": False,
+                "showWatermark": True,
+                "logoPath": logo_path,
+                "outroCta": outro_cta,
                 "durationSec": dur,
-                "takeaway": " • ".join(str(x) for x in pts[:2]) if pts else str(sc.get("scene_title") or topic),
                 "scenes": [{
                     "id": f"scene_{scene_index + 1}",
-                    "title": str(sc.get("scene_title") or topic),
-                    "subtitle": badge,
+                    "title": str(sc.get("scene_title") or topic).upper(),
+                    "subtitle": cap_label_words(sc.get("subtitle") or "", max_words=6),
                     "archetype": sc.get("archetype"),
                     "durationSec": dur,
                     "key_points": pts,
+                    "nodes": sc.get("nodes"),
+                    "edges": sc.get("edges"),
                     "narration": str(sc.get("narration") or ""),
                     "caption": str(sc.get("narration") or ""),
-                    "takeaway": " • ".join(str(x) for x in pts[:2]),
                 }],
             },
             aspect_ratio=ar,
@@ -341,13 +536,14 @@ def plan_to_engine_scene(
     compiled_scenes = []
     for idx, sc in enumerate(all_scenes):
         pts = sc.get("key_points") or []
+        raw_st = str(sc.get("scene_title") or (beats[idx].get("title") if has_exact_beats else "") or f"PART {idx + 1}").strip().upper()
         if has_exact_beats:
             bt = beats[idx]
             dur = float(bt.get("durationSec") or 4.0)
             entry = {
                 "id": f"scene_{idx + 1}",
-                "title": str(sc.get("scene_title") or bt.get("title") or f"Part {idx + 1}"),
-                "subtitle": badge,
+                "title": raw_st,
+                "subtitle": cap_label_words(sc.get("subtitle") or "", max_words=6),
                 "archetype": sc.get("archetype"),
                 "startSec": float(bt.get("startSec") or 0.0),
                 "speechStartSec": float(bt.get("speechStartSec") or bt.get("startSec") or 0.0),
@@ -355,31 +551,36 @@ def plan_to_engine_scene(
                 "endSec": float(bt.get("endSec") or dur),
                 "durationSec": dur,
                 "key_points": pts,
+                "nodes": sc.get("nodes"),
+                "edges": sc.get("edges"),
                 "narration": str(sc.get("narration") or ""),
                 "caption": str(sc.get("narration") or ""),
-                "takeaway": " • ".join(str(x) for x in pts[:2]),
             }
         else:
             dur = float(durations[idx]) if durations and idx < len(durations) else 8.0
             entry = {
                 "id": f"scene_{idx + 1}",
-                "title": str(sc.get("scene_title") or f"Part {idx + 1}"),
-                "subtitle": badge,
+                "title": raw_st,
+                "subtitle": cap_label_words(sc.get("subtitle") or "", max_words=6),
                 "archetype": sc.get("archetype"),
                 "durationSec": dur,
                 "key_points": pts,
+                "nodes": sc.get("nodes"),
+                "edges": sc.get("edges"),
                 "narration": str(sc.get("narration") or ""),
                 "caption": str(sc.get("narration") or ""),
-                "takeaway": " • ".join(str(x) for x in pts[:2]),
             }
         compiled_scenes.append(entry)
 
     payload_in: dict[str, Any] = {
         "title": topic,
         "badge": badge,
-        "style": "bytebytego_2d_vector",
+        "style": "obsidian_2d_glass",
         "showHud": ar == "9:16",
-        "showCaptions": ar == "9:16",
+        "showCaptions": False,
+        "showWatermark": True,
+        "logoPath": logo_path,
+        "outroCta": outro_cta,
         "scenes": compiled_scenes,
     }
     if isinstance(timing, dict) and timing.get("totalDurationSec"):

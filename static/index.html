@@ -71,6 +71,26 @@
  }
  ::-webkit-scrollbar { width: 5px; height: 5px; }
  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 9999px; }
+ details.mydata-sec > summary { list-style: none; }
+ details.mydata-sec > summary::-webkit-details-marker { display: none; }
+ details.mydata-sec .mydata-chev { transition: transform 0.16s ease; }
+ details.mydata-sec[open] .mydata-chev { transform: rotate(90deg); }
+ .studio-grid-bg {
+   background-color: #08090d;
+   background-image:
+     linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px),
+     linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px);
+   background-size: 28px 28px;
+ }
+ @keyframes eqBarPulse {
+   0%, 100% { transform: scaleY(0.32); opacity: 0.55; }
+   50% { transform: scaleY(1); opacity: 1; }
+ }
+ .eq-bar {
+   transform-origin: center bottom;
+   animation: eqBarPulse 1.05s ease-in-out infinite;
+ }
+ .tabular-nums { font-variant-numeric: tabular-nums; }
  </style>
 </head>
 <body class="min-h-screen flex bg-[#09090b] text-zinc-100">
@@ -615,10 +635,13 @@
             </div>
             <div class="flex flex-wrap gap-2">
               <button onclick="loadPackagePreview(this)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-200 text-xs">↻ Load Project</button>
+              <button onclick="saveActiveProjectAsTemplate(this)" class="px-3 py-1.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-semibold text-xs">💾 Save as Template</button>
               <button onclick="saveAndApprovePackage(this)" class="px-3.5 py-1.5 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs hover:bg-emerald-300">✅ Save &amp; Approve</button>
               <a id="exportZipBtn" href="#" class="hidden px-3.5 py-1.5 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-xs hover:bg-teal-300">📦 Download Export Pack (.zip)</a>
             </div>
           </div>
+
+          <div id="publishVideoPreviewBox" class="hidden glass-card-inner p-3.5 space-y-2.5 text-xs"></div>
 
           <div id="packageEditor" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
             <div class="lg:col-span-7 glass-card-inner p-3.5 space-y-2.5">
@@ -880,41 +903,176 @@
           <div id="activitiesList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs"></div>
         </div>
 
-        <!-- VIEW: Pipeline Runs (Background Automation Monitor — Segregated Steps, Logs & Preview Boxes) -->
-        <div id="view-jobs" class="view hidden space-y-5 text-xs">
-          <!-- Top Bar & Run Selector -->
+        <!-- VIEW: Video Templates (25s Demo Previews + Engine / Voice / Diagrams / Background / 2D-3D Camera Presets) -->
+        <div id="view-templates" class="view hidden space-y-5 text-xs pb-8">
           <div class="glass-card p-5 space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
-                <div class="text-sm font-extrabold text-amber-300">Pipeline Runs</div>
-                <p class="text-zinc-400 mt-0.5">8-stage pipeline: Script → Visuals → Voiceover → Render → Critic QA → Auto Fixer → Title &amp; SEO → Thumbnails (3×).</p>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/25 text-[10px] font-bold uppercase tracking-wider mb-1">
+                  Reusable Video Blueprints • 24s Live Demos
+                </div>
+                <h3 class="text-xl font-extrabold text-white tracking-tight">Video Templates</h3>
+                <p class="text-zinc-400 mt-0.5">Preview 24s–25s demos from your published YouTube videos, Video Analyzer blueprints, and 2D/3D engines. Select one to lock in engine, voiceover, diagrams, background &amp; camera angle.</p>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <button onclick="openCreateModal('automate')" class="px-3.5 py-1.5 rounded-lg bg-amber-400 text-zinc-950 font-bold hover:bg-amber-300">+ New Automated Video</button>
-                <button onclick="loadJobs(this)" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-zinc-200 hover:bg-white/10">↻ Refresh</button>
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" onclick="saveActiveProjectAsTemplate(this)" class="px-3.5 py-2 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-bold">+ Save Active Project as Template</button>
+                <button type="button" onclick="loadTemplates(this)" class="px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200">↻ Refresh</button>
               </div>
             </div>
-            <div id="jobsList" class="space-y-4"></div>
-          </div>
 
-          <!-- Separate Box 1: Step-by-Step Execution Logs -->
-          <div id="jobLogsBox" class="hidden glass-card p-5 space-y-3 ">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-2.5">
-              <div>
-                <div class="text-sm font-extrabold text-teal-300">Step-by-Step Execution Logs</div>
-                <div id="jobLogsSubtitle" class="text-[11px] text-zinc-400">Live logs stream into each step as it runs — expand any step below</div>
-              </div>
-              <div id="jobLogStepTabs" class="flex flex-wrap gap-1.5"></div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.07]">
+              <div id="templateCategoryTabs" class="flex flex-wrap gap-1.5"></div>
+              <div id="activeTemplateBanner" class="hidden flex items-center gap-2 px-3 py-1.5 rounded-lg bg-teal-500/15 border border-teal-400/40 text-teal-200 text-[11px]"></div>
             </div>
-            <div id="jobLogsContent" class="space-y-3"></div>
           </div>
 
-          <!-- Separate Box 2: Preview Box (Videos, Title/SEO & Thumbnails) -->
-          <div id="jobPreviewBox" class="hidden glass-card p-5 space-y-4 ">
-            <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+          <div id="templatesGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+        </div>
+
+        <!-- VIEW: My Data (Collapsible Personal History: Searches, Used Projects, Generated Videos & Everything Done) -->
+        <div id="view-mydata" class="view hidden space-y-4 text-xs pb-8">
+          <div class="glass-card p-5 space-y-4">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
-                <div class="text-sm font-extrabold text-emerald-300">🎬 Preview &amp; Export Box</div>
-                <div id="jobPreviewSubtitle" class="text-[11px] text-zinc-400">Preview video renders, Title/SEO suggestions, and thumbnails before downloading</div>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/25 text-[10px] font-bold uppercase tracking-wider mb-1">
+                  Personal Studio Vault
+                </div>
+                <h3 class="text-xl font-extrabold text-white tracking-tight">My Data</h3>
+                <p id="myDataSummaryMeta" class="text-zinc-400 mt-0.5">Collapsible archive of your searches, used projects, generated videos, analyses, pipeline runs, and everything done.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <input id="myDataFilterInput" type="text" oninput="filterMyData()" placeholder="Filter searches, projects, videos, actions..." class="w-64 px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100 focus:outline-none focus:border-teal-400" />
+                <button type="button" onclick="toggleAllMyData(true)" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold">Expand All</button>
+                <button type="button" onclick="toggleAllMyData(false)" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold">Collapse All</button>
+                <button id="btnRefreshMyData" type="button" onclick="loadMyData(this)" class="px-3 py-1.5 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 text-teal-200 font-semibold">↻ Refresh</button>
+              </div>
+            </div>
+            <div id="myDataBadges" class="flex flex-wrap gap-2"></div>
+            <div id="myDataVideoPlayer" class="hidden glass-card-inner p-3.5 space-y-2 border border-teal-500/35">
+              <div class="flex items-center justify-between gap-2">
+                <span id="myDataVideoTitle" class="font-bold text-teal-300 truncate">Preview</span>
+                <div class="flex items-center gap-2 shrink-0">
+                  <a id="myDataVideoDownload" href="#" download class="px-2.5 py-1 rounded bg-emerald-400 text-zinc-950 font-bold text-[11px] hover:bg-emerald-300">⬇ Download</a>
+                  <button type="button" onclick="document.getElementById('myDataVideoPlayer').classList.add('hidden'); document.getElementById('myDataVideoEl').pause();" class="px-2 py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-[11px]">✕ Close</button>
+                </div>
+              </div>
+              <video id="myDataVideoEl" controls class="w-full max-h-[380px] rounded-lg bg-black"></video>
+            </div>
+          </div>
+
+          <!-- Section 1: My Searches & Selected Gaps -->
+          <details class="mydata-sec glass-card overflow-hidden" open>
+            <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-white/[0.02]">
+              <div class="flex items-center gap-2.5">
+                <span class="mydata-chev inline-block text-teal-400 font-bold">▸</span>
+                <span class="text-sm font-bold text-white">🔍 My Searches &amp; Clicked Gaps</span>
+              </div>
+              <span id="myDataCountSearches" class="mono text-[11px] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-teal-300">0</span>
+            </summary>
+            <div class="px-5 pb-5 pt-2 border-t border-white/[0.06] space-y-4">
+              <div id="mydataSearchesWrap" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+              <div id="mydataGapsWrap" class="space-y-2"></div>
+            </div>
+          </details>
+
+          <!-- Section 2: My Used Projects & Saved Scripts -->
+          <details class="mydata-sec glass-card overflow-hidden" open>
+            <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-white/[0.02]">
+              <div class="flex items-center gap-2.5">
+                <span class="mydata-chev inline-block text-sky-400 font-bold">▸</span>
+                <span class="text-sm font-bold text-white">📁 My Used Projects &amp; Scripts</span>
+              </div>
+              <span id="myDataCountProjects" class="mono text-[11px] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-sky-300">0</span>
+            </summary>
+            <div class="px-5 pb-5 pt-2 border-t border-white/[0.06]">
+              <div id="mydataProjectsWrap" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+            </div>
+          </details>
+
+          <!-- Section 3: My Generated Videos -->
+          <details class="mydata-sec glass-card overflow-hidden" open>
+            <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-white/[0.02]">
+              <div class="flex items-center gap-2.5">
+                <span class="mydata-chev inline-block text-emerald-400 font-bold">▸</span>
+                <span class="text-sm font-bold text-white">🎬 My Generated Videos</span>
+              </div>
+              <span id="myDataCountVideos" class="mono text-[11px] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-emerald-300">0</span>
+            </summary>
+            <div class="px-5 pb-5 pt-2 border-t border-white/[0.06]">
+              <div id="mydataVideosWrap" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            </div>
+          </details>
+
+          <!-- Section 4: Video Analyzer History -->
+          <details class="mydata-sec glass-card overflow-hidden">
+            <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-white/[0.02]">
+              <div class="flex items-center gap-2.5">
+                <span class="mydata-chev inline-block text-violet-400 font-bold">▸</span>
+                <span class="text-sm font-bold text-white">🔬 Video Analyzer Runs</span>
+              </div>
+              <span id="myDataCountAnalyzer" class="mono text-[11px] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-violet-300">0</span>
+            </summary>
+            <div class="px-5 pb-5 pt-2 border-t border-white/[0.06]">
+              <div id="mydataAnalyzerWrap" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+            </div>
+          </details>
+
+          <!-- Section 5: Background Pipeline Runs -->
+          <details class="mydata-sec glass-card overflow-hidden">
+            <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-white/[0.02]">
+              <div class="flex items-center gap-2.5">
+                <span class="mydata-chev inline-block text-amber-400 font-bold">▸</span>
+                <span class="text-sm font-bold text-white">⚙️ Automated Pipeline Runs</span>
+              </div>
+              <span id="myDataCountJobs" class="mono text-[11px] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-amber-300">0</span>
+            </summary>
+            <div class="px-5 pb-5 pt-2 border-t border-white/[0.06]">
+              <div id="mydataJobsWrap" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+            </div>
+          </details>
+
+          <!-- Section 6: Full Activity Timeline (Everything I Have Done) -->
+          <details class="mydata-sec glass-card overflow-hidden">
+            <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-white/[0.02]">
+              <div class="flex items-center gap-2.5">
+                <span class="mydata-chev inline-block text-zinc-300 font-bold">▸</span>
+                <span class="text-sm font-bold text-white">📜 Everything I Have Done (Full Timeline)</span>
+              </div>
+              <span id="myDataCountActivities" class="mono text-[11px] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-300">0</span>
+            </summary>
+            <div class="px-5 pb-5 pt-2 border-t border-white/[0.06]">
+              <div id="mydataActivitiesWrap" class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-[420px] overflow-y-auto"></div>
+            </div>
+          </details>
+        </div>
+
+        <!-- VIEW: Pipeline Runs (Option C — Vertical Stepper + Live Video Canvas + Tabbed Telemetry Drawer) -->
+        <div id="view-jobs" class="view hidden space-y-5 text-xs">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
+            <div>
+              <div class="text-sm font-extrabold text-white tracking-tight">Pipeline Studio Runs</div>
+              <p class="text-zinc-400 mt-0.5">8-stage automated production pipeline with live render stage, step timing, and telemetry inspector.</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button onclick="openCreateModal('automate')" class="px-3.5 py-1.5 rounded-lg bg-teal-400 text-zinc-950 font-bold hover:bg-teal-300 transition">+ New Automated Video</button>
+              <button onclick="loadJobs(this)" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-zinc-200 hover:bg-white/10 transition">Refresh</button>
+            </div>
+          </div>
+          <div id="jobsList" class="space-y-4"></div>
+
+          <!-- Hidden legacy log mount kept for backwards safety; live logs render inside the Studio Telemetry Drawer -->
+          <div id="jobLogsBox" class="hidden glass-card p-5 space-y-3">
+            <div id="jobLogsSubtitle"></div>
+            <div id="jobLogStepTabs"></div>
+            <div id="jobLogsContent"></div>
+          </div>
+
+          <!-- Packaging & Export Box (Critic Audit, Reels 9:16, Title/SEO & 3x Thumbnails) -->
+          <div id="jobPreviewBox" class="hidden rounded-2xl border border-white/[0.08] bg-[#0c0e14] p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-white/[0.08] pb-3">
+              <div>
+                <div class="text-sm font-bold text-white">Packaging, QA Audit &amp; Distribution Assets</div>
+                <div id="jobPreviewSubtitle" class="text-[11px] text-zinc-400 mt-0.5">Quality report, alternate aspect renders, SEO metadata, and generated thumbnails</div>
               </div>
             </div>
             <div id="jobPreviewContent" class="space-y-4"></div>
@@ -1525,8 +1683,10 @@
     const PRIMARY_NAV = [
       { id: "dashboard", label: "Home", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>' },
       { id: "studio", label: "Studio Pipeline", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>' },
+      { id: "templates", label: "Templates", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' },
       { id: "simple", label: "Quick Explainer", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>' },
       { id: "analyzer", label: "Video Analyzer", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>' },
+      { id: "mydata", label: "My Data", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>' },
       { id: "tools", label: "Creator Tools", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>' },
       { id: "settings", label: "Settings", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>' }
     ];
@@ -1548,8 +1708,10 @@
     const VIEW_TITLES = {
       dashboard: "Home",
       jobs: "Pipeline Runs",
+      templates: "Video Templates",
       simple: "Quick Explainer",
       analyzer: "Video Analyzer",
+      mydata: "My Data",
       settings: "Settings",
       "1": "Research & Content Gaps",
       "3": "Script & Prompts",
@@ -1842,6 +2004,8 @@
       if (currentView === "jobs") loadJobs();
       if (currentView === "simple") loadSimpleHistory();
       if (currentView === "analyzer") loadAnalyzerHistory();
+      if (currentView === "templates") loadTemplates();
+      if (currentView === "mydata") loadMyData();
       if (currentView === "activities") loadActivities();
       if (["3", "5", "6"].includes(currentView)) {
         loadSavedProjects();
@@ -1850,6 +2014,10 @@
           renderComparisonGridUI();
           syncRenderStepButtons();
         }
+      }
+      if (currentView === "8") {
+        renderPublishVideoPreview();
+        if (state.plan?.slug) loadPackagePreview();
       }
       if (currentView === "settings") {
         loadSettings();
@@ -2978,6 +3146,7 @@
           return;
         }
         if (fixedUrl) {
+          state.qaFixedUrl = fixedUrl;
           const origUrl = state.qaOriginalUrl || fixedUrl;
           document.getElementById("qaVideoPreview").innerHTML = `
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
@@ -3016,6 +3185,52 @@
       }
     }
 
+    function renderPublishVideoPreview(res = null) {
+      const box = document.getElementById("publishVideoPreviewBox");
+      if (!box) return;
+      const slug = (res && res.slug) || state.plan?.slug || state.qaSlug || "";
+      const snap = slug && window._savedProjectsMap ? window._savedProjectsMap[slug] : null;
+      const candidates = [];
+      const addCand = (label, url) => {
+        if (url && !candidates.some(c => c.url === url)) candidates.push({ label, url });
+      };
+      addCand("QA Fixed Render", (res && res.video_fixed) || state.qaFixedUrl || "");
+      addCand("16:9 YouTube", (res && res.video_16x9) || (snap && snap.video_16x9) || "");
+      addCand("9:16 Reels / Shorts", (res && res.video_9x16) || (snap && snap.video_9x16) || "");
+      addCand("Rendered Video", (res && res.video_preview_url) || "");
+
+      if (!candidates.length) {
+        box.classList.add("hidden");
+        box.innerHTML = "";
+        return;
+      }
+      const activeUrl = candidates[0].url;
+      box.classList.remove("hidden");
+      box.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-teal-300">🎬 Preview Video Before Publishing</div>
+            <div class="text-[11px] text-zinc-400">Verify final picture, branding, and audio before downloading or publishing to YouTube.</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${candidates.map((c, idx) => `<button type="button" onclick='switchPublishPreview(${JSON.stringify(c.url)}, this)' class="pub-prev-tab px-2.5 py-1 rounded-md border text-[11px] font-semibold ${idx === 0 ? "bg-teal-400/20 border-teal-400/50 text-teal-200" : "bg-white/5 border-white/10 text-zinc-300 hover:text-white"}">${escHtml(c.label)}</button>`).join("")}
+            <a id="publishPreviewDownload" href="${escHtml(activeUrl)}" download class="px-3 py-1 rounded-md bg-emerald-400 text-zinc-950 font-bold text-[11px] hover:bg-emerald-300">⬇ Download MP4</a>
+          </div>
+        </div>
+        <video id="publishPreviewVideoEl" controls preload="metadata" class="w-full max-h-[380px] rounded-lg bg-black border border-white/10" src="${escHtml(activeUrl)}?t=${Date.now()}"></video>`;
+    }
+
+    function switchPublishPreview(url, btn = null) {
+      const v = document.getElementById("publishPreviewVideoEl");
+      const dl = document.getElementById("publishPreviewDownload");
+      if (v) { v.src = `${url}?t=${Date.now()}`; v.load(); }
+      if (dl) dl.href = url;
+      document.querySelectorAll(".pub-prev-tab").forEach(b => {
+        const active = b === btn;
+        b.className = `pub-prev-tab px-2.5 py-1 rounded-md border text-[11px] font-semibold ${active ? "bg-teal-400/20 border-teal-400/50 text-teal-200" : "bg-white/5 border-white/10 text-zinc-300 hover:text-white"}`;
+      });
+    }
+
     function _populatePackageUI(res) {
       document.getElementById("packageEditor").classList.remove("hidden");
       document.getElementById("pkgTitleInput").value = res.youtube_title || "";
@@ -3028,6 +3243,7 @@
         zipBtn.classList.remove("hidden");
       }
       document.getElementById("historyList").innerHTML = (res.history || []).map(h => `<li>✅ <strong>${h.topic}</strong> (${h.approved_at})</li>`).join("");
+      renderPublishVideoPreview(res);
       updateFeedSim();
     }
 
@@ -4053,7 +4269,7 @@
             platform,
             renderEngine,
             visual_mode: renderEngine,
-            voice: "en-US-AndrewNeural"
+            voice: (state.selectedTemplate && state.selectedTemplate.voice) || "en-US-AndrewNeural"
           });
           document.getElementById("qlNameInput").value = "";
           selectedJobId = res.job.id;
@@ -4073,12 +4289,18 @@
     let jobsPollTimer = null;
     let selectedJobId = null;
     let selectedJobStepFilter = "all";
+    let selectedJobDrawerTab = "logs"; // "logs" | "prompts" | "trace"
     const expandedStepLogs = new Set();
     let cachedJobs = [];
 
     function toggleStepLogExpand(stepKey) {
       if (expandedStepLogs.has(stepKey)) expandedStepLogs.delete(stepKey);
       else expandedStepLogs.add(stepKey);
+      renderJobsPanels();
+    }
+
+    function setJobDrawerTab(tabName) {
+      selectedJobDrawerTab = tabName || "logs";
       renderJobsPanels();
     }
 
@@ -4096,7 +4318,9 @@
 
     function selectJobRun(jobId, stepKey = null) {
       selectedJobId = jobId;
-      if (stepKey !== null) selectedJobStepFilter = stepKey;
+      if (stepKey !== null) {
+        selectedJobStepFilter = stepKey;
+      }
       renderJobsPanels();
     }
 
@@ -4125,13 +4349,156 @@
       }, { swallowError: true });
     }
 
+    function _parseIsoMs(iso) {
+      if (!iso) return 0;
+      const ms = Date.parse(iso);
+      return Number.isFinite(ms) ? ms : 0;
+    }
+
+    function _fmtMmSs(totalSec) {
+      const s = Math.max(0, Math.floor(Number(totalSec) || 0));
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+    }
+
+    function _computeStepSec(st) {
+      const a = _parseIsoMs(st?.started_at);
+      if (!a) return null;
+      const b = _parseIsoMs(st?.finished_at) || (st?.status === "running" ? Date.now() : 0);
+      if (!b || b < a) return null;
+      return (b - a) / 1000;
+    }
+
+    function _computeJobElapsed(job) {
+      const steps = job?.steps || [];
+      const starts = steps.map(s => _parseIsoMs(s.started_at)).filter(Boolean);
+      const t0 = starts.length ? Math.min(...starts) : _parseIsoMs(job?.created_at);
+      if (!t0) return "00:00";
+      const fins = steps.map(s => _parseIsoMs(s.finished_at)).filter(Boolean);
+      const isLive = job.status === "running" || job.status === "queued";
+      const t1 = isLive ? Date.now() : (fins.length ? Math.max(...fins) : _parseIsoMs(job?.updated_at) || Date.now());
+      return _fmtMmSs(Math.max(0, (t1 - t0) / 1000));
+    }
+
+    function _inferSubProgress(st) {
+      const lgs = st?.logs || [];
+      for (let i = lgs.length - 1; i >= 0; i--) {
+        const m = String(lgs[i]).match(/(\d+)\s*\/\s*(\d+)/);
+        if (m) {
+          const cur = Number(m[1]), tot = Math.max(1, Number(m[2]));
+          if (cur <= tot && tot <= 100) return Math.min(100, Math.max(6, Math.round((cur / tot) * 100)));
+        }
+      }
+      return st?.status === "running" ? 45 : 0;
+    }
+
+    const _SVG = {
+      cube: `<svg class="w-4 h-4 text-teal-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21 16-9 5-9-5V8l9-5 9 5z"/><path d="m3.3 7.3 8.7 5 8.7-5M12 22V12"/></svg>`,
+      check: `<svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" class="stroke-emerald-500/40 fill-emerald-500/15"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>`,
+      active: `<svg class="w-3.5 h-3.5 text-teal-400 shrink-0" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.35" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="currentColor" class="animate-pulse"/></svg>`,
+      queued: `<svg class="w-3.5 h-3.5 text-zinc-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/></svg>`,
+      failed: `<svg class="w-3.5 h-3.5 text-rose-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9" class="fill-rose-500/15"/><path d="m15 9-6 6M9 9l6 6"/></svg>`,
+      stop: `<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`,
+      retry: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>`,
+      download: `<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>`,
+      wave: `<svg class="w-3.5 h-3.5 text-teal-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12v0M7 8v8M11 5v14M15 8v8M19 10v4"/></svg>`,
+    };
+
+    function _renderLiveStageHtml(activeJob, jobSteps, pct, elapsedStr) {
+      const res = activeJob.result || {};
+      const centerVideoSrc = res.video_fixed || res.video_16x9 || res.video_9x16 || "";
+      const runningStep = jobSteps.find(s => s.status === "running") || jobSteps.find(s => s.status === "failed") || jobSteps[0] || {};
+      const scriptStep = jobSteps.find(s => s.key === "script");
+      const scenes = scriptStep?.trace?.scenes_preview || [];
+      const activeScene = scenes[0] || {};
+
+      if (centerVideoSrc) {
+        const labelTag = res.video_fixed ? "QA FIXED • 1080p • 30fps" : "PREVIEW • 1080p • 30fps";
+        return `
+          <div class="relative rounded-xl overflow-hidden bg-black border border-white/[0.08] aspect-video">
+            <video controls preload="metadata" class="w-full h-full object-contain bg-black" src="${centerVideoSrc}?t=${Date.now()}"></video>
+            <div class="pointer-events-none absolute left-3 bottom-12 px-2.5 py-1 rounded-md bg-black/75 border border-white/10 text-[10px] font-mono text-zinc-300">${labelTag}</div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5">
+            <div class="flex items-center gap-2 text-[11px] font-mono text-zinc-400 tabular-nums">
+              <span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-semibold">${res.video_fixed ? "QA Fixed Ready" : "Render Ready"}</span>
+              <span>${escHtml(activeJob.visual_mode || "hyperframes")}</span>
+              <span>•</span>
+              <span>${escHtml(elapsedStr)} total</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <a href="${centerVideoSrc}" download class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-bold text-[11px] transition">${_SVG.download} Download Video</a>
+              <button onclick='markProjectState(${JSON.stringify(activeJob.slug || res.slug || "")}, "live", ${JSON.stringify(activeJob.topic)}, ${JSON.stringify(centerVideoSrc)}, "", this)' class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold text-[11px] transition">Mark Live</button>
+            </div>
+          </div>`;
+      }
+
+      if (activeJob.status === "failed") {
+        return `
+          <div class="studio-grid-bg rounded-xl border border-rose-500/35 aspect-video flex flex-col items-center justify-center p-6 text-center space-y-3">
+            <div class="w-11 h-11 rounded-full bg-rose-500/15 border border-rose-500/40 flex items-center justify-center">${_SVG.failed}</div>
+            <div class="space-y-1 max-w-lg">
+              <div class="text-xs font-bold uppercase tracking-wider text-rose-300">Pipeline Stopped at ${escHtml(activeJob.failed_step || "Step")}</div>
+              <div class="text-[11px] font-mono text-rose-200/85 break-words bg-black/50 p-2.5 rounded-lg border border-rose-500/20">${escHtml(activeJob.error_message || "Execution failed")}</div>
+            </div>
+            <button onclick="retryAutomationJob(${activeJob.id}, this)" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-[11px] transition">${_SVG.retry} Retry Run</button>
+          </div>`;
+      }
+
+      // Active architectural live preview canvas while executing
+      const isVoice = runningStep.key === "voiceover";
+      const eqBars = Array.from({ length: 28 }, (_, i) => {
+        const h = 14 + ((i * 19 + 7) % 26);
+        const delay = ((i % 7) * 0.13).toFixed(2);
+        return `<span class="w-1 rounded-full bg-teal-400/80 eq-bar" style="height:${h}px;animation-delay:${delay}s;"></span>`;
+      }).join("");
+
+      const previewNodes = scenes.length
+        ? [
+            { tag: "SCENE 01", label: scenes[0]?.title || activeJob.topic },
+            { tag: "ENGINE", label: (activeJob.visual_mode || "hyperframes").toUpperCase() },
+            { tag: "ACTIVE STAGE", label: runningStep.label || "Processing" },
+          ]
+        : [
+            { tag: "INPUT", label: activeJob.topic },
+            { tag: "ENGINE", label: (activeJob.visual_mode || "hyperframes").toUpperCase() },
+            { tag: "STAGE", label: runningStep.label || "Starting" },
+          ];
+
+      return `
+        <div class="studio-grid-bg rounded-xl border border-white/[0.08] aspect-video flex flex-col justify-between p-5 relative overflow-hidden">
+          <div class="flex items-center justify-between text-[10px] font-mono text-zinc-400">
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-black/60 border border-white/10 text-teal-300">
+              <span class="w-1.5 h-1.5 rounded-full bg-teal-400 animate-pulse"></span> LIVE STAGE • ${escHtml((runningStep.label || "").toUpperCase())}
+            </span>
+            <span class="px-2 py-0.5 rounded bg-black/60 border border-white/10 tabular-nums">${escHtml((activeJob.platform || "16:9").toUpperCase())} • ${pct}%</span>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 my-auto py-3">
+            ${previewNodes.map((nd, idx) => `
+              <div class="px-4 py-3 rounded-xl border ${idx === 2 ? "border-teal-400/60 bg-teal-500/[0.08] shadow-[0_0_24px_rgba(45,212,191,0.12)]" : "border-white/10 bg-[#0d1017]/90"} min-w-[140px] max-w-[190px] text-center space-y-1">
+                <div class="text-[9px] font-mono uppercase tracking-wider ${idx === 2 ? "text-teal-300" : "text-zinc-500"}">${escHtml(nd.tag)}</div>
+                <div class="text-xs font-bold text-white truncate">${escHtml(nd.label)}</div>
+              </div>
+              ${idx < 2 ? `<svg class="w-5 h-5 text-teal-400/60 shrink-0 hidden sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14m-4-4 4 4-4 4"/></svg>` : ""}
+            `).join("")}
+          </div>
+
+          <div class="space-y-2">
+            ${isVoice ? `<div class="h-10 flex items-center justify-center gap-1">${eqBars}</div>` : ""}
+            <div class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-black/65 border border-white/[0.07]">
+              <div class="text-[11px] font-mono text-zinc-300 truncate">${escHtml(runningStep.detail || activeScene.title || "Executing pipeline stage...")}</div>
+              <div class="text-[10px] font-mono text-teal-300 tabular-nums shrink-0">${escHtml(elapsedStr)}</div>
+            </div>
+          </div>
+        </div>`;
+    }
+
     function renderJobsPanels() {
       const jobs = cachedJobs || [];
       const el = document.getElementById("jobsList");
       const logsBox = document.getElementById("jobLogsBox");
-      const logsTabs = document.getElementById("jobLogStepTabs");
-      const logsContent = document.getElementById("jobLogsContent");
-      const logsSub = document.getElementById("jobLogsSubtitle");
       const prevBox = document.getElementById("jobPreviewBox");
       const prevContent = document.getElementById("jobPreviewContent");
       const prevSub = document.getElementById("jobPreviewSubtitle");
@@ -4147,7 +4514,7 @@
             const stArr = j.steps || [];
             const doneC = stArr.filter(s => s.status === "done").length;
             const pct = Math.round((doneC / Math.max(1, stArr.length)) * 100);
-            const cls = j.status === "failed" ? "text-rose-300 border-rose-500/35" : "text-amber-300 border-amber-500/30";
+            const cls = j.status === "failed" ? "text-rose-300 border-rose-500/35" : "text-teal-300 border-teal-500/30";
             return `
               <div class="glass-card-inner p-3 flex items-center justify-between gap-3">
                 <div class="min-w-0 flex-1 space-y-1">
@@ -4158,7 +4525,7 @@
                   <div class="w-full h-1 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full ${j.status === "failed" ? "bg-rose-400" : "bg-teal-400"}" style="width:${pct}%"></div></div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  ${(j.status === "running" || j.status === "queued") ? `<button onclick="cancelAutomationJob(${j.id}, this)" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 font-bold text-xs">⏹ Stop</button>` : ""}
+                  ${(j.status === "running" || j.status === "queued") ? `<button onclick="cancelAutomationJob(${j.id}, this)" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 font-bold text-xs">Stop</button>` : ""}
                   <button onclick="selectJobRun(${j.id}); showView('jobs');" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-200 text-xs">View</button>
                 </div>
               </div>`;
@@ -4167,7 +4534,7 @@
       }
 
       if (!jobs.length) {
-        el.innerHTML = `<div class="glass-card-inner p-8 text-center text-zinc-400">No background automation runs yet. Click <strong class="text-amber-300">⚡ Automate YouTube Video</strong> in the header to queue one!</div>`;
+        el.innerHTML = `<div class="rounded-2xl border border-white/[0.08] bg-[#0c0e14] p-10 text-center text-zinc-400">No background automation runs yet. Click <strong class="text-teal-300">+ New Automated Video</strong> to queue a full 8-stage run.</div>`;
         if (logsBox) logsBox.classList.add("hidden");
         if (prevBox) prevBox.classList.add("hidden");
         return;
@@ -4177,287 +4544,275 @@
         selectedJobId = jobs[0].id;
       }
       const activeJob = jobs.find(j => j.id === selectedJobId) || jobs[0];
+      const jobSteps = activeJob.steps || [];
+      const doneCount = jobSteps.filter(s => s.status === "done").length;
+      const pct = activeJob.status === "completed" ? 100 : Math.round((doneCount / Math.max(1, jobSteps.length)) * 100);
+      const elapsedStr = _computeJobElapsed(activeJob);
 
-      const jobBadge = {
-        queued: "bg-zinc-500/20 text-zinc-300 border-zinc-500/40",
-        running: "bg-amber-500/20 text-amber-300 border-amber-400/50 animate-pulse",
-        completed: "bg-emerald-500/20 text-emerald-300 border-emerald-400/50",
-        failed: "bg-rose-500/20 text-rose-300 border-rose-400/50",
-        cancelled: "bg-zinc-500/20 text-zinc-300 border-zinc-400/40"
-      };
-      const stepBadge = {
-        pending: { cls: "border-white/10 bg-[#09090b] text-zinc-400", pill: "○ Pending" },
-        running: { cls: "border-amber-400/60 bg-amber-500/10 text-amber-200", pill: "⏳ Running" },
-        done: { cls: "border-emerald-500/50 bg-emerald-500/10 text-emerald-300", pill: "✅ Saved" },
-        failed: { cls: "border-rose-500/70 bg-rose-500/15 text-rose-200", pill: "❌ Failed" },
-        skipped: { cls: "border-white/10 bg-[#09090b] text-zinc-500 opacity-75", pill: "⏭ Stopped" }
-      };
+      const jobStatusPill = {
+        queued: "bg-zinc-500/15 text-zinc-300 border-zinc-500/30",
+        running: "bg-teal-500/15 text-teal-300 border-teal-400/40",
+        completed: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
+        failed: "bg-rose-500/15 text-rose-300 border-rose-500/40",
+        cancelled: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
+      }[activeJob.status] || "bg-zinc-500/15 text-zinc-300 border-zinc-500/30";
 
       const runsStrip = `
-        <div class="flex flex-wrap gap-2">
-          ${jobs.map(j => `
-            <button onclick="selectJobRun(${j.id})" class="px-3 py-1.5 rounded-lg border text-left transition flex items-center gap-2 ${j.id === activeJob.id ? "bg-amber-500/15 border-amber-400/60 text-white" : "bg-[#09090b] border-white/10 text-zinc-400 hover:text-white"}">
-              <span class="font-bold">#${j.id} ${escHtml(j.topic)}</span>
-              <span class="text-[10px] px-1.5 py-0.5 rounded border ${jobBadge[j.status] || jobBadge.queued}">${String(j.status).toUpperCase()}</span>
-            </button>`).join("")}
-        </div>`;
-
-      const ORBIT_LAYOUT = {
-        script:     { x: 50, y: 11, color: "#38bdf8" },
-        visuals:    { x: 83, y: 24, color: "#2dd4bf" },
-        voiceover:  { x: 87, y: 54, color: "#14b8a6" },
-        render:     { x: 78, y: 83, color: "#f59e0b" },
-        critic:     { x: 50, y: 90, color: "#a855f7" },
-        fixer:      { x: 22, y: 83, color: "#ec4899" },
-        seo:        { x: 13, y: 54, color: "#6366f1" },
-        thumbnails: { x: 17, y: 24, color: "#10b981" }
-      };
-
-      const jobSteps = activeJob.steps || [];
-      const jobRes = activeJob.result || {};
-      const doneCount = jobSteps.filter(s => s.status === "done").length;
-
-      let svgPaths = "";
-      for (let i = 0; i < jobSteps.length; i++) {
-        const cur = jobSteps[i];
-        const nxt = jobSteps[(i + 1) % jobSteps.length];
-        const ca = ORBIT_LAYOUT[cur.key] || { x: 50, y: 50, color: "#2dd4bf" };
-        const cb = ORBIT_LAYOUT[nxt.key] || { x: 50, y: 50, color: "#2dd4bf" };
-        const ax = ca.x * 10, ay = ca.y * 6;
-        const bx = cb.x * 10, by = cb.y * 6;
-        const isFlow = cur.status === "done" || cur.status === "running";
-        const col = cur.status === "failed" ? "#f43f5e" : (isFlow ? ca.color : "#475569");
-        const marker = cur.status === "failed" ? "url(#arrowRed)" : (isFlow ? "url(#arrowCyan)" : "url(#arrowMuted)");
-        svgPaths += `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="${col}" stroke-width="2.5" stroke-opacity="${isFlow ? 0.85 : 0.3}" class="${cur.status === "running" ? "flow-active" : ""}" marker-end="${marker}" />`;
-        svgPaths += `<line x1="${ax}" y1="${ay}" x2="500" y2="300" stroke="${ca.color}" stroke-width="1.6" stroke-opacity="${isFlow ? 0.55 : 0.16}" class="${cur.status === "running" ? "flow-active" : ""}" />`;
-      }
-
-      const orbitNodesHtml = jobSteps.map((st, idx) => {
-        const pos = ORBIT_LAYOUT[st.key] || { x: 50, y: 50, color: "#2dd4bf" };
-        const cfg = stepBadge[st.status] || stepBadge.pending;
-        const logsArr = st.logs || [];
-        const latestLog = logsArr.length ? logsArr[logsArr.length - 1] : (st.detail || "");
-        const isSel = selectedJobStepFilter === st.key;
-        const borderCol = st.status === "failed" ? "#f43f5e" : (st.status === "done" || st.status === "running" ? pos.color : "rgba(255,255,255,0.12)");
-        return `
-          <button onclick="selectJobRun(${activeJob.id}, '${st.key}')" style="left:${pos.x}%; top:${pos.y}%; border-color:${borderCol};" class="absolute -translate-x-1/2 -translate-y-1/2 w-[205px] text-left rounded-xl border bg-[#09090b]/95 p-2.5 shadow-xl transition hover:scale-[1.03] ${isSel ? "ring-2 ring-teal-400" : ""}">
-            <div class="w-full flex items-center justify-between gap-1">
-              <span class="font-extrabold text-[11px] truncate" style="color:${pos.color}">0${idx + 1}. ${escHtml(st.label)}</span>
-              <span class="text-[10px] font-bold shrink-0">${cfg.pill}</span>
-            </div>
-            <div class="text-[10px] text-zinc-300 truncate mt-0.5">${escHtml(st.detail || "")}</div>
-            ${latestLog ? `<div class="text-[10px] mono text-teal-300/90 truncate mt-0.5">${escHtml(latestLog)}</div>` : ""}
-          </button>`;
-      }).join("");
-
-      const centerVideoSrc = jobRes.video_fixed || jobRes.video_16x9 || jobRes.video_9x16 || "";
-      let coreCenterHtml = "";
-      if (centerVideoSrc) {
-        coreCenterHtml = `
-          <video controls preload="metadata" class="w-full h-[138px] rounded-xl bg-black border border-white/10" src="${centerVideoSrc}"></video>
-          <div class="flex items-center justify-between gap-2 text-[10px]">
-            <span class="text-emerald-300 font-bold truncate">${jobRes.video_fixed ? "🔧 QA Fixed Video" : "🎬 Ready Video Core"}</span>
-            <a href="${centerVideoSrc}" download class="px-2 py-0.5 rounded bg-emerald-400 text-zinc-950 font-bold hover:bg-emerald-300 shrink-0">⬇ Save</a>
-          </div>`;
-      } else if (activeJob.status === "failed") {
-        coreCenterHtml = `
-          <div class="h-[138px] rounded-xl bg-rose-950/40 border border-rose-500/40 p-3 flex flex-col items-center justify-center text-center space-y-1">
-            <div class="text-xl">🚨</div>
-            <div class="text-xs font-extrabold text-rose-300">Stopped at ${escHtml(activeJob.failed_step)}</div>
-            <div class="text-[10px] text-rose-200/80 line-clamp-2">${escHtml(activeJob.error_message || "")}</div>
-          </div>`;
-      } else {
-        const runningStep = jobSteps.find(s => s.status === "running") || jobSteps[0] || {};
-        const pct = Math.round((doneCount / Math.max(1, jobSteps.length)) * 100);
-        coreCenterHtml = `
-          <div class="h-[138px] rounded-xl bg-[#07080c] border border-teal-500/35 p-3 flex flex-col items-center justify-center text-center space-y-2">
-            <div class="text-xs font-extrabold text-amber-300 animate-pulse">⏳ ${escHtml(runningStep.label || "Starting...")}</div>
-            <div class="w-44 h-2 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full bg-teal-400 transition-all" style="width:${pct}%"></div></div>
-            <div class="text-[10px] mono text-teal-300">${doneCount} / ${jobSteps.length} states saved</div>
-          </div>`;
-      }
-
-      const errBanner = activeJob.status === "failed" ? `
-        <div class="p-3 rounded-lg bg-rose-950/50 border border-rose-500/50 text-rose-200 space-y-1">
-          <div class="font-bold">❌ Stopped at step: <span class="mono uppercase">${escHtml(activeJob.failed_step)}</span></div>
-          <div class="mono text-[11px] break-words">${escHtml(activeJob.error_message || "Unknown failure")}</div>
-        </div>` : "";
-
-      el.innerHTML = `
-        ${runsStrip}
-        <div class="glass-card-inner p-4 space-y-3 ${activeJob.status === "failed" ? "border-rose-500/40" : (activeJob.status === "completed" ? "border-emerald-500/30" : "border-amber-500/30")}">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="font-extrabold text-sm text-white">#${activeJob.id} • ${escHtml(activeJob.topic)}</span>
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${jobBadge[activeJob.status] || jobBadge.queued}">${String(activeJob.status).toUpperCase()}</span>
-                <span class="text-[10px] px-2 py-0.5 rounded bg-white/5 text-zinc-300">${activeJob.target_minutes}m • ${escHtml(activeJob.platform)}</span>
-              </div>
-              <div class="text-[11px] text-zinc-400 mt-0.5">8-Point Circular State Architecture • Click any node to inspect &amp; expand its logs below</div>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-              ${(activeJob.status === "running" || activeJob.status === "queued")
-                ? `<button onclick="cancelAutomationJob(${activeJob.id}, this)" class="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 font-bold">⏹ Stop Run</button>`
-                : `<button onclick="retryAutomationJob(${activeJob.id}, this)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold">↻ Retry Run</button>`}
-            </div>
-          </div>
-          <div class="overflow-x-auto pb-2">
-            <div class="relative mx-auto min-w-[840px] max-w-[1040px] h-[610px] rounded-2xl bg-[#07080c] border border-white/10">
-              <svg viewBox="0 0 1000 600" class="absolute inset-0 w-full h-full pointer-events-none">
-                <defs>
-                  <marker id="arrowCyan" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,1 L7,4 L0,7 Z" fill="#2dd4bf" /></marker>
-                  <marker id="arrowRed" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,1 L7,4 L0,7 Z" fill="#f43f5e" /></marker>
-                  <marker id="arrowMuted" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,1 L7,4 L0,7 Z" fill="#475569" /></marker>
-                </defs>
-                ${svgPaths}
-              </svg>
-              <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[285px] rounded-2xl border-2 border-teal-400/70 bg-[#0b0b0e] p-3 z-20 space-y-2 core-glow">
-                <div class="flex items-center justify-between text-[10px]">
-                  <span class="font-extrabold uppercase tracking-wider text-teal-300">Video State Core</span>
-                  <span class="px-2 py-0.5 rounded-full border font-bold ${jobBadge[activeJob.status] || jobBadge.queued}">${String(activeJob.status).toUpperCase()}</span>
-                </div>
-                ${coreCenterHtml}
-              </div>
-              <div class="absolute inset-0 z-10">${orbitNodesHtml}</div>
-            </div>
-          </div>
-          ${errBanner}
-        </div>`;
-
-      // SEPARATE BOX 1: Step-by-Step Execution Logs
-      if (logsBox && logsTabs && logsContent) {
-        logsBox.classList.remove("hidden");
-        if (logsSub) logsSub.textContent = `Run #${activeJob.id} • ${activeJob.topic} — click any step tab to isolate its log`;
-
-        const steps = activeJob.steps || [];
-        const tabBtn = (key, label) => `<button onclick="setJobLogFilter('${key}')" class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${selectedJobStepFilter === key ? "bg-teal-400 text-zinc-950 border-teal-300" : "bg-[#09090b] border-white/10 text-zinc-300 hover:border-teal-400/50"}">${label}</button>`;
-        logsTabs.innerHTML = tabBtn("all", "All Steps") + steps.map((s, idx) => tabBtn(s.key, `${idx + 1}. ${s.label.split(" ")[0]} (${(s.logs || []).length})`)).join("");
-
-        const visibleSteps = selectedJobStepFilter === "all" ? steps : steps.filter(s => s.key === selectedJobStepFilter);
-        const renderTraceHtml = st => {
-          const tr = st.trace || {};
-          if (!tr || !Object.keys(tr).length) return "";
-          if (st.key === "script" && tr.scenes_preview) {
+        <div class="flex flex-wrap items-center gap-1.5 pb-1">
+          ${jobs.slice(0, 12).map(j => {
+            const isAct = j.id === activeJob.id;
+            const dotCls = j.status === "completed" ? "bg-emerald-400" : (j.status === "running" ? "bg-teal-400 animate-pulse" : (j.status === "failed" ? "bg-rose-400" : "bg-zinc-500"));
             return `
-              <div class="space-y-2 text-[11px]">
-                <div class="text-teal-300"><strong>LLM Routing:</strong> ${escHtml(tr.llm_routing || "")} • <strong>File:</strong> <code class="mono">${escHtml(tr.plan_path || "")}</code></div>
-                <div class="space-y-1.5">
-                  ${(tr.scenes_preview || []).map((sc, i) => `
-                    <div class="p-2 rounded bg-black/50 border border-white/10 space-y-1">
-                      <div class="font-bold text-white">Scene ${i + 1} (${escHtml(sc.clip)}) — ${escHtml(sc.title || "")}</div>
-                      <div class="text-zinc-200"><span class="text-emerald-300 font-semibold">Narration:</span> ${escHtml(sc.narration || "")}</div>
-                      <div class="text-zinc-400"><span class="text-sky-300 font-semibold">Visual Prompt:</span> ${escHtml(sc.visual_prompt || "")}</div>
-                    </div>`).join("")}
-                </div>
-              </div>`;
-          }
-          return `<pre class="whitespace-pre-wrap break-words mono text-[11px] text-zinc-300 bg-black/50 p-2 rounded border border-white/10">${escHtml(JSON.stringify(tr, null, 2))}</pre>`;
-        };
-        logsContent.innerHTML = visibleSteps.map((st, idx) => {
-          const origIdx = steps.findIndex(s => s.key === st.key);
-          const cfg = stepBadge[st.status] || stepBadge.pending;
-          const lgs = st.logs || [];
-          const traceBody = renderTraceHtml(st);
-          const isExp = expandedStepLogs.has(st.key) || st.status === "failed" || st.status === "running";
-          const logBody = lgs.length
-            ? lgs.map(line => `<div class="break-words ${line.includes("ERROR:") || line.includes("FAILED:") ? "text-rose-300 font-semibold" : "text-zinc-200"}">${escHtml(line)}</div>`).join("")
-            : `<div class="text-zinc-500 italic">${st.status === "pending" ? "Waiting to start..." : escHtml(st.detail || "No log entries yet")}</div>`;
-          return `
-            <div class="p-3.5 rounded-xl bg-[#09090b] border ${st.status === "failed" ? "border-rose-500/50" : (st.status === "running" ? "border-amber-400/50" : "border-white/10")} space-y-2">
+              <button onclick="selectJobRun(${j.id})" class="px-2.5 py-1 rounded-lg border text-[11px] transition flex items-center gap-1.5 ${isAct ? "bg-white/[0.08] border-teal-400/50 text-white font-semibold" : "bg-[#0b0d12] border-white/[0.07] text-zinc-400 hover:text-zinc-200 hover:border-white/15"}">
+                <span class="w-1.5 h-1.5 rounded-full ${dotCls}"></span>
+                <span class="font-mono text-[10px] text-zinc-400">#${j.id}</span>
+                <span class="truncate max-w-[150px]">${escHtml(j.topic)}</span>
+              </button>`;
+          }).join("")}
+        </div>`;
+
+      // Left Vertical Stepper Timeline
+      const stepperHtml = jobSteps.map((st, idx) => {
+        const isSel = selectedJobStepFilter === st.key;
+        const stepSec = _computeStepSec(st);
+        const durBadge = stepSec !== null ? `<span class="text-[10px] font-mono text-zinc-400 tabular-nums">${stepSec.toFixed(1)}s</span>` : "";
+        let iconHtml = _SVG.queued;
+        let statusPill = `<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-white/[0.04] text-zinc-500">Queued</span>`;
+        let cardCls = "border-white/[0.07] bg-[#0b0d13]/80 opacity-80 hover:opacity-100 hover:border-white/15";
+
+        if (st.status === "done") {
+          iconHtml = _SVG.check;
+          statusPill = `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Done</span>`;
+          cardCls = "border-white/[0.09] bg-[#0d1017] hover:border-emerald-500/35";
+        } else if (st.status === "running") {
+          iconHtml = _SVG.active;
+          statusPill = `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-teal-500/20 text-teal-300 border border-teal-400/40">Active</span>`;
+          cardCls = "border-teal-400/65 bg-teal-500/[0.07] shadow-[0_0_24px_rgba(45,212,191,0.12)]";
+        } else if (st.status === "failed") {
+          iconHtml = _SVG.failed;
+          statusPill = `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40">Failed</span>`;
+          cardCls = "border-rose-500/55 bg-rose-500/[0.07]";
+        } else if (st.status === "skipped") {
+          statusPill = `<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-white/[0.04] text-zinc-500">Stopped</span>`;
+        }
+
+        const subPct = st.status === "running" ? _inferSubProgress(st) : 0;
+        const lastLog = (st.logs && st.logs.length) ? st.logs[st.logs.length - 1].replace(/^\[[^\]]+\]\s*/, "") : "";
+        const subText = st.status === "running"
+          ? (lastLog || st.detail || "Running...")
+          : (st.status === "failed" ? (st.error || st.detail || "Failed") : (st.status === "done" ? (st.detail || "Completed") : ""));
+
+        return `
+          <div class="relative ${idx < jobSteps.length - 1 ? "pb-2" : ""}">
+            ${idx < jobSteps.length - 1 ? `<div class="absolute left-[18px] top-7 bottom-0 w-px ${st.status === "done" ? "bg-emerald-500/30" : (st.status === "running" ? "bg-teal-400/40" : "bg-white/[0.06]")}"></div>` : ""}
+            <button onclick="selectJobRun(${activeJob.id}, '${st.key}')" class="relative w-full text-left rounded-xl border px-3 py-2.5 transition ${cardCls} ${isSel ? "ring-1 ring-teal-400/70" : ""}">
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                  <span class="font-bold text-white truncate">${origIdx + 1}. ${escHtml(st.label)}</span>
-                  <span class="text-[10px] font-bold px-2 py-0.5 rounded border ${cfg.cls}">${cfg.pill}</span>
+                  ${iconHtml}
+                  <span class="font-mono text-[10px] text-zinc-500 tabular-nums">0${idx + 1}</span>
+                  <span class="font-semibold text-[12px] ${st.status === "pending" ? "text-zinc-400" : "text-zinc-100"} truncate">${escHtml(st.label)}</span>
                 </div>
-                <button onclick="toggleStepLogExpand('${st.key}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-teal-300 font-semibold text-[11px] shrink-0">${isExp ? "⤡ Collapse Log" : "⤢ Expand Log"}</button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  ${durBadge}
+                  ${statusPill}
+                </div>
               </div>
-              <div class="mono text-[11px] space-y-0.5 p-2 rounded bg-black/40 border border-white/5 ${isExp ? "" : "max-h-24 overflow-y-auto"}">${logBody}</div>
-              ${(traceBody && isExp) ? `
-                <div class="pt-2 border-t border-white/10 space-y-1.5">
-                  <div class="text-teal-300 font-semibold text-[11px]">🔍 Under the Hood (Prompts, Models &amp; Data)</div>
-                  ${traceBody}
-                </div>` : ""}
-            </div>`;
-        }).join("");
+              ${st.status === "running" ? `
+                <div class="mt-2 space-y-1.5 pl-5">
+                  <div class="w-full h-1 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full bg-teal-400 transition-all" style="width:${subPct}%"></div></div>
+                  <div class="flex items-center gap-1.5 text-[10px] font-mono text-teal-200/90 truncate">${st.key === "voiceover" ? _SVG.wave : ""}<span>${escHtml(subText)}</span></div>
+                </div>` : (subText && st.status !== "pending" ? `<div class="mt-1 pl-5 text-[10px] ${st.status === "failed" ? "text-rose-300" : "text-zinc-400"} truncate">${escHtml(subText)}</div>` : "")}
+            </button>
+          </div>`;
+      }).join("");
+
+      // Bottom Tabbed Telemetry Drawer (Live Telemetry Logs | Scene Prompts | Model Trace)
+      const visibleSteps = selectedJobStepFilter === "all" ? jobSteps : jobSteps.filter(s => s.key === selectedJobStepFilter);
+      const stepFilterPills = [
+        `<button onclick="setJobLogFilter('all')" class="px-2 py-0.5 rounded text-[10px] font-mono transition ${selectedJobStepFilter === "all" ? "bg-teal-400/20 text-teal-300 border border-teal-400/40" : "text-zinc-400 hover:text-zinc-200 border border-transparent"}">All</button>`,
+        ...jobSteps.map((s, idx) => `<button onclick="setJobLogFilter('${s.key}')" class="px-1.5 py-0.5 rounded text-[10px] font-mono transition ${selectedJobStepFilter === s.key ? "bg-teal-400/20 text-teal-300 border border-teal-400/40" : "text-zinc-500 hover:text-zinc-200 border border-transparent"}">0${idx + 1}</button>`),
+      ].join("");
+
+      let drawerBodyHtml = "";
+      if (selectedJobDrawerTab === "logs") {
+        const logLines = [];
+        visibleSteps.forEach((st) => {
+          const lgs = st.logs || [];
+          if (!lgs.length && st.status !== "pending") {
+            logLines.push(`<div class="text-zinc-400"><span class="text-zinc-500">[${escHtml(st.label)}]</span> ${escHtml(st.detail || "")}</div>`);
+          } else {
+            lgs.forEach(line => {
+              const m = String(line).match(/^(\[[^\]]+\])\s*(.*)$/);
+              const ts = m ? m[1] : "";
+              const msg = m ? m[2] : String(line);
+              const isErr = msg.includes("ERROR:") || msg.includes("FAILED:");
+              const tag = isErr ? `<span class="text-rose-400">[ERROR]</span>` : (st.key === "voiceover" ? `<span class="text-teal-300">[TTS]</span>` : `<span class="text-sky-300">[INFO]</span>`);
+              logLines.push(`<div class="leading-relaxed break-words ${isErr ? "text-rose-200" : "text-zinc-300"}"><span class="text-zinc-500 mr-1.5">${escHtml(ts)}</span>${tag} <span class="ml-1">${escHtml(msg)}</span></div>`);
+            });
+          }
+        });
+        drawerBodyHtml = logLines.length
+          ? `<div class="font-mono tabular-nums text-[11px] space-y-1 max-h-[230px] overflow-y-auto pr-1">${logLines.join("")}</div>`
+          : `<div class="font-mono text-[11px] text-zinc-500 py-4 text-center">Waiting for telemetry stream...</div>`;
+      } else if (selectedJobDrawerTab === "prompts") {
+        const scStep = jobSteps.find(s => s.key === "script");
+        const scList = scStep?.trace?.scenes_preview || [];
+        drawerBodyHtml = scList.length
+          ? `<div class="space-y-2 max-h-[230px] overflow-y-auto pr-1">${scList.map((sc, i) => `
+              <div class="p-2.5 rounded-lg bg-[#08090d] border border-white/[0.06] space-y-1 text-[11px]">
+                <div class="flex items-center justify-between gap-2"><span class="font-semibold text-white">Scene ${i + 1} • ${escHtml(sc.title || sc.clip)}</span><span class="font-mono text-[10px] text-zinc-500">${escHtml(sc.clip || "")}</span></div>
+                <div class="text-zinc-300"><span class="text-emerald-300 font-medium">Narration:</span> ${escHtml(sc.narration || "")}</div>
+                <div class="text-zinc-400"><span class="text-sky-300 font-medium">Visual:</span> ${escHtml(sc.visual_prompt || "")}</div>
+              </div>`).join("")}</div>`
+          : `<div class="font-mono text-[11px] text-zinc-500 py-4 text-center">Scene prompts populate once Script &amp; Prompts completes.</div>`;
+      } else {
+        drawerBodyHtml = `
+          <div class="space-y-2 max-h-[230px] overflow-y-auto pr-1">
+            ${visibleSteps.map(st => {
+              const tr = st.trace || {};
+              if (!Object.keys(tr).length) return "";
+              return `
+                <div class="p-2.5 rounded-lg bg-[#08090d] border border-white/[0.06] space-y-1">
+                  <div class="text-[11px] font-semibold text-teal-300">${escHtml(st.label)}</div>
+                  <pre class="whitespace-pre-wrap break-words font-mono text-[10px] text-zinc-300">${escHtml(JSON.stringify(tr, null, 2))}</pre>
+                </div>`;
+            }).join("") || `<div class="font-mono text-[11px] text-zinc-500 py-4 text-center">No trace metadata recorded for selected filter yet.</div>`}
+          </div>`;
       }
 
-      // SEPARATE BOX 2: Preview & Export Box
-      if (prevBox && prevContent) {
-        prevBox.classList.remove("hidden");
-        const res = activeJob.result || {};
-        if (prevSub) prevSub.textContent = `Run #${activeJob.id} • ${activeJob.topic}`;
+      const tabBtn = (id, label) =>
+        `<button onclick="setJobDrawerTab('${id}')" class="px-3 py-2 text-[11px] font-semibold border-b-2 transition ${selectedJobDrawerTab === id ? "border-teal-400 text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"}">${label}</button>`;
 
+      // Preserve live <video> playback when polling if activeJob + stage media URL haven't changed
+      const res = activeJob.result || {};
+      const centerVideoSrc = res.video_fixed || res.video_16x9 || res.video_9x16 || "";
+      const runningStepKey = (jobSteps.find(s => s.status === "running") || {}).key || "";
+      const stageSig = `${activeJob.id}|${activeJob.status}|${centerVideoSrc}|${centerVideoSrc ? "" : runningStepKey + ":" + pct}`;
+      const existingRoot = document.getElementById("studioWorkspaceRoot");
+      const canPatchInPlace = existingRoot && existingRoot.dataset.jobId === String(activeJob.id);
+
+      const headerBarInnerHtml = `
+        <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-white/[0.08] bg-[#0c0e14]">
+          <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+            ${_SVG.cube}
+            <span class="font-mono text-[11px] font-bold tracking-wider text-zinc-400 uppercase">Studio</span>
+            <span class="text-zinc-600">•</span>
+            <span class="font-mono text-[11px] font-semibold text-zinc-300">RUN #${activeJob.id}</span>
+            <span class="px-2.5 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.08] text-xs font-semibold text-white truncate max-w-[280px]">${escHtml(activeJob.topic)}</span>
+            <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${jobStatusPill}">${escHtml(activeJob.status)}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 shrink-0">
+            <div class="flex items-center gap-2">
+              <div class="w-28 h-1.5 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full ${activeJob.status === "failed" ? "bg-rose-400" : "bg-teal-400"} transition-all" style="width:${pct}%"></div></div>
+              <span class="font-mono text-[11px] text-zinc-300 tabular-nums">${pct}% Complete</span>
+            </div>
+            <span class="font-mono text-[11px] text-zinc-400 tabular-nums">Elapsed ${escHtml(elapsedStr)}</span>
+            ${(activeJob.status === "running" || activeJob.status === "queued")
+              ? `<button onclick="cancelAutomationJob(${activeJob.id}, this)" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 font-semibold text-[11px] transition">${_SVG.stop} Stop Run</button>`
+              : `<button onclick="retryAutomationJob(${activeJob.id}, this)" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold text-[11px] transition">${_SVG.retry} Retry Run</button>`}
+            <span class="hidden sm:inline-block px-2 py-0.5 rounded border border-white/[0.08] bg-[#08090d] font-mono text-[10px] text-zinc-400">${escHtml((activeJob.visual_mode || "hyperframes").toUpperCase())}</span>
+          </div>
+        </div>`;
+
+      const drawerInnerHtml = `
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 border-b border-white/[0.08] bg-[#0c0e14]">
+          <div class="flex items-center gap-1">
+            ${tabBtn("logs", "Live Telemetry Logs")}
+            ${tabBtn("prompts", "Scene Prompts")}
+            ${tabBtn("trace", "Model Trace")}
+          </div>
+          <div class="flex items-center gap-1 py-1">${stepFilterPills}</div>
+        </div>
+        <div class="p-3 bg-[#090b10]">${drawerBodyHtml}</div>`;
+
+      if (canPatchInPlace) {
+        const rsMount = document.getElementById("studioRunsStripMount");
+        const hdrMount = document.getElementById("studioHeaderMount");
+        const stepMount = document.getElementById("studioStepperMount");
+        const stageMount = document.getElementById("studioStageMount");
+        const drawMount = document.getElementById("studioDrawerMount");
+        if (rsMount) rsMount.innerHTML = runsStrip;
+        if (hdrMount) hdrMount.innerHTML = headerBarInnerHtml;
+        if (stepMount) stepMount.innerHTML = stepperHtml;
+        if (stageMount && stageMount.dataset.stageSig !== stageSig) {
+          stageMount.dataset.stageSig = stageSig;
+          stageMount.innerHTML = _renderLiveStageHtml(activeJob, jobSteps, pct, elapsedStr);
+        }
+        if (drawMount) drawMount.innerHTML = drawerInnerHtml;
+      } else {
+        el.innerHTML = `
+          <div id="studioRunsStripMount">${runsStrip}</div>
+          <div id="studioWorkspaceRoot" data-job-id="${activeJob.id}" class="rounded-2xl border border-white/[0.08] bg-[#0a0c11] overflow-hidden shadow-2xl">
+            <div id="studioHeaderMount">${headerBarInnerHtml}</div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-0">
+              <div id="studioStepperMount" class="lg:col-span-4 p-4 border-b lg:border-b-0 lg:border-r border-white/[0.08] bg-[#090b10] max-h-[680px] overflow-y-auto">${stepperHtml}</div>
+              <div class="lg:col-span-8 flex flex-col">
+                <div id="studioStageMount" data-stage-sig="${escHtml(stageSig)}" class="p-4 border-b border-white/[0.08] bg-[#08090d]">${_renderLiveStageHtml(activeJob, jobSteps, pct, elapsedStr)}</div>
+                <div id="studioDrawerMount" class="flex-1 bg-[#090b10]">${drawerInnerHtml}</div>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      if (logsBox) logsBox.classList.add("hidden");
+
+      // Separate Packaging & Export Box below (Critic QA audit, 9:16 Reels, Title/SEO & Thumbnails)
+      if (prevBox && prevContent) {
         const crit = res.critic || {};
         const critIssues = crit.issues || [];
-        const criticHtml = critIssues.length ? `
-          <div class="p-3 rounded-lg bg-amber-950/35 border border-amber-500/40 space-y-1.5">
-            <div class="font-bold text-amber-300">🧪 Critic Flagged ${critIssues.length} Issue(s) ${(res.video_fixed ? "→ Fixed by Auto Fixer ✅" : "")}</div>
-            <ul class="space-y-1 text-[11px] text-amber-100">
-              ${critIssues.map(ci => `<li>• <span class="mono uppercase text-amber-300">[${escHtml(ci.type || "qa")}]</span> ${escHtml(ci.detail || "")}</li>`).join("")}
-            </ul>
-          </div>` : "";
-
-        const previewHtml = (res.video_16x9 || res.video_9x16 || res.video_fixed) ? `
-          <div class="space-y-2">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-teal-300">Preview Video Before Downloading</div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-              ${res.video_16x9 ? `
-                <div class="p-2.5 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
-                  <div class="font-bold text-sky-300 text-xs">16:9 YouTube</div>
-                  <video controls preload="metadata" class="w-full max-h-52 rounded bg-black" src="${res.video_16x9}?t=${Date.now()}"></video>
-                  <div class="flex gap-2">
-                    <a href="${res.video_16x9}" download class="flex-1 text-center py-1.5 rounded bg-emerald-400 text-zinc-950 font-bold hover:bg-emerald-300">⬇ Download 16:9</a>
-                    <button onclick='markProjectState(${JSON.stringify(activeJob.slug || res.slug || "")}, "live", ${JSON.stringify(activeJob.topic)}, ${JSON.stringify(res.video_16x9)}, "", this)' class="px-2.5 py-1.5 rounded bg-rose-500/20 border border-rose-400/50 text-rose-200 font-semibold">🚀 Live</button>
-                  </div>
-                </div>` : ""}
-              ${res.video_9x16 ? `
-                <div class="p-2.5 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
-                  <div class="font-bold text-teal-300 text-xs">9:16 Reels / Shorts</div>
-                  <video controls preload="metadata" class="w-full max-h-52 rounded bg-black" src="${res.video_9x16}?t=${Date.now()}"></video>
-                  <a href="${res.video_9x16}" download class="block text-center py-1.5 rounded bg-teal-400 text-zinc-950 font-bold hover:bg-teal-300">⬇ Download 9:16 Reel</a>
-                </div>` : ""}
-              ${res.video_fixed ? `
-                <div class="p-2.5 rounded-xl bg-[#09090b] border border-emerald-500/40 space-y-2">
-                  <div class="font-bold text-emerald-300 text-xs">🔧 QA Fixed Render</div>
-                  <video controls preload="metadata" class="w-full max-h-52 rounded bg-black" src="${res.video_fixed}?t=${Date.now()}"></video>
-                  <a href="${res.video_fixed}" download class="block text-center py-1.5 rounded bg-emerald-400 text-zinc-950 font-bold hover:bg-emerald-300">Download Fixed</a>
-                </div>` : ""}
-            </div>
-          </div>` : `<div class="p-5 rounded-xl bg-[#09090b] border border-white/10 text-center text-zinc-400">${activeJob.status === "failed" ? `Pipeline stopped at <strong>${escHtml(activeJob.failed_step)}</strong> before preview output.` : "⏳ Video preview, SEO titles &amp; thumbnails will appear here once Render &amp; Packaging complete..."}</div>`;
-
         const seo = res.seo || {};
-        const seoHtml = (seo.titles && seo.titles.length) ? `
-          <div class="p-3 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-teal-300">💡 Title &amp; SEO Suggestions • <span class="text-white">${escHtml(seo.detected_topic || activeJob.topic)}</span></span>
-              <button onclick='navigator.clipboard.writeText(${JSON.stringify(seo.youtube_description || "")}); log("Copied YouTube description!");' class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-[11px]">📋 Copy Description</button>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-              ${seo.titles.map(t => `
-                <div class="p-2 rounded bg-[#111114] border border-white/10 flex items-center justify-between gap-2">
-                  <div class="min-w-0"><div class="text-[10px] text-teal-300 uppercase">${escHtml(t.style)}</div><div class="font-semibold text-white truncate">${escHtml(t.title)}</div></div>
-                  <button onclick='navigator.clipboard.writeText(${JSON.stringify(t.title || "")}); log("Copied title!");' class="px-2 py-1 rounded bg-white/10 text-[10px] shrink-0">📋</button>
-                </div>`).join("")}
-            </div>
-            <div class="text-[11px] text-zinc-400"><strong class="text-zinc-300">Tags:</strong> ${escHtml(seo.youtube_tags || "")}</div>
-          </div>` : "";
-
         const thumbs = res.thumbnails || [];
-        const thumbsHtml = thumbs.length ? `
-          <div class="space-y-2">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">🖼 Generated Thumbnails (3 Options)</div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              ${thumbs.map(th => `
-                <div class="p-2.5 rounded-xl bg-[#09090b] border border-amber-500/30 space-y-2">
-                  <div class="font-bold text-amber-200 text-[11px] truncate">${escHtml(th.name)}</div>
-                  <img src="${th.url}?t=${Date.now()}" alt="" class="w-full rounded border border-white/10" />
-                  <a href="${th.url}" download class="block text-center py-1 rounded bg-amber-400 text-zinc-950 font-bold text-[11px] hover:bg-amber-300">⬇ Download PNG</a>
-                </div>`).join("")}
-            </div>
-          </div>` : "";
+        const hasAssets = Boolean(critIssues.length || res.video_9x16 || (seo.titles && seo.titles.length) || thumbs.length || res.video_review);
+        prevBox.classList.toggle("hidden", !hasAssets);
+        if (hasAssets) {
+          if (prevSub) prevSub.textContent = `Run #${activeJob.id} • ${activeJob.topic}`;
+          const criticHtml = critIssues.length ? `
+            <div class="p-3 rounded-xl bg-amber-950/30 border border-amber-500/35 space-y-1.5">
+              <div class="font-bold text-amber-300">Critic Flagged ${critIssues.length} Issue(s) ${res.video_fixed ? "— Patched by Auto Fixer" : ""}</div>
+              <ul class="space-y-1 text-[11px] text-amber-100/90">
+                ${critIssues.map(ci => `<li>• <span class="font-mono uppercase text-amber-300">[${escHtml(ci.type || "qa")}]</span> ${escHtml(ci.detail || "")}</li>`).join("")}
+              </ul>
+            </div>` : "";
 
-        const reviewHtml = renderVideoReviewStrip(res.video_review);
-        prevContent.innerHTML = criticHtml + reviewHtml + previewHtml + seoHtml + thumbsHtml;
+          const altVideoHtml = res.video_9x16 ? `
+            <div class="p-3 rounded-xl bg-[#08090d] border border-white/[0.08] max-w-sm space-y-2">
+              <div class="font-bold text-teal-300 text-xs">9:16 Reels / Shorts Export</div>
+              <video controls preload="metadata" class="w-full max-h-56 rounded bg-black" src="${res.video_9x16}?t=${Date.now()}"></video>
+              <a href="${res.video_9x16}" download class="block text-center py-1.5 rounded bg-teal-400 text-zinc-950 font-bold hover:bg-teal-300">Download 9:16 Reel</a>
+            </div>` : "";
+
+          const seoHtml = (seo.titles && seo.titles.length) ? `
+            <div class="p-3 rounded-xl bg-[#08090d] border border-white/[0.08] space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-bold text-teal-300">Title &amp; SEO Suggestions • <span class="text-white">${escHtml(seo.detected_topic || activeJob.topic)}</span></span>
+                <button onclick='navigator.clipboard.writeText(${JSON.stringify(seo.youtube_description || "")}); showToast("Copied YouTube description!", "info");' class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-[11px]">Copy Description</button>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                ${seo.titles.map(t => `
+                  <div class="p-2.5 rounded-lg bg-[#101218] border border-white/[0.08] flex items-center justify-between gap-2">
+                    <div class="min-w-0"><div class="text-[10px] font-mono text-teal-300 uppercase">${escHtml(t.style)}</div><div class="font-semibold text-white truncate">${escHtml(t.title)}</div></div>
+                    <button onclick='navigator.clipboard.writeText(${JSON.stringify(t.title || "")}); showToast("Copied title!", "info");' class="px-2 py-1 rounded bg-white/10 text-[10px] shrink-0">Copy</button>
+                  </div>`).join("")}
+              </div>
+              <div class="text-[11px] text-zinc-400"><strong class="text-zinc-300">Tags:</strong> ${escHtml(seo.youtube_tags || "")}</div>
+            </div>` : "";
+
+          const thumbsHtml = thumbs.length ? `
+            <div class="space-y-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-300">Generated Thumbnails (${thumbs.length} Options)</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                ${thumbs.map(th => `
+                  <div class="p-2.5 rounded-xl bg-[#08090d] border border-white/[0.08] space-y-2">
+                    <div class="font-semibold text-zinc-200 text-[11px] truncate">${escHtml(th.name)}</div>
+                    <img src="${th.url}?t=${Date.now()}" alt="" class="w-full rounded border border-white/10" />
+                    <a href="${th.url}" download class="block text-center py-1 rounded bg-white/10 hover:bg-white/15 text-white font-semibold text-[11px]">Download PNG</a>
+                  </div>`).join("")}
+              </div>
+            </div>` : "";
+
+          const reviewHtml = renderVideoReviewStrip(res.video_review);
+          prevContent.innerHTML = criticHtml + reviewHtml + altVideoHtml + seoHtml + thumbsHtml;
+        }
       }
     }
 
@@ -4748,6 +5103,9 @@
               </button>
               <button id="btnRecLoadStudio" onclick="initiateSimilarVideo('load_studio')" class="px-4 py-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-zinc-100 font-bold text-xs">
                 🎛 Load Script, Diagrams &amp; Audio Into Studio Editor
+              </button>
+              <button type="button" onclick="saveAnalyzerAsTemplate(this)" class="px-4 py-2.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-bold text-xs">
+                💾 Save Style as Template
               </button>
             </div>
           </div>
@@ -5373,6 +5731,398 @@
         } catch (e) {
           wrap.innerHTML = `<div class="col-span-full text-rose-400">Failed to load saved simple videos: ${escHtml(e.message)}</div>`;
         }
+      }, { toastError: false, swallowError: true });
+    }
+
+    // ---------- My Data (Collapsible Workspace Vault) ----------
+    let _myDataCache = null;
+
+    function toggleAllMyData(openAll) {
+      document.querySelectorAll("#view-mydata details.mydata-sec").forEach(el => {
+        el.open = Boolean(openAll);
+      });
+    }
+
+    function previewMyDataVideo(url, title) {
+      const box = document.getElementById("myDataVideoPlayer");
+      const vEl = document.getElementById("myDataVideoEl");
+      const tEl = document.getElementById("myDataVideoTitle");
+      const dEl = document.getElementById("myDataVideoDownload");
+      if (!box || !vEl) return;
+      if (tEl) tEl.textContent = title || url;
+      if (dEl) dEl.href = url;
+      vEl.src = `${url}?t=${Date.now()}`;
+      box.classList.remove("hidden");
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      vEl.play().catch(() => {});
+    }
+
+    function renderMyData(data) {
+      _myDataCache = data;
+      const q = (document.getElementById("myDataFilterInput")?.value || "").trim().toLowerCase();
+      const match = (...parts) => !q || parts.some(p => String(p || "").toLowerCase().includes(q));
+
+      const searches = (data.searches || []).filter(s => match(s.context, ...(s.top_trends || [])));
+      const gaps = (data.selected_gaps || []).filter(g => match(g.title, g.angle, g.context));
+      const projects = (data.used_projects || []).filter(p => match(p.title, p.slug, p.status, p.last_module, p.last_action));
+      const videos = (data.generated_videos || []).filter(v => match(v.title, v.filename, v.project, v.kind, v.source));
+      const analyzer = (data.analyzer_runs || []).filter(a => match(a.title, a.slug, a.source_url, a.recommended_engine));
+      const jobs = (data.pipeline_jobs || []).filter(j => match(j.topic, j.slug, j.status, j.visual_mode, j.platform));
+      const activities = (data.activities || []).filter(a => match(a.module, a.action, a.topic_or_context, a.slug));
+
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+      setTxt("myDataCountSearches", `${searches.length + gaps.length}`);
+      setTxt("myDataCountProjects", `${projects.length}`);
+      setTxt("myDataCountVideos", `${videos.length}`);
+      setTxt("myDataCountAnalyzer", `${analyzer.length}`);
+      setTxt("myDataCountJobs", `${jobs.length}`);
+      setTxt("myDataCountActivities", `${activities.length}`);
+
+      const badges = document.getElementById("myDataBadges");
+      if (badges) {
+        const c = data.counts || {};
+        badges.innerHTML = [
+          [`Searches`, c.searches || 0, "text-teal-300"],
+          [`Clicked Gaps`, c.selected_gaps || 0, "text-emerald-300"],
+          [`Used Projects`, c.used_projects || 0, "text-sky-300"],
+          [`Generated Videos`, c.generated_videos || 0, "text-emerald-300"],
+          [`Analyzer Runs`, c.analyzer_runs || 0, "text-violet-300"],
+          [`Pipeline Runs`, c.pipeline_jobs || 0, "text-amber-300"],
+          [`Total Actions`, c.activities || 0, "text-zinc-200"]
+        ].map(([lbl, num, cls]) => `<span class="px-2.5 py-1 rounded-lg bg-[#09090b] border border-white/10 text-[11px]"><strong class="${cls}">${num}</strong> <span class="text-zinc-400">${lbl}</span></span>`).join("");
+      }
+
+      // 1. Searches & Gaps
+      const sWrap = document.getElementById("mydataSearchesWrap");
+      if (sWrap) {
+        sWrap.innerHTML = searches.map(s => `
+          <div class="glass-card-inner p-3 space-y-1.5 ${s.used ? "border-emerald-500/35" : ""}">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-bold text-white truncate">${escHtml(s.context)}</div>
+              ${s.used ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">✓ Used</span>` : ""}
+            </div>
+            <div class="text-[11px] text-zinc-400">${s.trends_count} trends • ${s.videos_count} videos • ${(s.created_at || "").slice(0, 16).replace("T", " ")}</div>
+            ${(s.top_trends || []).length ? `<div class="text-[10px] text-zinc-400 truncate">${escHtml(s.top_trends.join(" • "))}</div>` : ""}
+            <button onclick="restoreActivity(${s.id}, this)" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-teal-300 font-semibold text-[11px]">Open Search →</button>
+          </div>`).join("") || `<div class="col-span-full text-zinc-500 py-2">No trend searches found.</div>`;
+      }
+      const gWrap = document.getElementById("mydataGapsWrap");
+      if (gWrap) {
+        gWrap.innerHTML = gaps.length ? `
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 pt-1">Selected Content Gaps (${gaps.length})</div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+            ${gaps.map(g => `
+              <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="font-semibold text-zinc-100 truncate">${escHtml(g.title)}</div>
+                  <div class="text-[10px] text-zinc-400 truncate">${escHtml(g.context ? g.context + " • " : "")}${escHtml(g.angle || "")}</div>
+                </div>
+                <button onclick='startTopicFromState(${JSON.stringify(g.title)}, ${JSON.stringify(g.angle || "")})' class="px-2.5 py-1 rounded bg-teal-400 text-zinc-950 font-bold text-[10px] shrink-0">Open Script</button>
+              </div>`).join("")}
+          </div>` : "";
+      }
+
+      // 2. Used Projects
+      const pWrap = document.getElementById("mydataProjectsWrap");
+      if (pWrap) {
+        const stColors = {
+          live: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+          qa_fixed: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+          working_on: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+          next_to_work_on: "bg-amber-500/15 text-amber-300 border-amber-500/30"
+        };
+        pWrap.innerHTML = projects.map(p => `
+          <div class="glass-card-inner p-3 flex items-center justify-between gap-2.5">
+            <div class="min-w-0 space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-white truncate">${escHtml(p.title)}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded border uppercase shrink-0 ${stColors[p.status] || stColors.working_on}">${escHtml(String(p.status || "").replace(/_/g, " "))}</span>
+              </div>
+              <div class="text-[10px] mono text-zinc-400 truncate">${escHtml(p.slug)} • ${p.scene_count || 0} scenes${p.has_voiceover ? " • voice" : ""}${p.clips_count ? ` • ${p.clips_count} clips` : ""} • ${(p.updated_at || "").slice(0, 16).replace("T", " ")}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${p.video_url ? `<button onclick='previewMyDataVideo(${JSON.stringify(p.video_url)}, ${JSON.stringify(p.title)})' class="px-2 py-1 rounded bg-white/10 hover:bg-white/15 text-emerald-300 font-semibold text-[11px]">▶ Video</button>` : ""}
+              ${p.can_resume ? `<button onclick="loadSavedProjectBySlug('${escHtml(p.slug)}', '3', this)" class="px-2.5 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-[11px]">Open</button>` : ""}
+            </div>
+          </div>`).join("") || `<div class="col-span-full text-zinc-500 py-2">No used projects recorded yet.</div>`;
+      }
+
+      // 3. Generated Videos
+      const vWrap = document.getElementById("mydataVideosWrap");
+      if (vWrap) {
+        vWrap.innerHTML = videos.map(v => `
+          <div class="glass-card-inner p-3 space-y-2 border border-white/10">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-white truncate" title="${escHtml(v.filename)}">${escHtml(v.title)}</div>
+                <div class="text-[10px] mono text-zinc-400 truncate">${escHtml(v.filename)}</div>
+              </div>
+              <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px] shrink-0">${escHtml(v.kind)}</span>
+            </div>
+            <div class="text-[10px] text-zinc-400">${escHtml(v.source)} • ${v.size_mb} MB • ${(v.updated_at || "").slice(0, 16).replace("T", " ")}</div>
+            <div class="flex items-center gap-2 pt-0.5">
+              <button onclick='previewMyDataVideo(${JSON.stringify(v.url)}, ${JSON.stringify(v.title + " (" + v.filename + ")")})' class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-white font-semibold text-[11px]">▶ Preview</button>
+              <a href="${escHtml(v.url)}" download class="px-2.5 py-1 rounded bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 font-semibold text-[11px]">⬇ Download</a>
+            </div>
+          </div>`).join("") || `<div class="col-span-full text-zinc-500 py-2">No generated videos found yet.</div>`;
+      }
+
+      // 4. Analyzer History
+      const aWrap = document.getElementById("mydataAnalyzerWrap");
+      if (aWrap) {
+        window._myDataAnalyzerMap = {};
+        aWrap.innerHTML = analyzer.map((an, idx) => {
+          window._myDataAnalyzerMap[idx] = an.payload;
+          return `
+            <div class="glass-card-inner p-3 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-white truncate">${escHtml(an.title)}</div>
+                <div class="text-[10px] text-zinc-400 truncate">${escHtml(an.aspect_ratio || "")} • ${an.duration || 0}s • ${escHtml(an.recommended_engine || "hyperframes")} • ${(an.analyzed_at || "").slice(0, 16).replace("T", " ")}</div>
+              </div>
+              <button onclick="renderVideoAnalysis(window._myDataAnalyzerMap[${idx}]); showView('analyzer');" class="px-2.5 py-1 rounded bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-semibold text-[11px] shrink-0">Open →</button>
+            </div>`;
+        }).join("") || `<div class="col-span-full text-zinc-500 py-2">No analyzed videos yet.</div>`;
+      }
+
+      // 5. Pipeline Jobs
+      const jWrap = document.getElementById("mydataJobsWrap");
+      if (jWrap) {
+        jWrap.innerHTML = jobs.map(j => `
+          <div class="glass-card-inner p-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-bold text-white truncate">#${j.id} ${escHtml(j.topic)}</div>
+              <div class="text-[10px] mono text-zinc-400 truncate">${escHtml(String(j.status || "").toUpperCase())} • ${escHtml(j.visual_mode || "hyperframes")} • ${escHtml(j.platform || "both")} • ${(j.updated_at || j.created_at || "").slice(0, 16).replace("T", " ")}</div>
+            </div>
+            <button onclick="selectJobRun(${j.id}); showView('jobs');" class="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-semibold text-[11px] shrink-0">View Run</button>
+          </div>`).join("") || `<div class="col-span-full text-zinc-500 py-2">No background pipeline runs yet.</div>`;
+      }
+
+      // 6. Full Activity Log ("Anything I have done")
+      const actWrap = document.getElementById("mydataActivitiesWrap");
+      if (actWrap) {
+        actWrap.innerHTML = activities.map(a => `
+          <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[10px] mono text-sky-300 truncate">${escHtml(a.module)} • ${escHtml(a.action)}</div>
+              <div class="font-semibold text-zinc-100 truncate">${escHtml(a.topic_or_context || a.slug || "—")}</div>
+              <div class="text-[10px] text-zinc-500">${(a.created_at || "").slice(0, 19).replace("T", " ")}</div>
+            </div>
+            ${(a.module === "module1_trends" || a.module === "module3_script") ? `<button onclick="restoreActivity(${a.id}, this)" class="px-2 py-1 rounded bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[10px] shrink-0">Load</button>` : ""}
+          </div>`).join("") || `<div class="col-span-full text-zinc-500 py-2">No activities recorded yet.</div>`;
+      }
+    }
+
+    function filterMyData() {
+      if (_myDataCache) renderMyData(_myDataCache);
+    }
+
+    async function loadMyData(btn = null) {
+      return withBtnLoader(btn, "Refreshing...", async () => {
+        const res = await fetch("/api/my-data", { headers: { "X-User-Token": getToken() } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        renderMyData(data);
+        return data;
+      }, { toastError: false, swallowError: true });
+    }
+
+    // ---------- Video Templates (Curated + Custom with 24s Demos) ----------
+    let _templatesCache = [];
+    let _templateCategoryFilter = "All";
+
+    function _renderTemplateTabs() {
+      const cats = ["All", "Published YouTube", "Video Analyzer", "Studio Preset", "Saved Custom"];
+      const wrap = document.getElementById("templateCategoryTabs");
+      if (!wrap) return;
+      wrap.innerHTML = cats.map(c => {
+        const active = c === _templateCategoryFilter;
+        return `<button type="button" onclick="_templateCategoryFilter=${JSON.stringify(c)}; _renderTemplatesGrid();" class="px-3 py-1 rounded-lg border text-[11px] font-semibold transition ${active ? "bg-teal-400/20 border-teal-400/50 text-teal-200" : "bg-[#09090b] border-white/10 text-zinc-400 hover:text-white"}">${escHtml(c)}</button>`;
+      }).join("");
+    }
+
+    function _renderActiveTemplateBanner() {
+      const b = document.getElementById("activeTemplateBanner");
+      if (!b) return;
+      const t = state.selectedTemplate;
+      if (!t) { b.classList.add("hidden"); b.innerHTML = ""; return; }
+      b.classList.remove("hidden");
+      b.innerHTML = `<span>Active Template: <strong>${escHtml(t.name)}</strong> (${escHtml(t.engine)} • ${escHtml(t.aspect_ratio)} • ${escHtml(t.voice)})</span><button type="button" onclick="state.selectedTemplate=null; _renderActiveTemplateBanner();" class="px-1.5 py-0.5 rounded bg-black/40 text-zinc-300 hover:text-white">✕</button>`;
+    }
+
+    function _renderTemplatesGrid() {
+      _renderTemplateTabs();
+      _renderActiveTemplateBanner();
+      const grid = document.getElementById("templatesGrid");
+      if (!grid) return;
+      const list = (_templatesCache || []).filter(t => _templateCategoryFilter === "All" || t.category === _templateCategoryFilter);
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-span-full glass-card p-6 text-center text-zinc-400">No templates in this category yet. Click <strong>+ Save Active Project as Template</strong> above to add one!</div>`;
+        return;
+      }
+      grid.innerHTML = list.map(t => {
+        const isSel = state.selectedTemplate && state.selectedTemplate.id === t.id;
+        return `
+          <div class="glass-card p-4 space-y-3 ${isSel ? "border-teal-400/70 ring-1 ring-teal-400/40" : ""}">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/15 text-teal-300 border border-teal-500/30">${escHtml(t.category || "Template")}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] mono bg-white/5 text-zinc-300 border border-white/10">▶ ${t.demo_duration || 24}s demo</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] mono bg-sky-500/15 text-sky-300 border border-sky-500/30">${escHtml(t.aspect_ratio || "16:9")}</span>
+                </div>
+                <h4 class="text-sm font-extrabold text-white leading-snug">${escHtml(t.name)}</h4>
+                <div class="text-[11px] text-zinc-400 mt-0.5 flex flex-wrap items-center gap-2">
+                  <span>${escHtml(t.source_label || "")}</span>
+                  ${t.youtube_url ? `<a href="${escHtml(t.youtube_url)}" target="_blank" rel="noopener" class="text-rose-300 hover:underline">YouTube ↗</a>` : ""}
+                </div>
+              </div>
+              ${!t.is_builtin ? `<button type="button" onclick="deleteCustomTemplate('${escHtml(t.id)}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10px]">Delete</button>` : ""}
+            </div>
+
+            <video controls preload="metadata" class="w-full max-h-56 rounded-xl bg-black border border-white/10" src="${escHtml(t.demo_url)}"></video>
+
+            <p class="text-[11px] text-zinc-300 leading-relaxed">${escHtml(t.description || "")}</p>
+
+            <div class="grid grid-cols-2 gap-2 text-[11px]">
+              <div class="glass-card-inner p-2"><span class="text-zinc-500 block text-[10px] uppercase">Engine</span><strong class="text-teal-300 mono">${escHtml(t.engine)}</strong></div>
+              <div class="glass-card-inner p-2"><span class="text-zinc-500 block text-[10px] uppercase">Voiceover</span><strong class="text-sky-300 mono truncate block">${escHtml(t.voice)}</strong></div>
+              <div class="glass-card-inner p-2"><span class="text-zinc-500 block text-[10px] uppercase">2D/3D &amp; Camera</span><strong class="text-zinc-100 block truncate" title="${escHtml((t.dimension || "") + " • " + (t.camera_angle || ""))}">${escHtml(t.dimension || "2D")} · ${escHtml(t.camera_angle || "")}</strong></div>
+              <div class="glass-card-inner p-2"><span class="text-zinc-500 block text-[10px] uppercase">Background</span><strong class="text-emerald-300 block truncate" title="${escHtml(t.background || "")}">${escHtml(t.background || "")}</strong></div>
+              <div class="glass-card-inner p-2 col-span-2"><span class="text-zinc-500 block text-[10px] uppercase">Diagrams &amp; Visual Style</span><span class="text-zinc-200">${escHtml(t.diagrams || "")}</span></div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button type="button" onclick="applyTemplate('${escHtml(t.id)}', 'studio')" class="flex-1 px-3 py-2 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold text-xs">⚡ Use Template in Studio</button>
+              <button type="button" onclick="applyTemplate('${escHtml(t.id)}', 'automate')" class="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs">🚀 Auto-Run With Template</button>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    function applyTemplate(templateId, target = "studio") {
+      const tpl = (_templatesCache || []).find(t => t.id === templateId);
+      if (!tpl) return;
+      state.selectedTemplate = tpl;
+      _renderActiveTemplateBanner();
+
+      // Sync Studio Engine, Voiceover, Aspect Ratio, and Style Prompt
+      const engEl = document.getElementById("renderEngineSelect");
+      if (engEl && ["hyperframes", "revideo", "comfyui_wan22", "pixabay", "stock_bay", "gemini_veo", "fal_ai", "inhouse_animated"].includes(tpl.engine)) {
+        engEl.value = tpl.engine;
+      }
+      const arEl = document.getElementById("renderAspectSelect");
+      if (arEl && ["16:9", "9:16"].includes(tpl.aspect_ratio)) arEl.value = tpl.aspect_ratio;
+      const vEl = document.getElementById("voiceSelect");
+      if (vEl && tpl.voice) {
+        if (!Array.from(vEl.options).some(o => o.value === tpl.voice)) {
+          const opt = document.createElement("option");
+          opt.value = tpl.voice;
+          opt.textContent = tpl.voice;
+          vEl.appendChild(opt);
+        }
+        vEl.value = tpl.voice;
+      }
+      const angEl = document.getElementById("angleInput");
+      if (angEl && tpl.visual_prompt_style) angEl.value = tpl.visual_prompt_style;
+
+      syncEngineSelection(tpl.engine);
+
+      if (target === "automate") {
+        openCreateModal("automate");
+        const qEng = document.getElementById("qlEngineSelect");
+        if (qEng && ["hyperframes", "revideo", "comfyui_wan22", "inhouse_animated"].includes(tpl.engine)) qEng.value = tpl.engine;
+        const qPlat = document.getElementById("qlPlatformSelect");
+        if (qPlat) qPlat.value = tpl.aspect_ratio === "9:16" ? "reel" : "youtube";
+        const qAng = document.getElementById("qlAngleInput");
+        if (qAng) qAng.value = tpl.visual_prompt_style || tpl.name;
+        log(`Applied template "${tpl.name}" to Auto-Run modal.`);
+      } else {
+        showView("3");
+        showToast(`Template "${tpl.name}" active (${tpl.engine}, ${tpl.aspect_ratio}, ${tpl.voice}). Enter your topic to generate!`, "success");
+        log(`Applied template "${tpl.name}" into Studio Pipeline.`);
+      }
+    }
+
+    async function saveActiveProjectAsTemplate(btn = null) {
+      const slug = state.plan?.slug || state.qaSlug || "";
+      const defaultName = state.plan?.topic ? `${state.plan.topic} Style` : (slug ? `${slug} Style` : "Custom Distributed Craft Style");
+      const modalRes = await showConfirmModal({
+        title: "Save Reusable Template",
+        message: slug ? `Save "${defaultName}" (with a 24s demo clip from ${slug}) as a reusable template?` : "Save your current Studio Engine, Voice & Aspect as a reusable template:",
+        confirmText: "Save Template",
+        cancelText: "Cancel",
+        tone: "info",
+        showPrompt: true,
+        promptLabel: "Template Name",
+        promptValue: defaultName,
+        promptPlaceholder: "e.g. Obsidian 2D Microservices Style",
+        returnPromptObject: true
+      });
+      if (!modalRes || !modalRes.confirmed) return;
+      const name = (modalRes.prompt || "").trim() || defaultName;
+      return withBtnLoader(btn, "Saving...", async () => {
+        const res = await api("/api/templates/save", {
+          name,
+          slug,
+          engine: document.getElementById("renderEngineSelect")?.value || state.plan?.renderEngine || "hyperframes",
+          voice: document.getElementById("voiceSelect")?.value || state.plan?.voice || "en-US-AndrewNeural",
+          aspect_ratio: document.getElementById("renderAspectSelect")?.value || state.plan?.aspectRatio || "16:9",
+          dimension: (document.getElementById("renderEngineSelect")?.value === "inhouse_animated") ? "2.5D Isometric 3D Cubes" : "2D Flat Vector",
+          camera_angle: "Wide Stage + Smooth Crossfades",
+          diagrams: state.plan?.context || "Architecture flow & explainer cards",
+          background: "#07080c Obsidian Grid",
+          visual_prompt_style: document.getElementById("angleInput")?.value || state.plan?.context || name,
+          description: `Custom template saved from ${slug || "Studio settings"}.`
+        });
+        showToast(`Saved template "${res.template.name}"!`, "success");
+        await loadTemplates();
+        showView("templates");
+      }, { swallowError: true });
+    }
+
+    async function saveAnalyzerAsTemplate(btn = null) {
+      if (!lastAnalysisData) return showToast("Analyze a video first.", "warning");
+      const meta = lastAnalysisData.meta || {};
+      const tel = lastAnalysisData.telemetry || {};
+      const an = lastAnalysisData.analysis || {};
+      const vs = an.videography_style || {};
+      const rec = an.recreate_in_craftstudio || {};
+      const name = `Analyzer: ${(rec.suggested_topic || meta.title || lastAnalysisData.slug).slice(0, 44)}`;
+      return withBtnLoader(btn, "Saving...", async () => {
+        const res = await api("/api/templates/save", {
+          name,
+          slug: lastAnalysisData.slug || "",
+          engine: document.getElementById("recEngineSelect")?.value || rec.recommended_engine || "hyperframes",
+          voice: rec.recommended_voice || "en-US-AndrewNeural",
+          aspect_ratio: document.getElementById("recAspectSelect")?.value || rec.recommended_aspect_ratio || tel.aspect_ratio || "16:9",
+          dimension: (an.tech_stack_estimate?.uses_threejs_or_3d) ? "3D Motion Graphics" : "2D Flat Vector",
+          camera_angle: vs.camera_motion || "Cut-to-Beat Explainer",
+          diagrams: (an.visual_components || []).slice(0, 2).join(", ") || "Vector diagrams & connectors",
+          background: vs.lighting_and_palette || "Reference Palette",
+          visual_prompt_style: rec.recreation_prompt || vs.lighting_and_palette || "",
+          youtube_url: meta.url && meta.url.startsWith("http") ? meta.url : "",
+          description: `Saved from Video Analyzer (${meta.title || lastAnalysisData.slug}).`
+        });
+        showToast(`Saved Analyzer template "${res.template.name}" (24s demo ready)!`, "success");
+        await loadTemplates();
+      }, { swallowError: true });
+    }
+
+    async function deleteCustomTemplate(templateId) {
+      const ok = await showConfirmModal({ title: "Delete Custom Template?", message: "Remove this saved template?", confirmText: "Delete", tone: "error" });
+      if (!ok) return;
+      await fetch(`/api/templates/${encodeURIComponent(templateId)}`, { method: "DELETE", headers: { "X-User-Token": getToken() } });
+      await loadTemplates();
+    }
+
+    async function loadTemplates(btn = null) {
+      return withBtnLoader(btn, "Loading...", async () => {
+        const res = await fetch("/api/templates", { headers: { "X-User-Token": getToken() } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        _templatesCache = data.templates || [];
+        _renderTemplatesGrid();
+        return data;
       }, { toastError: false, swallowError: true });
     }
 

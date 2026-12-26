@@ -7,8 +7,8 @@ import tempfile
 from typing import Any, Callable, Optional
 
 from core.cancel_registry import TaskCancelledError, run_cancellable
-from core.config import EDGE_TTS, ffprobe_duration
-from engines.scene_schema import build_scene_payload
+from core.config import EDGE_TTS, ffprobe_duration, synthesize_edge_tts
+from engines.scene_schema import build_scene_payload, validate_scene_payload
 
 ENGINE_DIR = os.path.dirname(os.path.abspath(__file__))
 BUILDER_JS = os.path.join(ENGINE_DIR, "builder.mjs")
@@ -41,24 +41,22 @@ def build_master_voiceover_and_timing(
         if not raw_text:
             raw_text = f"Scene {idx + 1}."
         spoken_text = lexicon_fn(raw_text) if lexicon_fn else raw_text
-        if (not reuse_existing) or (not os.path.exists(mp3_path)) or os.path.getsize(mp3_path) == 0:
-            subprocess.run(
-                [EDGE_TTS, "--voice", voice, f"--rate={rate}", "--text", spoken_text, "--write-media", mp3_path],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-        dur = float(ffprobe_duration(mp3_path) or 0.0)
-        if dur <= 0.05:
-            raise RuntimeError(f"Synthesized beat audio is empty: {mp3_path}")
+        dur = synthesize_edge_tts(
+            spoken_text,
+            mp3_path,
+            voice=voice,
+            rate=rate,
+            retries=3,
+            reuse_valid=bool(reuse_existing),
+        )
         synth.append((mp3_path, dur, sc))
 
     raw_sum = sum(d for _, d, _ in synth)
     desired_pauses = [
-        0.40 if idx == 0 else (1.50 if idx == len(synth) - 1 else 0.70)
+        0.55 if idx == 0 else (3.00 if idx == len(synth) - 1 else 0.70)
         for idx in range(len(synth))
     ]
-    lead_in = 0.25
+    lead_in = 0.30
     raw_total = lead_in + raw_sum + sum(desired_pauses)
     if max_duration_sec is not None and raw_total > float(max_duration_sec):
         max_total = float(max_duration_sec)
@@ -156,6 +154,8 @@ def render_hyperframes_video(
         raise RuntimeError(f"HyperFrames CLI binary not found at {HF_BIN}. Run npm install in engines/hyperframes.")
 
     normalized = build_scene_payload(scene_spec, aspect_ratio=aspect_ratio, fps=fps, audio_path=audio_path)
+    min_tail = 2.5 if len(normalized.get("scenes") or []) > 1 else None
+    validate_scene_payload(normalized, strict=True, min_tail_sec=min_tail)
     out_abs = os.path.abspath(out_mp4)
     os.makedirs(os.path.dirname(out_abs), exist_ok=True)
 

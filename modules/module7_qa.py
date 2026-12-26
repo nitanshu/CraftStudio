@@ -630,11 +630,14 @@ def _apply_studio_scene_fixes(
     if add_branding and plan.get("scenes"):
         last_sc = plan["scenes"][-1]
         narr = str(last_sc.get("narration") or "")
-        if "distributed craft" not in narr.lower():
-            last_sc["narration"] = (narr.rstrip(" .!") + ". Subscribe to the Distributed Craft channel for the next deep dive.").strip()
+        if "subscribe to distributed craft" not in narr.lower():
+            last_sc["narration"] = (narr.rstrip(" .!🚀") + ". Subscribe to Distributed Craft for more backend deep dives.").strip()
             actions.append("Added Distributed Craft Subscribe CTA to outro narration")
-        plan["brand_watermark"] = LOGO_CIRC
-        actions.append("Enabled Distributed Craft bottom-right logo badge")
+        last_sc["archetype"] = "outro_summary"
+        last_sc["scene_title"] = "DISTRIBUTED CRAFT"
+        plan["outro_cta"] = "Subscribe to Distributed Craft for more backend deep dives."
+        plan["brand_watermark"] = ""
+        actions.append("Enabled Distributed Craft clean end screen (zero corner watermarks)")
 
     if add_bgm_sfx:
         plan["ambient_sfx"] = True

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from pydub import AudioSegment
 
 from core.cancel_registry import TaskCancelledError, raise_if_cancelled, task_scope
-from core.config import DATA_DIR, EDGE_TTS, LOGO_CIRC, PROJECTS_DIR, ffprobe_duration
+from core.config import DATA_DIR, EDGE_TTS, LOGO_CIRC, PROJECTS_DIR, ffprobe_duration, synthesize_edge_tts
 from core.db import emit_step_log, log_activity, recover_project_plan, upsert_project_state
 from core.director_fx import extract_callout_for_scene, propose_short_windows, render_callout_png, scene_has_emphasis
 from core.media_accel import detect_video_encoder
@@ -195,22 +195,22 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
 
         bgm_path = _resolve_bgm(pdir) if req.use_bgm else None
         if req.master_audio and bgm_path:
-            emit_step_log("Ducking BGM under master_voiceover.wav...")
+            emit_step_log("Ducking BGM under master_voiceover.wav with 3.0s fade-out...")
             mastered_wav = os.path.join(pdir, "_mastered_narration.wav")
             duck_info = _master_audio(audio_track, mastered_wav, total_dur, bgm_path, req.bgm_volume)
             if duck_info["audio_mastered"] and os.path.exists(mastered_wav):
                 audio_track = mastered_wav
                 audio_info = duck_info
-        elif req.master_audio and plan.get("ambient_sfx"):
+        elif req.master_audio and (req.use_bgm or plan.get("ambient_sfx", True)):
             from core.qa_fixer_fx import build_sfx_track, generate_ambient_bgm
 
-            emit_step_log("Generating -26 dB ambient BGM (2s fade-out) & UI transition SFX...")
+            emit_step_log("Mixing -23.5 dB ambient BGM (1.2s fade-in, 3.0s fade-out) & slide transition whooshes...")
             amb_wav = os.path.join(pdir, "audio", "_ambient_bgm.wav")
             sfx_wav = os.path.join(pdir, "audio", "_ui_sfx.wav")
             mixed_wav = os.path.join(pdir, "_mastered_narration.wav")
             try:
-                generate_ambient_bgm(amb_wav, total_dur, bgm_db=-26.0, fade_out_sec=2.0)
-                sfx_made = build_sfx_track(starts, total_dur, sfx_wav)
+                generate_ambient_bgm(amb_wav, total_dur, bgm_db=-23.5, fade_out_sec=3.0)
+                sfx_made = build_sfx_track(starts[1:], total_dur, sfx_wav)
                 if sfx_made and os.path.exists(sfx_made):
                     fc = "[0:a]loudnorm=I=-15:TP=-1.5:LRA=11[vo];[vo][1:a][2:a]amix=inputs=3:duration=first:normalize=0[aout]"
                     subprocess.run(["ffmpeg", "-y", "-i", audio_track, "-i", amb_wav, "-i", sfx_wav, "-filter_complex", fc, "-map", "[aout]", mixed_wav], check=True, capture_output=True)
@@ -227,14 +227,18 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         master = AudioSegment.silent(duration=int(total_dur * 1000) + 100, frame_rate=24000)
         for idx, sc in enumerate(scenes):
             raw_mp3 = os.path.join(pdir, "audio", f"seg_{idx}.mp3")
-            if not os.path.exists(raw_mp3):
-                os.makedirs(os.path.join(pdir, "audio"), exist_ok=True)
-                spoken = apply_pronunciation_lexicon(sc["narration"])
-                subprocess.run([EDGE_TTS, "--voice", plan.get("voice", "en-US-AndrewNeural"), "--rate=+0%", "--text", spoken, "--write-media", raw_mp3], check=True)
+            spoken = apply_pronunciation_lexicon(sc["narration"])
+            adur = synthesize_edge_tts(
+                spoken,
+                raw_mp3,
+                voice=plan.get("voice", "en-US-AndrewNeural"),
+                rate="+0%",
+                retries=3,
+                reuse_valid=True,
+            )
             win_start = starts[idx] + 0.2
             win_end = (starts[idx + 1] if idx + 1 < len(scenes) else total_dur - 0.8) - 0.3
             max_dur = max(2.0, win_end - win_start)
-            adur = ffprobe_duration(raw_mp3)
             use_file = raw_mp3
             if adur > max_dur:
                 tempo = min(1.30, adur / max_dur)

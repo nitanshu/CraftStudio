@@ -59,7 +59,7 @@ class TestModule3ScriptAndPrompts(unittest.TestCase):
             p2 = r2.json()
             slugs_to_clean.append(p2["slug"])
             self.assertEqual(len(p2["scenes"]), 5)
-            self.assertEqual(p2["scenes"][0]["scene_title"], "Cache Beat 1")
+            self.assertEqual(p2["scenes"][0]["scene_title"], "CACHE BEAT 1")
             self.assertIn("#07080c", p2["scenes"][0]["visual_prompt"])
         finally:
             for s in slugs_to_clean:

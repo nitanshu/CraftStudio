@@ -33,6 +33,8 @@ class TestParallelRenderEnginesAndModule6(unittest.TestCase):
         spec_9 = plan_to_engine_scene(plan, aspect_ratio="9:16", scene_index=0, durations=[6.0], fps=30)
         self.assertEqual((spec_16["width"], spec_16["height"]), (1920, 1080))
         self.assertEqual((spec_9["width"], spec_9["height"]), (1080, 1920))
+        self.assertNotIn("craftstudio_logo", str(spec_16.get("logoPath", "")).lower())
+        self.assertEqual(spec_16.get("outroCta"), "Subscribe to Distributed Craft for more backend deep dives.")
         self.assertEqual([n["label"] for n in spec_16["scenes"][0]["nodes"]], ["Agent Poll", "Batch Buffer", "Time Series Sink"])
         serialized = str(spec_16).lower()
         self.assertNotIn("redis", serialized)
@@ -144,6 +146,58 @@ class TestParallelRenderEnginesAndModule6(unittest.TestCase):
             self.assertEqual(updated_plan["scenes"][0]["clips_engine"], "inhouse_animated")
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
+
+    def test_scene_validation_blocks_placeholders_duplicates_and_short_tail(self):
+        from engines.scene_schema import build_scene_payload, compute_word_reveal_times, validate_scene_payload
+
+        bad_payload = {
+            "durationSec": 10.0,
+            "scenes": [
+                {"title": "Ecosystem", "keyPoints": ["Stage 4", "Libraries", "Libraries"], "speechEndSec": 4.0},
+                {"title": "ECOSYSTEM", "keyPoints": ["Truncated label..."], "speechEndSec": 9.2},
+            ],
+        }
+        with self.assertRaises(ValueError) as ctx:
+            validate_scene_payload(bad_payload, strict=True, min_tail_sec=2.5)
+        err = str(ctx.exception)
+        self.assertIn("not UPPERCASE", err)
+        self.assertIn("Stage 4", err)
+        self.assertIn("duplicate card label", err)
+        self.assertIn("Duplicate slide header", err)
+        self.assertIn("truncated label", err)
+        self.assertIn("Final audio/visual tail", err)
+
+        # Clean payload drops Stage N / CURSOR / duplicate labels automatically via build_scene_payload
+        clean = build_scene_payload({
+            "title": "What is Redis",
+            "durationSec": 13.0,
+            "scenes": [
+                {
+                    "title": "Ecosystem",
+                    "archetype": "cluster_hub",
+                    "keyPoints": ["Redis", "Python", "Python", "CURSOR", "Stage 4", "Java", "Node.js", "Go", "Ruby"],
+                    "narration": "Mature libraries for Python, Java, Node.js, Go, and Ruby.",
+                    "startSec": 0.0,
+                    "speechStartSec": 0.2,
+                    "speechEndSec": 9.5,
+                    "endSec": 13.0,
+                    "durationSec": 13.0,
+                }
+            ],
+        })
+        self.assertEqual(clean["scenes"][0]["title"], "ECOSYSTEM")
+        self.assertEqual(clean["scenes"][0]["keyPoints"], ["Redis", "Python", "Java", "Node.js", "Go", "Ruby"])
+        self.assertTrue(clean["showWatermark"])
+        self.assertEqual(validate_scene_payload(clean, strict=True, min_tail_sec=2.5), [])
+
+        revs = compute_word_reveal_times(
+            "Mature libraries for Python, Java, Node.js, Go, and Ruby.",
+            ["Redis", "Python", "Java", "Node.js", "Go", "Ruby"],
+            1.0,
+            7.0,
+        )
+        self.assertEqual(len(revs), 6)
+        self.assertTrue(all(revs[i] < revs[i + 1] for i in range(len(revs) - 1)))
 
 
 if __name__ == "__main__":

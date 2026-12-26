@@ -63,9 +63,9 @@ export default makeScene2D('main', function* (view) {
         title: 'Pipeline Overview',
         durationSec: 6,
         nodes: [
-          { label: 'Input', sublabel: 'STAGE 01', accent: '#66fcf1' },
-          { label: 'Process', sublabel: 'STAGE 02', accent: '#38bdf8' },
-          { label: 'Output', sublabel: 'STAGE 03', accent: '#10b981' },
+          { label: 'Input', accent: '#66fcf1' },
+          { label: 'Process', accent: '#38bdf8' },
+          { label: 'Output', accent: '#10b981' },
         ],
         edges: [
           [0, 1],

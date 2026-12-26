@@ -72,6 +72,40 @@ class TestModule5Voiceover(unittest.TestCase):
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
 
+    def test_synthesize_edge_tts_retries_after_zero_byte_output(self):
+        from core.config import synthesize_edge_tts
+
+        slug = unique_slug("m5_retry")
+        pdir = os.path.join(PROJECTS_DIR, slug)
+        os.makedirs(pdir, exist_ok=True)
+        out_mp3 = os.path.join(pdir, "seg_1.mp3")
+        real_run = subprocess.run
+        attempts = {"count": 0}
+
+        def flaky_tts(cmd, check=True, **kwargs):
+            if "--write-media" in cmd:
+                attempts["count"] += 1
+                target = cmd[cmd.index("--write-media") + 1]
+                os.makedirs(os.path.dirname(os.path.abspath(target)), exist_ok=True)
+                if attempts["count"] == 1:
+                    with open(target, "wb") as f:
+                        f.write(b"")  # simulate 0-byte transient Edge-TTS failure
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
+                return real_run(
+                    ["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=1.5", "-c:a", "libmp3lame", target],
+                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+            return real_run(cmd, check=check, **kwargs)
+
+        try:
+            with patch("core.config.subprocess.run", side_effect=flaky_tts):
+                dur = synthesize_edge_tts("Hello Redis retry test.", out_mp3, retries=3, reuse_valid=False)
+            self.assertEqual(attempts["count"], 2)
+            self.assertGreater(dur, 1.0)
+            self.assertGreater(os.path.getsize(out_mp3), 128)
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

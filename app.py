@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from core.cancel_registry import router as cancel_router
-from core.config import EDGE_TTS, LOGO_CIRC, PROJECTS_DIR, SIMPLE_VIDEOS_DIR, STANDARD_REF, STATIC_DIR, YT_DLP
+from core.config import BASE_DIR, EDGE_TTS, LOGO_CIRC, PROJECTS_DIR, SIMPLE_VIDEOS_DIR, STANDARD_REF, STATIC_DIR, YT_DLP
 from core.db import init_db
 from modules import (
     auth_activities,
@@ -25,6 +25,7 @@ from modules import (
     module_retention,
     module_simple_video,
     module_social,
+    module_templates,
     module_thumbnail,
     module_tools,
     settings,
@@ -37,6 +38,9 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.mount("/projects", StaticFiles(directory=PROJECTS_DIR), name="projects")
 app.mount("/simple-videos", StaticFiles(directory=SIMPLE_VIDEOS_DIR), name="simple_videos")
+_OUTPUTS_DIR = os.path.join(BASE_DIR, "output")
+os.makedirs(_OUTPUTS_DIR, exist_ok=True)
+app.mount("/outputs", StaticFiles(directory=_OUTPUTS_DIR), name="outputs")
 
 for mod in (
     auth_activities,
@@ -55,6 +59,7 @@ for mod in (
     module_packaging_ai,
     module_simple_video,
     module_social,
+    module_templates,
     module_thumbnail,
     module_tools,
 ):

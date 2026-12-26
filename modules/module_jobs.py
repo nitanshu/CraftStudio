@@ -318,7 +318,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
         if c_issues:
             _mark(5, "running", f"Applying {len(c_fixes)} QA fix(es)...", f"Executing LLM/FFmpeg Fixer patch on {len(c_issues)} issue(s): {'; '.join(c_fixes[:3])}")
             _sync("fixer", "running")
-            fx = module7_fixer(FixerReq(slug=slug, issues=c_issues), x_user_token=token)
+            fx = module7_fixer(FixerReq(slug=slug, issues=c_issues, add_branding=True), x_user_token=token)
             result["video_fixed"] = fx.get("video_url", "")
             fx_ren = fx.get("rendered") or {}
             if fx_ren.get("video_16x9"):

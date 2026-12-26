@@ -7,12 +7,13 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel
 
-from core.config import BASE_DIR, PROJECTS_DIR, ffprobe_duration
+from core.config import BASE_DIR, PROJECTS_DIR, SIMPLE_VIDEOS_DIR, ffprobe_duration
 from core.db import (
     get_activities,
     get_activity_by_id,
     get_or_create_user,
     get_project_states,
+    list_automation_jobs,
     log_activity,
     upsert_project_state,
 )
@@ -590,4 +591,265 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
             "working": working_vid,
         },
         "achievements": achievements,
+    }
+
+
+def _collect_all_generated_videos() -> list[dict]:
+    """Collect every generated MP4 across projects/, simple_videos/, and output/ without duplicates or temp files."""
+    videos: list[dict] = []
+    seen_urls: set[str] = set()
+
+    def _classify_video(entry: str, fname: str, rel_sub: str = "") -> str:
+        if "_reels_9x16" in fname or "9x16" in fname:
+            return "9:16 Reels"
+        if "_fixed" in fname:
+            return "QA Fixed"
+        if "_explainroo_" in fname:
+            return "Quick Explainer"
+        if "_engine_" in fname:
+            return "Engine Render"
+        if "_preview_" in fname:
+            return "Engine Preview"
+        if entry == "tools_output" or rel_sub == "tools_output":
+            return "Rapid Tool"
+        if "_youtube_16x9" in fname or "_hyperframes" in fname or "_final" in fname:
+            return "16:9 YouTube"
+        return "Generated Video"
+
+    # 1. Projects directory (CraftStudio/projects/*)
+    if os.path.isdir(PROJECTS_DIR):
+        for entry in sorted(os.listdir(PROJECTS_DIR)):
+            pdir = os.path.join(PROJECTS_DIR, entry)
+            if not os.path.isdir(pdir) or entry.startswith("analyzer_"):
+                continue
+            for fname in sorted(os.listdir(pdir)):
+                if not fname.endswith(".mp4") or fname.startswith("_") or fname == "uploaded.mp4" or fname.startswith("_tmp"):
+                    continue
+                if fname.startswith("persisted_") and not fname.endswith("_fixed.mp4"):
+                    continue
+                fpath = os.path.join(pdir, fname)
+                if not os.path.isfile(fpath):
+                    continue
+                url = f"/projects/{entry}/{fname}"
+                if url in seen_urls:
+                    continue
+                seen_urls.add(url)
+                st = os.stat(fpath)
+                videos.append({
+                    "project": entry,
+                    "title": entry.replace("_", " ").title(),
+                    "filename": fname,
+                    "url": url,
+                    "source": "Studio Projects",
+                    "kind": _classify_video(entry, fname),
+                    "size_mb": round(st.st_size / (1024 * 1024), 1),
+                    "mtime": st.st_mtime,
+                    "updated_at": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
+                })
+
+    # 2. Simple Videos (CraftStudio/simple_videos/*)
+    if os.path.isdir(SIMPLE_VIDEOS_DIR):
+        for entry in sorted(os.listdir(SIMPLE_VIDEOS_DIR)):
+            sdir = os.path.join(SIMPLE_VIDEOS_DIR, entry)
+            if not os.path.isdir(sdir):
+                continue
+            for fname in sorted(os.listdir(sdir)):
+                if not fname.endswith(".mp4") or fname.startswith("_"):
+                    continue
+                fpath = os.path.join(sdir, fname)
+                url = f"/simple-videos/{entry}/{fname}"
+                if url in seen_urls or not os.path.isfile(fpath):
+                    continue
+                seen_urls.add(url)
+                st = os.stat(fpath)
+                videos.append({
+                    "project": entry,
+                    "title": entry.replace("_", " ").title(),
+                    "filename": fname,
+                    "url": url,
+                    "source": "Quick Explainer",
+                    "kind": _classify_video(entry, fname),
+                    "size_mb": round(st.st_size / (1024 * 1024), 1),
+                    "mtime": st.st_mtime,
+                    "updated_at": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
+                })
+
+    # 3. Custom Outputs (CraftStudio/output/*/*.mp4)
+    out_root = os.path.join(BASE_DIR, "output")
+    if os.path.isdir(out_root):
+        for entry in sorted(os.listdir(out_root)):
+            odir = os.path.join(out_root, entry)
+            if not os.path.isdir(odir):
+                continue
+            for fname in sorted(os.listdir(odir)):
+                if not fname.endswith(".mp4") or fname.startswith("_"):
+                    continue
+                fpath = os.path.join(odir, fname)
+                url = f"/outputs/{entry}/{fname}"
+                if url in seen_urls or not os.path.isfile(fpath):
+                    continue
+                seen_urls.add(url)
+                st = os.stat(fpath)
+                videos.append({
+                    "project": entry,
+                    "title": entry.replace("_", " ").title(),
+                    "filename": fname,
+                    "url": url,
+                    "source": "Render Output",
+                    "kind": _classify_video(entry, fname),
+                    "size_mb": round(st.st_size / (1024 * 1024), 1),
+                    "mtime": st.st_mtime,
+                    "updated_at": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
+                })
+
+    videos.sort(key=lambda x: -x["mtime"])
+    return videos
+
+
+@router.get("/api/my-data")
+def get_my_data(x_user_token: Optional[str] = Header(default="default")):
+    """Return organized personal workspace data across Searches, Used Projects, Generated Videos, Analyzer, Jobs & Full Activity Log."""
+    tok = (x_user_token or "default").strip() or "default"
+    user = get_or_create_user(tok)
+    all_acts = get_activities(tok, limit=200)
+
+    # 1. Searches & Selected Gaps
+    searches = []
+    seen_search = set()
+    selected_gaps = []
+    seen_gap = set()
+    for a in all_acts:
+        mod = a.get("module") or ""
+        act = a.get("action") or ""
+        p = a.get("payload") or {}
+        if mod == "module1_trends":
+            ctx = (a.get("topic_or_context") or "").strip()
+            if ctx and ctx.lower() not in seen_search:
+                seen_search.add(ctx.lower())
+                searches.append({
+                    "id": a["id"],
+                    "context": ctx,
+                    "trends_count": len(p.get("trends") or []),
+                    "videos_count": len(p.get("videos") or []),
+                    "top_trends": [t.get("topic", "") for t in (p.get("trends") or [])[:4] if t.get("topic")],
+                    "created_at": a["created_at"],
+                })
+        elif mod == "module2_gaps" and act == "select_gap":
+            title = (a.get("topic_or_context") or "").strip()
+            if title and title.lower() not in seen_gap:
+                seen_gap.add(title.lower())
+                selected_gaps.append({
+                    "id": a["id"],
+                    "title": title,
+                    "angle": p.get("angle", ""),
+                    "context": p.get("context", ""),
+                    "created_at": a["created_at"],
+                })
+
+    used_contexts = {(g.get("context") or "").strip().lower() for g in selected_gaps if g.get("context")}
+    for s in searches:
+        s["used"] = s["context"].lower() in used_contexts
+
+    # 2. Used Projects & Saved Scripts (merge DB project_states + disk snapshots)
+    states = get_project_states(tok, limit=100)
+    saved_map = {it["slug"]: it for it in list_saved_scripts(tok).get("items", [])}
+    used_projects = []
+    seen_slugs = set()
+    for st in states:
+        slug = st["slug"]
+        seen_slugs.add(slug)
+        snap = saved_map.get(slug) or {}
+        used_projects.append({
+            "slug": slug,
+            "title": st.get("title") or snap.get("topic") or slug.replace("_", " ").title(),
+            "status": st.get("status") or "working_on",
+            "last_module": st.get("last_module") or "",
+            "last_action": st.get("last_action") or "",
+            "video_url": st.get("video_url") or snap.get("video_16x9") or snap.get("video_9x16") or "",
+            "youtube_url": st.get("youtube_url") or "",
+            "scene_count": snap.get("scene_count") or (st.get("meta") or {}).get("scene_count") or 0,
+            "has_voiceover": bool(snap.get("has_voiceover")),
+            "clips_count": snap.get("clips_count") or 0,
+            "can_resume": bool(snap),
+            "updated_at": st.get("updated_at") or snap.get("updated_at") or "",
+        })
+    for slug, snap in saved_map.items():
+        if slug in seen_slugs:
+            continue
+        used_projects.append({
+            "slug": slug,
+            "title": snap.get("topic") or slug.replace("_", " ").title(),
+            "status": "working_on",
+            "last_module": "module3_script",
+            "last_action": "saved_plan",
+            "video_url": snap.get("video_16x9") or snap.get("video_9x16") or "",
+            "youtube_url": "",
+            "scene_count": snap.get("scene_count") or 0,
+            "has_voiceover": bool(snap.get("has_voiceover")),
+            "clips_count": snap.get("clips_count") or 0,
+            "can_resume": True,
+            "updated_at": snap.get("updated_at") or "",
+        })
+
+    # 3. Generated Videos across projects, simple_videos & output
+    generated_videos = _collect_all_generated_videos()
+
+    # 4. Video Analyzer History
+    analyzer_runs = []
+    seen_an = set()
+    for a in all_acts:
+        if a.get("module") == "module_analyzer":
+            slug = a.get("slug") or ""
+            if slug and slug not in seen_an:
+                seen_an.add(slug)
+                p = a.get("payload") or {}
+                meta = p.get("meta") or {}
+                tel = p.get("telemetry") or {}
+                rec = (p.get("analysis") or {}).get("recreate_in_craftstudio") or {}
+                analyzer_runs.append({
+                    "id": a["id"],
+                    "slug": slug,
+                    "title": meta.get("title") or a.get("topic_or_context") or slug,
+                    "source_url": meta.get("url") or "",
+                    "aspect_ratio": tel.get("aspect_ratio") or "",
+                    "duration": tel.get("duration") or 0,
+                    "recommended_engine": rec.get("recommended_engine") or "",
+                    "analyzed_at": p.get("analyzed_at") or a.get("created_at") or "",
+                    "payload": p,
+                })
+
+    # 5. Background Pipeline Jobs
+    pipeline_jobs = list_automation_jobs(tok, limit=40)
+
+    # 6. Full Activity Timeline ("Anything I have done")
+    activities = [
+        {
+            "id": a["id"],
+            "module": a.get("module") or "",
+            "action": a.get("action") or "",
+            "topic_or_context": a.get("topic_or_context") or "",
+            "slug": a.get("slug") or "",
+            "created_at": a.get("created_at") or "",
+        }
+        for a in all_acts
+    ]
+
+    return {
+        "user": user,
+        "counts": {
+            "searches": len(searches),
+            "selected_gaps": len(selected_gaps),
+            "used_projects": len(used_projects),
+            "generated_videos": len(generated_videos),
+            "analyzer_runs": len(analyzer_runs),
+            "pipeline_jobs": len(pipeline_jobs),
+            "activities": len(activities),
+        },
+        "searches": searches,
+        "selected_gaps": selected_gaps,
+        "used_projects": used_projects,
+        "generated_videos": generated_videos,
+        "analyzer_runs": analyzer_runs,
+        "pipeline_jobs": pipeline_jobs,
+        "activities": activities,
     }
