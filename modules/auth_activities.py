@@ -104,7 +104,21 @@ def _build_project_snapshot(slug: str, fallback_plan: Optional[dict] = None) -> 
         cpath = os.path.join(cdir, cname)
         if os.path.exists(cpath):
             existing_clips.append(cname)
-            clip_items.append({"filename": cname, "url": f"/projects/{slug}/clips/{cname}"})
+            cdur = 0.0
+            try:
+                cdur = round(ffprobe_duration(cpath), 2)
+            except Exception:
+                cdur = 0.0
+            sync_name = f"_preview_synced_{idx + 1}.mp4"
+            sync_path = os.path.join(cdir, sync_name)
+            clip_items.append({
+                "filename": cname,
+                "url": f"/projects/{slug}/clips/{cname}",
+                "duration": cdur,
+                "engine": sc.get("clips_engine") or plan.get("clips_engine") or "",
+                "aspectRatio": sc.get("clips_aspect") or plan.get("clips_aspect") or "",
+                "synced_preview_url": f"/projects/{slug}/clips/{sync_name}" if os.path.exists(sync_path) else "",
+            })
 
     v16 = f"/projects/{slug}/{slug}_youtube_16x9.mp4" if os.path.exists(os.path.join(pdir, f"{slug}_youtube_16x9.mp4")) else ""
     v9 = f"/projects/{slug}/{slug}_reels_9x16.mp4" if os.path.exists(os.path.join(pdir, f"{slug}_reels_9x16.mp4")) else ""

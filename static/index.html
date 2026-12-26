@@ -11,29 +11,40 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
   <style>
-    body {
-      background: #09090b;
+    html, body {
+      background: #07080c;
       color: #f4f4f5;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: 'Inter', 'Lato', 'Noto Sans', -apple-system, BlinkMacSystemFont, sans-serif;
       font-size: 14px;
       line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     }
-    code, pre, .mono { font-family: 'JetBrains Mono', monospace; }
+    code, pre, .mono {
+      font-family: 'JetBrains Mono', 'Noto Mono', 'Liberation Mono', monospace;
+      font-variant-ligatures: none;
+    }
     .glass-card {
- background: #121216;
- border: 1px solid rgba(255, 255, 255, 0.08);
- border-radius: 14px;
- }
- .glass-card-inner {
- background: #0d0d11;
- border: 1px solid rgba(255, 255, 255, 0.07);
- border-radius: 10px;
- }
- .nav-btn-active {
- background: rgba(20, 184, 166, 0.12);
- border-color: rgba(20, 184, 166, 0.35);
- color: #5eead4;
- }
+      background: #0d1118;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .bento-card:hover {
+      border-color: rgba(102, 252, 241, 0.22);
+    }
+    .glass-card-inner {
+      background: #080a0f;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 11px;
+    }
+    .nav-btn-active {
+      background: rgba(102, 252, 241, 0.10);
+      border-color: rgba(102, 252, 241, 0.35);
+      color: #66fcf1;
+    }
  .subtab-active {
  background: rgba(255, 255, 255, 0.10);
  color: #fafafa;
@@ -93,24 +104,43 @@
  .tabular-nums { font-variant-numeric: tabular-nums; }
  </style>
 </head>
-<body class="min-h-screen flex bg-[#09090b] text-zinc-100">
+<body class="min-h-screen flex bg-[#07080c] text-zinc-100">
   <!-- Mobile Sidebar Backdrop -->
   <div id="mobileNavBackdrop" onclick="toggleMobileNav(false)" class="hidden fixed inset-0 z-30 bg-black/70 backdrop-blur-xs lg:hidden"></div>
 
-  <!-- Clean 6-Item Pro Creator Sidebar (Desktop Fixed + Mobile Slide-Over Drawer) -->
-  <aside id="studioSidebar" class="fixed inset-y-0 left-0 z-40 w-60 shrink-0 bg-[#0c0c0f] border-r border-white/[0.08] p-4 flex flex-col justify-between gap-4 transform -translate-x-full transition-transform duration-200 lg:static lg:translate-x-0">
+  <!-- Clean Pro Creator Sidebar (Desktop Fixed + Mobile Slide-Over Drawer) -->
+  <aside id="studioSidebar" class="fixed inset-y-0 left-0 z-40 w-60 shrink-0 bg-[#0a0c12] border-r border-white/[0.08] p-4 flex flex-col justify-between gap-4 transform -translate-x-full transition-transform duration-200 lg:static lg:translate-x-0">
     <div class="space-y-6">
       <div class="flex items-center justify-between gap-2 px-1">
-        <div class="flex items-center gap-2.5">
-          <img src="/static/craftstudio_logo.png" alt="CraftStudio Logo" class="w-8 h-8 rounded-lg border border-white/15 shrink-0" />
+        <button type="button" onclick="showView('dashboard')" class="flex items-center gap-2.5 text-left group">
+          <!-- Glowing Isometric Hex-Cube CraftStudio Emblem -->
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#0e1726] to-[#080a0f] border border-teal-400/35 shadow-[0_0_16px_rgba(102,252,241,0.18)] flex items-center justify-center shrink-0 group-hover:border-teal-300/60 transition">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none">
+              <polygon points="12,2 21,7 21,17 12,22 3,17 3,7" stroke="url(#csHexGrad)" stroke-width="1.8" fill="rgba(102,252,241,0.08)" />
+              <path d="M12 2v10l9-5M12 12l-9-5M12 12v10" stroke="url(#csHexGrad)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="12" cy="12" r="2.1" fill="#66fcf1" />
+              <defs>
+                <linearGradient id="csHexGrad" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#66fcf1" />
+                  <stop offset="55%" stop-color="#8b5cf6" />
+                  <stop offset="100%" stop-color="#10b981" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
           <div class="leading-none">
             <h1 class="text-base font-bold tracking-tight text-white">CraftStudio</h1>
-            <span class="text-[11px] text-zinc-500">Creator Workspace</span>
+            <span class="text-[11px] text-teal-300/80">AI Video Studio</span>
           </div>
-        </div>
-        <button onclick="toggleMobileNav(false)" class="lg:hidden p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5" aria-label="Close menu">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
+        <div class="flex items-center gap-1">
+          <button id="btnCollapseSidebar" type="button" onclick="toggleDesktopSidebar(true)" class="hidden lg:inline-flex p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition" title="Hide Sidebar">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg>
+          </button>
+          <button onclick="toggleMobileNav(false)" class="lg:hidden p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5" aria-label="Close menu">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
       </div>
 
       <nav id="primaryNavList" class="space-y-1"></nav>
@@ -118,45 +148,97 @@
 
     <div class="pt-3 border-t border-white/[0.07] px-2 flex items-center justify-between text-[11px] text-zinc-500">
       <span>Local-first Studio</span>
-      <span class="mono">v2.2</span>
+      <span class="mono text-teal-400/80">v2.3</span>
     </div>
   </aside>
 
   <!-- Main Studio Workspace -->
   <div class="flex-1 flex flex-col min-w-0">
-    <!-- Calm Top Header Bar -->
-    <header class="sticky top-0 z-20 border-b border-white/[0.08] bg-[#0b0b0e]/90 backdrop-blur px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
+    <!-- Bento Top Header Bar (Navigation + Global Search + Notifications + User + Primary CTA) -->
+    <header class="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0a0c12]/90 backdrop-blur px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button id="btnDesktopSidebarToggle" type="button" onclick="toggleDesktopSidebar()" class="hidden lg:inline-flex p-1.5 rounded-lg border border-white/10 text-zinc-300 hover:text-white hover:bg-white/5 shrink-0 transition" title="Toggle Sidebar">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+        </button>
         <button onclick="toggleMobileNav(true)" class="lg:hidden p-2 rounded-lg border border-white/10 text-zinc-300 hover:text-white hover:bg-white/5 shrink-0" aria-label="Open menu">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
         <h2 id="panelTitle" class="text-sm sm:text-base font-semibold text-white truncate">Home</h2>
-        <span id="activeSlugBadge" class="hidden sm:inline-block text-[11px] mono px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.08] text-zinc-400 truncate max-w-[200px]">No active project</span>
+        <span id="activeSlugBadge" class="hidden md:inline-block text-[11px] mono px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/[0.08] text-zinc-400 truncate max-w-[180px]">No active project</span>
       </div>
 
-      <!-- Subtle Utility Controls + Single Primary CTA -->
+      <!-- Global Search, Pipeline, Logs, Notifications, User & New Video -->
       <div class="flex items-center gap-2 shrink-0">
-        <button onclick="showView('jobs')" class="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:text-white hover:bg-white/[0.07] transition">
+        <!-- Global Search Feature -->
+        <div class="relative hidden sm:block">
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/[0.09] bg-[#07080c] focus-within:border-teal-400/50 transition w-44 md:w-60">
+            <svg class="w-3.5 h-3.5 text-zinc-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
+            <input id="globalSearchInput" type="text" oninput="renderGlobalSearch(this.value)" onfocus="openGlobalSearch()" placeholder="Search projects, templates..." class="bg-transparent text-xs text-zinc-100 placeholder:text-zinc-500 w-full focus:outline-none" />
+            <kbd class="hidden lg:inline-block text-[10px] mono px-1.5 py-0.2 rounded bg-white/[0.06] text-zinc-400 border border-white/10">⌘K</kbd>
+          </div>
+          <div id="globalSearchResults" class="hidden absolute right-0 mt-2 w-80 sm:w-96 rounded-xl bg-[#0d1118] border border-white/15 shadow-2xl p-2 space-y-1 max-h-80 overflow-y-auto z-50"></div>
+        </div>
+
+        <button onclick="showView('jobs')" class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:text-white hover:bg-white/[0.07] transition" title="Hands-free background 8-stage pipeline">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-          <span class="hidden sm:inline">Pipeline</span>
+          <span class="hidden sm:inline">Auto Pipeline</span>
           <span id="headerJobsBadge" class="hidden text-[10px] px-1.5 py-0.2 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35 mono">0</span>
         </button>
-        <button id="btnToggleLogs" onclick="toggleAgentLogDrawer()" class="relative inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:text-white hover:bg-white/[0.07] transition">
+
+        <button id="btnToggleLogs" onclick="toggleAgentLogDrawer()" class="relative inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:text-white hover:bg-white/[0.07] transition">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
-          <span class="hidden sm:inline">Logs</span>
+          <span class="hidden md:inline">Logs</span>
           <span id="logUnreadDot" class="hidden absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-teal-400"></span>
         </button>
-        <button onclick="openCreateModal('choose')" class="inline-flex items-center gap-1.5 text-xs px-3.5 py-2 rounded-lg bg-teal-500 text-zinc-950 font-semibold hover:bg-teal-400 transition">
+
+        <!-- Notification Bell Feature -->
+        <div class="relative">
+          <button id="btnNotifications" type="button" onclick="toggleNotificationsMenu()" class="relative p-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 hover:text-white hover:bg-white/[0.07] transition" title="Notifications">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span id="notifBadgeCount" class="hidden absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-violet-500 text-white text-[9px] font-bold flex items-center justify-center">0</span>
+          </button>
+          <div id="notifPopover" class="hidden absolute right-0 mt-2 w-80 rounded-xl bg-[#0d1118] border border-white/15 shadow-2xl p-3 space-y-2 z-50">
+            <div class="flex items-center justify-between border-b border-white/10 pb-2">
+              <span class="text-xs font-bold text-white">Studio Notifications</span>
+              <button type="button" onclick="markNotificationsRead()" class="text-[10px] text-teal-300 hover:underline">Mark read</button>
+            </div>
+            <div id="notifList" class="space-y-1.5 max-h-64 overflow-y-auto text-xs"></div>
+          </div>
+        </div>
+
+        <!-- User / Workspace Switcher Feature -->
+        <div class="relative">
+          <button id="btnUserMenu" type="button" onclick="toggleUserMenu()" class="inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-lg border border-white/[0.09] bg-white/[0.03] hover:bg-white/[0.08] transition" title="Workspace User">
+            <span id="userAvatarBadge" class="w-6 h-6 rounded-md bg-gradient-to-br from-teal-400 to-violet-500 text-zinc-950 font-extrabold text-[10px] flex items-center justify-center uppercase">DC</span>
+            <span id="userMenuLabel" class="hidden md:inline text-xs font-medium text-zinc-200 max-w-[84px] truncate">default</span>
+          </button>
+          <div id="userMenuPopover" class="hidden absolute right-0 mt-2 w-72 rounded-xl bg-[#0d1118] border border-white/15 shadow-2xl p-3 space-y-2.5 z-50 text-xs">
+            <div class="border-b border-white/10 pb-2">
+              <div class="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">Active Workspace Profile</div>
+              <div id="userMenuActiveToken" class="font-bold text-teal-300 mono mt-0.5 truncate">default</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input id="headerUserTokenInput" type="text" placeholder="Switch token (e.g. dc_nitanshu)" class="flex-1 px-2.5 py-1.5 rounded-lg bg-[#07080c] border border-white/10 text-xs text-zinc-100 mono focus:outline-none focus:border-teal-400" />
+              <button type="button" onclick="switchHeaderToken(this)" class="px-2.5 py-1.5 rounded-lg bg-teal-400 text-zinc-950 font-bold text-[11px] hover:bg-teal-300">Switch</button>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-white/10">
+              <button type="button" onclick="closeHeaderPopovers(); showView('mydata');" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-200 text-left">📦 My Data</button>
+              <button type="button" onclick="closeHeaderPopovers(); showView('settings');" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-200 text-left">⚙ Settings</button>
+            </div>
+          </div>
+        </div>
+
+        <button onclick="openCreateModal('choose')" class="inline-flex items-center gap-1.5 text-xs px-3.5 py-2 rounded-lg bg-gradient-to-r from-[#66fcf1] via-[#2dd4bf] to-[#8b5cf6] text-zinc-950 font-bold hover:opacity-95 transition shadow-[0_0_18px_rgba(102,252,241,0.22)]">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           <span>New Video</span>
         </button>
       </div>
     </header>
 
-    <!-- Connected Pipeline Breadcrumb Bar + Global Working Indicator -->
-    <div id="pipelineFlowBar" class="hidden border-b border-white/[0.08] bg-[#0d0d11] px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-      <div id="pipelineFlowSteps" class="flex flex-wrap items-center gap-1.5"></div>
-      <div id="pipelineFlowMeta" class="mono text-[11px] text-zinc-400 flex items-center gap-2"></div>
+    <!-- Legacy Flow Bar (kept hidden on DOM; Pro Studio Header renders directly inside #studioEditorTopBar) -->
+    <div id="pipelineFlowBar" class="hidden">
+      <div id="pipelineFlowSteps"></div>
+      <div id="pipelineFlowMeta"></div>
     </div>
 
     <!-- Creator Tools Horizontal Sub-Tab Bar -->
@@ -183,85 +265,165 @@
 
     <!-- Full-Width Content Workspace -->
     <main class="flex-1 p-4 sm:p-6">
-      <section id="mainSection" class="w-full max-w-[1440px] mx-auto space-y-5">
+      <div id="studioShellFrame" class="w-full max-w-[1440px] mx-auto">
+        <!-- Unified Top Bar when inside Manual Pro Studio Editor (matches Autopilot Run frame) -->
+        <div id="studioEditorTopBar" class="hidden lg:col-span-12 flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-white/[0.08] bg-[#0c0e14]"></div>
+        <!-- Broad Left Production Stages Spine (lg:col-span-4, exact Autopilot timeline match) -->
+        <aside id="studioInteractiveSpine" class="hidden lg:col-span-4 p-4 border-b lg:border-b-0 lg:border-r border-white/[0.08] bg-[#090b10]"></aside>
+        <section id="mainSection" class="w-full space-y-5">
+        <div id="studioStepRetryBanner" class="hidden"></div>
 
-        <!-- VIEW: Dashboard (Focused Creator Home) -->
+        <!-- VIEW: Dashboard (Concept 2 — Bento Feature Command Grid) -->
         <div id="view-dashboard" class="view space-y-4">
-          <!-- ZONE 1: Working Progress / Last Live Video (Single Spotlight on Top + 2 Recent Projects) -->
-          <div class="glass-card p-4 space-y-3">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 class="text-sm font-semibold text-white">Working Progress &amp; Latest Release</h3>
-                <p class="text-[11px] text-zinc-500">Shows only your latest unapproved build — once approved, loads your last Live video</p>
+          <!-- BENTO ROW 1: Stacked Instant Creation + 2 Recent Projects (Left 7) | Single Video Spotlight (Right 5) -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            <!-- Left Bento Column (7 cols) -->
+            <div class="lg:col-span-7 flex flex-col gap-4">
+              <!-- Instant Creation Hub (Compact, Zero Dead Space) -->
+              <div class="glass-card bento-card p-4 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <h3 class="text-sm font-semibold text-white tracking-tight">Instant Creation Hub</h3>
+                    <span id="bentoActiveTplPill" class="hidden sm:inline-block text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-teal-500/10 border border-teal-400/25 text-teal-200 truncate max-w-[210px]">Obsidian Blueprint</span>
+                  </div>
+                  <button type="button" onclick="showView('simple')" class="text-xs text-zinc-400 hover:text-teal-300 shrink-0">Quick Explainer ($0) →</button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <!-- Half A: Prompt -> 8-Slide Video -->
+                  <div class="glass-card-inner p-3 space-y-2.5 border border-teal-400/20">
+                    <div class="flex items-center justify-between">
+                      <span class="text-xs font-semibold text-white">Prompt → 8-Slide Video</span>
+                      <span class="text-[11px] text-teal-300 font-medium">HyperFrames</span>
+                    </div>
+                    <textarea id="bentoPromptInput" rows="2" placeholder="Enter topic e.g. Distributed Locks, PostgreSQL B-Trees, Kafka..." class="w-full p-2.5 rounded-lg bg-[#05070b] border border-white/10 focus:border-teal-400/50 text-xs text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none leading-relaxed"></textarea>
+                    <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <button type="button" onclick="document.getElementById('bentoPromptInput').value='How PostgreSQL Indexing Works'" class="px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/10 text-zinc-300">PostgreSQL</button>
+                      <button type="button" onclick="document.getElementById('bentoPromptInput').value='Distributed Locks with Redis'" class="px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/10 text-zinc-300">System Design</button>
+                      <select id="bentoPromptEngine" class="px-2 py-0.5 rounded-md bg-[#05070b] border border-white/10 text-zinc-200 text-[11px] ml-auto" title="Select Render Engine">
+                        <option value="hyperframes" selected>HyperFrames 2D</option>
+                        <option value="comfyui_wan22">Wan 2.2 AI (ComfyUI)</option>
+                        <option value="revideo">Revideo Canvas</option>
+                        <option value="inhouse_animated">2.5D Isometric</option>
+                      </select>
+                      <select id="bentoPromptRatio" class="px-2 py-0.5 rounded-md bg-[#05070b] border border-white/10 text-teal-300 text-[11px]">
+                        <option value="youtube">16:9 YouTube</option>
+                        <option value="reel">9:16 Reels</option>
+                      </select>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <button id="btnBentoBuild" type="button" onclick="launchBentoPromptVideo(this, 'automate')" class="flex-1 py-2 px-3 rounded-lg bg-[#66fcf1] hover:bg-teal-300 text-zinc-950 font-bold text-xs shadow-[0_0_16px_rgba(102,252,241,0.2)] transition">✦ Build Video</button>
+                      <button type="button" onclick="launchBentoPromptVideo(this, 'draft')" class="px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/10 text-zinc-200 font-medium text-xs" title="Review script step-by-step">Draft →</button>
+                    </div>
+                  </div>
+
+                  <!-- Half B: Video Analyzer (Clone Any Style) -->
+                  <div class="glass-card-inner p-3 space-y-2.5 border border-violet-400/20 flex flex-col justify-between">
+                    <div class="space-y-2">
+                      <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold text-white">Video Analyzer</span>
+                        <span class="text-[11px] text-violet-300 font-medium">Clone Style</span>
+                      </div>
+                      <input id="bentoAnalyzerUrl" type="url" placeholder="Paste YouTube / Reel URL to clone pacing..." class="w-full px-2.5 py-2 rounded-lg bg-[#05070b] border border-white/10 focus:border-violet-400/50 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none" />
+                      <div class="flex items-center gap-2">
+                        <input id="bentoAnalyzerFile" type="file" accept="video/mp4,video/quicktime,video/webm,video/*" class="hidden" onchange="uploadBentoAnalyzerFile(this)" />
+                        <button type="button" onclick="document.getElementById('bentoAnalyzerFile').click()" class="px-2.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/10 border border-white/10 text-[11px] text-zinc-200 flex items-center gap-1.5">
+                          <span>⬆</span><span>Upload MP4</span>
+                        </button>
+                        <button type="button" onclick="showView('analyzer')" class="text-[11px] text-violet-300 hover:underline ml-auto">History →</button>
+                      </div>
+                    </div>
+                    <button id="btnBentoAnalyze" type="button" onclick="runBentoAnalyzer(this)" class="w-full py-2 px-3 rounded-lg bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:opacity-95 text-white font-semibold text-xs shadow-[0_0_16px_rgba(139,92,246,0.25)] transition">Analyze Style</button>
+                  </div>
+                </div>
               </div>
-              <div class="flex flex-wrap items-center gap-2 shrink-0">
-                <button onclick="showView('mydata')" class="text-xs px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-rose-300 hover:text-white hover:bg-white/[0.08]">All Live Videos →</button>
-                <button onclick="toggleLivePinBar()" class="text-xs px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08]">+ Pin YouTube URL</button>
-                <button id="btnDashRefresh" onclick="loadDashboard(this)" class="text-xs px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-white/[0.08] text-zinc-400 hover:text-white transition">Refresh</button>
+
+              <!-- Recent Projects (Max 2 Compact Cards, Aligned Cleanly Below Creation Hub) -->
+              <div class="glass-card bento-card p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-semibold text-white tracking-tight">Recent Projects</h3>
+                  <button onclick="showView('3')" class="text-[11px] text-teal-300 hover:underline">Open Studio Pipeline →</button>
+                </div>
+                <div id="dashTopics" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"></div>
               </div>
             </div>
 
-            <div id="liveYtPinBar" class="hidden glass-card-inner p-3 flex flex-col sm:flex-row gap-2">
-              <input id="liveYtTitleInput" type="text" placeholder="Project title (optional)" class="sm:w-56 px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs focus:outline-none focus:border-teal-400" />
-              <input id="liveYtUrlInput" type="url" placeholder="Paste live YouTube URL (youtube.com/watch?v=... or youtu.be/...)" class="flex-1 px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs focus:outline-none focus:border-teal-400" />
-              <button onclick="publishLiveYoutube(this)" class="px-4 py-2 rounded-lg bg-teal-500 text-zinc-950 font-semibold text-xs hover:bg-teal-400 shrink-0 transition">Pin Live</button>
-            </div>
-
-            <div id="dashVideos" class="grid grid-cols-1 gap-3"></div>
-
-            <!-- Compact Resume Strip (Max 2 Recent Projects) -->
-            <div class="pt-2.5 border-t border-white/[0.07] space-y-1.5">
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Recent Projects</span>
-                <button onclick="showView('3')" class="text-[11px] text-zinc-400 hover:text-teal-400">Open Studio Pipeline →</button>
+            <!-- Right Bento (5 cols): Single Working Progress / Latest Live Spotlight -->
+            <div class="lg:col-span-5 glass-card bento-card p-4 flex flex-col justify-between space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-sm font-semibold text-white tracking-tight">Working Progress / Latest Live</h3>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button onclick="showView('mydata')" class="text-[11px] px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-rose-300 hover:text-white font-medium">My Live Videos →</button>
+                  <button onclick="toggleLivePinBar()" class="text-[11px] px-2 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white" title="Pin Live YouTube URL">+ Pin</button>
+                  <button id="btnDashRefresh" onclick="loadDashboard(this)" class="text-[11px] px-2 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-zinc-400 hover:text-white" title="Refresh">↻</button>
+                </div>
               </div>
-              <div id="dashTopics" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
+
+              <div id="liveYtPinBar" class="hidden glass-card-inner p-2.5 flex flex-col gap-1.5">
+                <div class="flex gap-1.5">
+                  <input id="liveYtTitleInput" type="text" placeholder="Title (optional)" class="w-1/3 px-2.5 py-1.5 rounded bg-[#05070b] border border-white/10 text-[11px] focus:outline-none focus:border-teal-400" />
+                  <input id="liveYtUrlInput" type="url" placeholder="YouTube URL (watch?v=...)" class="flex-1 px-2.5 py-1.5 rounded bg-[#05070b] border border-white/10 text-[11px] focus:outline-none focus:border-teal-400" />
+                  <button onclick="publishLiveYoutube(this)" class="px-3 py-1.5 rounded bg-teal-400 text-zinc-950 font-bold text-[11px]">Pin</button>
+                </div>
+              </div>
+
+              <div id="dashVideos" class="flex-1 flex flex-col justify-center"></div>
             </div>
           </div>
 
-          <!-- ZONE 2: Compact Channel Pulse Block + Slim Active Background Runs -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-            <div id="dashChannelPulseCard" class="lg:col-span-12 glass-card p-3 space-y-2">
+          <!-- BENTO ROW 2: Full-Width Templates Showcase (4 Distinct Styles, 10s Quick Previews) -->
+          <div class="glass-card bento-card p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-semibold text-white tracking-tight">Templates Showcase</h3>
+                <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-teal-500/10 border border-teal-500/30 text-teal-300 font-medium">10s Quick Previews</span>
+              </div>
+              <button onclick="showView('templates')" class="text-xs text-teal-300 hover:text-teal-200 font-semibold">All Templates →</button>
+            </div>
+            <div id="dashTemplatesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+          </div>
+
+          <!-- BENTO ROW 3: 3 Balanced Bottom Tiles (Channel Pulse | Critic & Fixer QA Quick-Drop | Insights & QA) -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+            <!-- Tile 1 (4 cols): Channel Pulse + Slim Active Pipeline Runs -->
+            <div id="dashChannelPulseCard" class="lg:col-span-4 glass-card bento-card p-4 flex flex-col justify-between space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Channel Pulse</span>
-                  <span id="socialAccountBar" class="text-[11px] text-zinc-500 truncate">Connect YouTube or Instagram in Settings</span>
-                </div>
-                <div id="socialHeaderActions" class="flex items-center gap-1.5 shrink-0">
-                  <button id="btnConnectYt" onclick="connectSocial('youtube', this)" class="text-[11px] px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08] transition">Connect YouTube</button>
-                  <button id="btnConnectIg" onclick="connectSocial('instagram', this)" class="text-[11px] px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08] transition">Connect Instagram</button>
-                  <button id="btnSyncSocial" onclick="refreshSocialStats(this)" class="hidden text-[11px] px-2 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white hover:bg-white/[0.08] transition">Sync</button>
+                <h3 class="text-sm font-semibold text-white tracking-tight whitespace-nowrap">Channel Pulse</h3>
+                <div id="socialHeaderActions" class="flex items-center gap-1 shrink-0">
+                  <button id="btnConnectYt" onclick="connectSocial('youtube', this)" class="text-[11px] px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white">Connect YT</button>
+                  <button id="btnConnectIg" onclick="connectSocial('instagram', this)" class="text-[11px] px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white">Connect IG</button>
+                  <button id="btnSyncSocial" onclick="refreshSocialStats(this)" class="hidden text-[11px] px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white">Sync</button>
                 </div>
               </div>
-
+              <div id="socialAccountBar" class="text-[11px] text-zinc-500 truncate">Connect YouTube or Instagram in Settings</div>
               <div id="socialPlatformTabs" class="hidden flex items-center gap-1.5 border-b border-white/[0.07] pb-1.5"></div>
 
-              <!-- Compact YouTube KPIs (shown only when connected) -->
+              <!-- Compact 2x2 YouTube KPI Grid -->
               <div id="ytStatsSection" class="hidden">
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <div class="glass-card-inner p-2 flex items-center gap-2">
-                    <img id="kpiYtAvatar" src="/static/craftstudio_logo.png" alt="" class="w-7 h-7 rounded-full object-cover border border-white/10 shrink-0" />
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="glass-card-inner p-2.5 flex items-center gap-2">
+                    <img id="kpiYtAvatar" src="/static/distributed_craft_logo.png" onerror="this.onerror=null;this.src='/static/distributed_craft_logo.png';" alt="Channel" class="w-7 h-7 rounded-full object-cover border border-white/10 shrink-0" />
                     <div class="min-w-0">
                       <div class="text-[10px] text-zinc-500">Channel</div>
                       <div id="kpiYtChannel" class="text-xs font-semibold text-white truncate">—</div>
                     </div>
                   </div>
-                  <div class="glass-card-inner p-2">
+                  <div class="glass-card-inner p-2.5">
                     <div class="text-[10px] text-zinc-500">Views</div>
-                    <div id="kpiYtViews" class="text-sm font-bold text-white tabular-nums">—</div>
+                    <div id="kpiYtViews" class="text-base font-bold text-white tabular-nums">—</div>
                   </div>
-                  <div class="glass-card-inner p-2">
+                  <div class="glass-card-inner p-2.5">
                     <div class="text-[10px] text-zinc-500">Subscribers</div>
-                    <div id="kpiYtSubs" class="text-sm font-bold text-white tabular-nums">—</div>
+                    <div id="kpiYtSubs" class="text-base font-bold text-teal-300 tabular-nums">—</div>
                   </div>
-                  <div class="glass-card-inner p-2">
+                  <div class="glass-card-inner p-2.5">
                     <div class="text-[10px] text-zinc-500">Videos</div>
-                    <div id="kpiYtVideos" class="text-sm font-bold text-white tabular-nums">—</div>
+                    <div id="kpiYtVideos" class="text-base font-bold text-white tabular-nums">—</div>
                   </div>
                 </div>
               </div>
 
-              <!-- Compact Instagram KPIs (shown only when connected) -->
+              <!-- Compact Instagram KPIs -->
               <div id="igStatsSection" class="hidden grid grid-cols-3 gap-2">
                 <div class="glass-card-inner p-2">
                   <div class="text-[10px] text-zinc-500">Instagram</div>
@@ -276,60 +438,66 @@
                   <div id="kpiIgComments" class="text-sm font-bold text-white tabular-nums">—</div>
                 </div>
               </div>
+
+              <!-- Conditional Slim Active Pipeline Runs tucked neatly inside -->
+              <div id="dashActiveRunsCard" class="hidden pt-2 border-t border-white/[0.07] space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-300">Active Pipeline</span>
+                  </div>
+                  <button onclick="showView('jobs')" class="text-[10px] text-zinc-300 hover:text-white">Monitor →</button>
+                </div>
+                <div id="dashActiveRunsList" class="space-y-1.5 text-xs"></div>
+              </div>
             </div>
 
-            <!-- Conditional Slim Active Background Runs -->
-            <div id="dashActiveRunsCard" class="hidden lg:col-span-5 glass-card p-3 space-y-2">
+            <!-- Tile 2 (4 cols): Critic & Fixer QA Quick-Drop -->
+            <div class="lg:col-span-4 glass-card bento-card p-4 flex flex-col justify-between space-y-3">
               <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                  <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-300">Active Pipeline Runs</span>
-                </div>
-                <button onclick="showView('jobs')" class="text-[11px] text-zinc-300 hover:text-white">Pipeline →</button>
+                <h3 class="text-sm font-semibold text-white tracking-tight">Critic &amp; Fixer QA Quick-Drop</h3>
+                <button type="button" onclick="showView('7')" class="text-xs text-sky-300 hover:underline font-medium shrink-0">Workbench →</button>
               </div>
-              <div id="dashActiveRunsList" class="space-y-1.5 text-xs"></div>
-            </div>
-          </div>
-
-          <!-- ZONE 3: 2-Column Bottom (Compact 10s Video Templates + Insights & QA) -->
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            <!-- Left: Video Templates Showcase (4 Distinct Styles, 10s Loop Cards) -->
-            <div class="lg:col-span-6 glass-card p-4 space-y-3">
-              <div class="flex items-center justify-between gap-2 border-b border-white/[0.07] pb-2">
-                <div class="flex items-center gap-2">
-                  <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Templates</span>
-                  <span class="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-teal-300">10s Quick Previews</span>
+              <input id="bentoQaFileInput" type="file" accept="video/mp4" class="hidden" onchange="uploadBentoVideoForCritic(this)" />
+              <div id="bentoQaDropzone" onclick="document.getElementById('bentoQaFileInput').click()" ondragover="event.preventDefault(); this.classList.add('border-teal-400/70','bg-teal-500/5');" ondragleave="this.classList.remove('border-teal-400/70','bg-teal-500/5');" ondrop="handleBentoQaDrop(event)" class="flex-1 min-h-[145px] rounded-xl border border-dashed border-white/15 bg-[#07090e] hover:border-teal-400/50 transition cursor-pointer flex flex-col items-center justify-center p-4 text-center space-y-2">
+                <div class="w-9 h-9 rounded-lg bg-violet-500/15 border border-violet-400/30 text-violet-300 flex items-center justify-center">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                 </div>
-                <button onclick="showView('templates')" class="text-xs text-teal-300 hover:text-teal-200 font-semibold">All Templates →</button>
+                <div class="text-xs font-semibold text-zinc-100">Drop MP4 for 4-Level Audit or Rebuild</div>
+                <div class="text-[11px] text-zinc-400">Fixes blank frames, VO sync &amp; branding automatically</div>
               </div>
-              <div id="dashTemplatesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+              <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                <span class="px-2 py-0.5 rounded bg-white/[0.04] border border-white/10 text-zinc-300">-24 dB BGM &amp; SFX</span>
+                <span class="px-2 py-0.5 rounded bg-white/[0.04] border border-white/10 text-teal-300">8-Slide Rebuild</span>
+                <button type="button" onclick="showView('7')" class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300 font-medium">+ Upload</button>
+              </div>
             </div>
 
-            <!-- Right: Insights & QA -->
-            <div class="lg:col-span-6 glass-card p-4 space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
-                <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Insights &amp; QA</span>
+            <!-- Tile 3 (4 cols): Insights & QA -->
+            <div class="lg:col-span-4 glass-card bento-card p-4 flex flex-col justify-between space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2">
+                <h3 class="text-sm font-semibold text-white tracking-tight">Insights &amp; QA</h3>
                 <div class="flex flex-wrap items-center gap-1 text-[11px]">
-                  <button data-insight-tab="chart" onclick="switchDashInsightTab('chart')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white subtab-active">Momentum</button>
-                  <button data-insight-tab="trending" onclick="switchDashInsightTab('trending')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white">Trending</button>
-                  <button data-insight-tab="qa" onclick="switchDashInsightTab('qa')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white">QA Impact</button>
-                  <button data-insight-tab="states" onclick="switchDashInsightTab('states')" class="px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white">States</button>
-                  <button id="dashInsightTabYtVids" data-insight-tab="ytvids" onclick="switchDashInsightTab('ytvids')" class="hidden px-2.5 py-1 rounded-md border border-transparent text-zinc-400 hover:text-white">Published</button>
+                  <button data-insight-tab="chart" onclick="switchDashInsightTab('chart')" class="px-2 py-0.5 rounded border border-transparent text-zinc-400 hover:text-white subtab-active">Momentum</button>
+                  <button data-insight-tab="trending" onclick="switchDashInsightTab('trending')" class="px-2 py-0.5 rounded border border-transparent text-zinc-400 hover:text-white">Trending</button>
+                  <button data-insight-tab="qa" onclick="switchDashInsightTab('qa')" class="px-2 py-0.5 rounded border border-transparent text-zinc-400 hover:text-white">QA Impact</button>
+                  <button data-insight-tab="states" onclick="switchDashInsightTab('states')" class="px-2 py-0.5 rounded border border-transparent text-zinc-400 hover:text-white">States</button>
+                  <button id="dashInsightTabYtVids" data-insight-tab="ytvids" onclick="switchDashInsightTab('ytvids')" class="hidden px-2 py-0.5 rounded border border-transparent text-zinc-400 hover:text-white">Published</button>
                 </div>
               </div>
               <div id="dashInsightPanel-chart">
-                <div id="dashChart" class="w-full h-64"></div>
+                <div id="dashChart" class="w-full h-44"></div>
               </div>
               <div id="dashInsightPanel-trending" class="hidden space-y-2">
                 <div class="flex items-center justify-between text-[11px]">
                   <span class="text-zinc-500">Top videos from recent niche scans</span>
                   <button onclick="showView('1')" class="text-teal-400 hover:text-teal-300">Scan More →</button>
                 </div>
-                <div id="dashTrendingVideos" class="space-y-2 max-h-64 overflow-y-auto text-xs"></div>
+                <div id="dashTrendingVideos" class="space-y-1.5 max-h-44 overflow-y-auto text-xs"></div>
               </div>
-              <div id="dashInsightPanel-qa" class="hidden space-y-3">
-                <div id="dashAchievementStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs"></div>
-                <div id="dashRecentFixes" class="space-y-2 text-xs max-h-48 overflow-y-auto"></div>
+              <div id="dashInsightPanel-qa" class="hidden space-y-2">
+                <div id="dashAchievementStats" class="grid grid-cols-2 gap-2 text-xs"></div>
+                <div id="dashRecentFixes" class="space-y-1.5 text-xs max-h-28 overflow-y-auto"></div>
               </div>
               <div id="dashInsightPanel-states" class="hidden space-y-2">
                 <div class="flex items-center justify-between text-[11px]">
@@ -378,12 +546,9 @@
 
         <!-- VIEW 3: Script & Prompts + Auto Retention Badge -->
         <div id="view-3" class="view hidden glass-card p-5 space-y-4">
-          <div id="savedScriptsShelf" class="glass-card-inner p-3 space-y-2 ">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300">📚 My Saved Scripts &amp; Projects (Never Lost Across Switches / Refresh)</span>
-              <button onclick="loadSavedProjects(this)" class="text-[11px] text-zinc-400 hover:text-teal-300">↻ Refresh</button>
-            </div>
-            <div id="savedScriptsList" class="flex flex-wrap gap-2 text-xs text-zinc-400">Loading saved scripts...</div>
+          <div id="savedScriptsShelf" class="glass-card-inner px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-[11px] font-semibold text-teal-300 shrink-0">Load Saved Project</span>
+            <div id="savedScriptsList" class="flex-1 min-w-[200px] flex items-center gap-2 text-xs text-zinc-400">Loading...</div>
           </div>
           <div class="glass-card-inner p-3 space-y-2">
             <div class="flex flex-col sm:flex-row gap-2">
@@ -423,12 +588,9 @@
 
         <!-- VIEW 5: Voiceover Sync -->
         <div id="view-5" class="view hidden glass-card p-5 space-y-4">
-          <div id="savedVoicesShelf" class="glass-card-inner p-3 space-y-2 ">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300">🎙 Saved Scripts &amp; Voiceover Sessions</span>
-              <button onclick="loadSavedProjects(this)" class="text-[11px] text-zinc-400 hover:text-teal-300">↻ Refresh</button>
-            </div>
-            <div id="savedVoicesList" class="flex flex-wrap gap-2 text-xs text-zinc-400">Loading saved voiceover sessions...</div>
+          <div id="savedVoicesShelf" class="glass-card-inner px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-[11px] font-semibold text-teal-300 shrink-0">Load Voiceover Project</span>
+            <div id="savedVoicesList" class="flex-1 min-w-[200px] flex items-center gap-2 text-xs text-zinc-400">Loading...</div>
           </div>
           <div class="glass-card-inner p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
             <div>
@@ -464,13 +626,10 @@
 
         <!-- VIEW 6: Unified Render Studio (2-Step Single-Mode Rendering + Topic/Voiceover Preview + 3-Engine Comparison) -->
         <div id="view-6" class="view hidden glass-card p-5 space-y-4">
-          <!-- Saved Topics & Synced Voiceovers Picker -->
-          <div id="renderSavedShelf" class="glass-card-inner p-3 space-y-2 text-xs">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300">📚 Select Ready Topic / Project (Script &amp; Synced Voiceovers)</span>
-              <button onclick="loadSavedProjects(this)" class="text-[11px] text-zinc-400 hover:text-teal-300">↻ Refresh</button>
-            </div>
-            <div id="renderSavedList" class="flex flex-wrap gap-2 text-xs text-zinc-400">Loading saved projects...</div>
+          <!-- Ready Topic / Project Selector (Clean Options Dropdown) -->
+          <div id="renderSavedShelf" class="glass-card-inner px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="text-[11px] font-semibold text-teal-300 shrink-0">Ready Topic / Project</span>
+            <div id="renderSavedList" class="flex-1 min-w-[200px] flex items-center gap-2 text-xs text-zinc-400">Loading saved projects...</div>
           </div>
 
           <!-- Selected Topic + Scene & Voiceover Blueprint Before Rendering -->
@@ -507,12 +666,13 @@
                 <select id="renderEngineSelect" onchange="syncEngineSelection(this.value)" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100">
                   <option value="hyperframes" selected>hyperframes — HyperFrames HTML/CSS + GSAP ($0 Free)</option>
                   <option value="revideo">revideo — Revideo TypeScript Scene2D ($0 Free)</option>
-                  <option value="comfyui_wan22">comfyui_wan22 — Wan 2.2 AI Video (Local ComfyUI $0)</option>
+                  <option value="comfyui_wan22">comfyui_wan22 — Wan 2.2 AI Video (Local ComfyUI / VideoGraphics $0)</option>
                   <option value="pixabay">pixabay — Pixabay Stock Clips</option>
                   <option value="stock_bay">stock_bay — Stock Bay / Pexels Clips</option>
                   <option value="gemini_veo">gemini_veo — Gemini / Vertex AI Veo</option>
                   <option value="fal_ai">fal_ai — fal.ai Veo 3 / Kling</option>
                   <option value="inhouse_animated">inhouse_animated — Fast 2.5D CPU Animator ($0 Free)</option>
+                  <option value="manual">manual — Manual Video Clips (Upload Your Own MP4s)</option>
                 </select>
               </div>
               <div class="md:col-span-3">
@@ -538,7 +698,10 @@
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/10">
               <div class="flex flex-wrap items-center gap-2 pt-1">
                 <button id="btnGenerateClips" onclick="requestRenderConfirmation('clips')" class="busy-lock px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-extrabold text-xs hover:bg-sky-300">
-                  1. ⚙️ Generate Scenes
+                  1. ⚙️ Generate All Scenes
+                </button>
+                <button id="btnGenerateRemainingClips" onclick="generateRemainingScenes()" class="hidden busy-lock px-3.5 py-2 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold text-xs hover:bg-emerald-500/30">
+                  ⚡ Generate Remaining
                 </button>
                 <button id="btnRenderFinal" onclick="requestRenderConfirmation('stitch')" disabled class="busy-lock px-5 py-2 rounded-lg bg-teal-400 text-zinc-950 font-extrabold text-xs hover:bg-teal-300 shadow-[0_0_18px_rgba(45,212,191,0.25)]">
                   2. 🎬 Stitch &amp; Export 16:9 Video
@@ -555,13 +718,18 @@
             <div id="uploadStatus" class="text-xs text-teal-300">Select a topic above, generate scenes in Step 1, then stitch into 16:9 OR 9:16 in Step 2.</div>
           </div>
 
-          <details class="glass-card-inner p-3 text-xs space-y-2.5">
-            <summary class="cursor-pointer font-semibold text-zinc-300">Optional: Upload Custom MP4 Clips (1.mp4 .. N.mp4) Instead of Generating</summary>
-            <div class="pt-1 flex flex-wrap items-center gap-2">
-              <input id="clipFiles" type="file" multiple accept="video/mp4" class="hidden" onchange="uploadClips()" />
-              <button id="btnUploadClips" onclick="document.getElementById('clipFiles').click()" class="busy-lock px-3.5 py-1.5 rounded-lg bg-zinc-700 hover:bg-zinc-600 text-white text-xs font-semibold">⬆ Upload Custom Clips &amp; Unlock Step 2</button>
+          <div id="manualClipsPanel" class="glass-card-inner p-3 text-xs space-y-2.5 border border-white/10">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="font-semibold text-zinc-200">Manual Video Clips Upload (Optional or when <span class="mono text-teal-300">manual</span> selected)</div>
+                <div class="text-[11px] text-zinc-400">Upload your own scene clips (1.mp4 .. N.mp4) and stitch them directly with synced voiceover &amp; -14 LUFS mastering.</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <input id="clipFiles" type="file" multiple accept="video/mp4" class="hidden" onchange="uploadClips()" />
+                <button id="btnUploadClips" onclick="document.getElementById('clipFiles').click()" class="busy-lock px-3.5 py-1.5 rounded-lg bg-teal-400/20 hover:bg-teal-400/30 border border-teal-400/40 text-teal-200 text-xs font-semibold">⬆ Upload Custom Clips &amp; Unlock Step 2</button>
+              </div>
             </div>
-          </details>
+          </div>
           <div id="renderPreview" class="grid grid-cols-1 gap-4"></div>
           <div id="renderComparisonSection" class="hidden glass-card-inner p-4 space-y-3 ">
             <div class="flex items-center justify-between">
@@ -1058,36 +1226,31 @@
           </details>
         </div>
 
-        <!-- VIEW: Pipeline Runs (Option C — Vertical Stepper + Live Video Canvas + Tabbed Telemetry Drawer) -->
-        <div id="view-jobs" class="view hidden space-y-5 text-xs">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
-            <div>
-              <div class="text-sm font-extrabold text-white tracking-tight">Automated Pipeline</div>
-              <p class="text-zinc-400 mt-0.5">8-stage automated production pipeline with live render stage, step timing, and telemetry inspector.</p>
+        <!-- VIEW: Autopilot Pipeline (Hands-Free Background 8-Stage Runner) -->
+        <div id="view-jobs" class="view hidden space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-1">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <div class="text-sm font-bold text-white tracking-tight">Autopilot Runs</div>
+              <span class="px-2.5 py-0.5 rounded-full bg-[#66fcf1]/15 border border-[#66fcf1]/40 text-[#66fcf1] text-[10px] font-bold uppercase tracking-wider">🤖 AUTOPILOT · HANDS-FREE QUEUE</span>
+              <span class="hidden lg:inline text-zinc-400">Submit a topic once — Stages 01 → 08 execute automatically in background</span>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <button onclick="openCreateModal('automate')" class="px-3.5 py-1.5 rounded-lg bg-teal-400 text-zinc-950 font-bold hover:bg-teal-300 transition">+ New Automated Video</button>
-              <button onclick="loadJobs(this)" class="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-zinc-200 hover:bg-white/10 transition">Refresh</button>
+              <button id="btnPauseActiveJob" type="button" onclick="cancelActiveAutomationRun('pause', this)" class="hidden px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/45 text-amber-200 font-bold transition">⏸ Pause</button>
+              <button id="btnAbortActiveJob" type="button" onclick="cancelActiveAutomationRun('abort', this)" class="hidden px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 font-bold transition">⏹ Abort Run</button>
+              <button id="btnNewAutoVideo" onclick="openCreateModal('automate')" class="px-3.5 py-1.5 rounded-lg bg-[#66fcf1] text-zinc-950 font-bold hover:bg-teal-300 transition">+ New Automated Video</button>
             </div>
           </div>
           <div id="jobsList" class="space-y-4"></div>
 
-          <!-- Hidden legacy log mount kept for backwards safety; live logs render inside the Studio Telemetry Drawer -->
-          <div id="jobLogsBox" class="hidden glass-card p-5 space-y-3">
+          <!-- Hidden legacy log/preview mounts kept for backwards safety; all assets render inside tabbed Pipeline drawer -->
+          <div id="jobLogsBox" class="hidden">
             <div id="jobLogsSubtitle"></div>
             <div id="jobLogStepTabs"></div>
             <div id="jobLogsContent"></div>
           </div>
-
-          <!-- Packaging & Export Box (Critic Audit, Reels 9:16, Title/SEO & 3x Thumbnails) -->
-          <div id="jobPreviewBox" class="hidden rounded-2xl border border-white/[0.08] bg-[#0c0e14] p-5 space-y-4">
-            <div class="flex items-center justify-between border-b border-white/[0.08] pb-3">
-              <div>
-                <div class="text-sm font-bold text-white">Packaging, QA Audit &amp; Distribution Assets</div>
-                <div id="jobPreviewSubtitle" class="text-[11px] text-zinc-400 mt-0.5">Quality report, alternate aspect renders, SEO metadata, and generated thumbnails</div>
-              </div>
-            </div>
-            <div id="jobPreviewContent" class="space-y-4"></div>
+          <div id="jobPreviewBox" class="hidden">
+            <div id="jobPreviewSubtitle"></div>
+            <div id="jobPreviewContent"></div>
           </div>
         </div>
 
@@ -1170,7 +1333,17 @@
               <textarea id="simpleContentInput" rows="5" placeholder="Paste rough notes, architecture facts, bullet points, or a full explanation. Explainroo will pace the script, match visuals to cues, generate voiceover, and render an explainer video right away..." class="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400"></textarea>
             </div>
 
-            <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+            <div class="grid grid-cols-2 md:grid-cols-6 gap-3">
+              <div>
+                <label class="block font-semibold text-zinc-300 mb-1">Render Engine</label>
+                <select id="simpleEngineSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-teal-200 font-semibold">
+                  <option value="explainroo" selected>Explainroo 2D Sketch ($0)</option>
+                  <option value="comfyui_wan22">Wan 2.2 AI Video (ComfyUI $0)</option>
+                  <option value="hyperframes">HyperFrames 2D Vector ($0)</option>
+                  <option value="revideo">Revideo Scene2D ($0)</option>
+                  <option value="inhouse_animated">2.5D CPU Animator ($0)</option>
+                </select>
+              </div>
               <div>
                 <label class="block font-semibold text-zinc-300 mb-1">Visual Look</label>
                 <select id="simpleThemeSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100">
@@ -1526,6 +1699,7 @@
         </div>
 
       </section>
+      </div>
     </main>
   </div>
 
@@ -1639,7 +1813,7 @@
             <select id="qlEngineSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10">
               <option value="hyperframes" selected>Motion Graphics Web (HyperFrames)</option>
               <option value="revideo">Animated Scene Canvas (Revideo)</option>
-              <option value="comfyui_wan22">AI Generated Video (Wan 2.2)</option>
+              <option value="comfyui_wan22">Wan 2.2 AI Video (Local ComfyUI / VideoGraphics $0)</option>
               <option value="inhouse_animated">Fast 2.5D CPU Animator</option>
             </select>
           </div>
@@ -1694,7 +1868,7 @@
   <script>
     const PRIMARY_NAV = [
       { id: "dashboard", label: "Home", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>' },
-      { id: "studio", label: "Studio Pipeline", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>' },
+      { id: "studio", label: "Studio Editor", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>' },
       { id: "templates", label: "Templates", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' },
       { id: "simple", label: "Quick Explainer", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>' },
       { id: "analyzer", label: "Video Analyzer", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>' },
@@ -1741,7 +1915,7 @@
     let currentView = "dashboard";
     let lastPipelineStep = "1";
     let agentLogOpen = false;
-    let state = { context: "System Design", trends: [], videos: [], gaps: [], usedGapTitles: new Set(), usedSearchContexts: new Set(), plan: null, voiceSegments: [], clipItems: [], engineRenders: [], scenesGenerated: false, scenesAspect: "16:9", scenesEngine: "hyperframes", issues: [], plannedFixes: [], qaSlug: "", sourceUrl: "", sourceNotes: "", feedSimMode: "desktop", feedSimTheme: "dark" };
+    let state = { context: "System Design", trends: [], videos: [], gaps: [], usedGapTitles: new Set(), usedSearchContexts: new Set(), plan: null, voiceSegments: [], clipItems: [], engineRenders: [], scenesGenerated: false, scenesAspect: "16:9", scenesEngine: "hyperframes", issues: [], plannedFixes: [], qaSlug: "", sourceUrl: "", sourceNotes: "", feedSimMode: "desktop", feedSimTheme: "dark", studioStepErrors: {}, sceneErrors: {}, expandedScenePreviews: new Set() };
 
     function getToken() {
       return (localStorage.getItem("craft_token") || "default").trim() || "default";
@@ -1949,6 +2123,26 @@
       bd.classList.toggle("hidden", !show);
     }
 
+    function _applyDesktopSidebarState() {
+      const sb = document.getElementById("studioSidebar");
+      const hdrBtn = document.getElementById("btnDesktopSidebarToggle");
+      if (!sb) return;
+      const collapsed = localStorage.getItem("craft_sidebar_collapsed") === "1";
+      sb.classList.toggle("lg:hidden", collapsed);
+      if (hdrBtn) {
+        hdrBtn.classList.toggle("border-teal-400/50", collapsed);
+        hdrBtn.classList.toggle("text-teal-300", collapsed);
+        hdrBtn.title = collapsed ? "Show Sidebar" : "Hide Sidebar";
+      }
+    }
+
+    function toggleDesktopSidebar(forceCollapsed = null) {
+      const curr = localStorage.getItem("craft_sidebar_collapsed") === "1";
+      const next = typeof forceCollapsed === "boolean" ? forceCollapsed : !curr;
+      localStorage.setItem("craft_sidebar_collapsed", next ? "1" : "0");
+      _applyDesktopSidebarState();
+    }
+
     function toggleAgentLogDrawer(open) {
       const aside = document.getElementById("agentLogAside");
       const bd = document.getElementById("agentLogBackdrop");
@@ -2011,6 +2205,7 @@
       renderNav();
       updatePipelineFlowBar();
       renderCreatorToolsSubNav();
+      renderStudioStepRetryBanner();
       toggleMobileNav(false);
       if (currentView === "dashboard") loadDashboard();
       if (currentView === "jobs") loadJobs();
@@ -2080,6 +2275,77 @@
       log("⏹ Requested stop for active task.");
     }
 
+    const _STUDIO_STEP_RETRY_DEFAULTS = {
+      "1": () => runBox1(),
+      "3": () => runBox3(),
+      "5": () => runBox5(),
+      "6": () => generateInhouseClips(),
+      "7": () => runCritic(),
+      "8": () => saveAndApprovePackage(),
+    };
+
+    function renderStudioStepRetryBanner() {
+      const el = document.getElementById("studioStepRetryBanner");
+      if (!el) return;
+      const inFlow = ["1", "3", "5", "6", "7", "8"].includes(currentView);
+      const errObj = inFlow ? state.studioStepErrors?.[currentView] : null;
+      if (!errObj) {
+        el.classList.add("hidden");
+        el.innerHTML = "";
+        return;
+      }
+      el.classList.remove("hidden");
+      el.innerHTML = `
+        <div class="rounded-xl border border-rose-500/45 bg-rose-950/35 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div class="space-y-0.5 min-w-0">
+            <div class="font-bold text-rose-300 flex items-center gap-1.5">
+              ${_SVG.failed}
+              <span>Step Failed: ${escHtml(errObj.actionName || "Action")}</span>
+            </div>
+            <div class="text-rose-100/90 font-mono text-[11px] break-words">${escHtml(errObj.message || "Unexpected error")}</div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="retryStudioStep('${escHtml(currentView)}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/50 text-white font-bold text-[11px] transition">${_SVG.retry} Retry ${escHtml(errObj.actionName || "Step")}</button>
+            <button type="button" onclick="clearStudioStepError('${escHtml(currentView)}')" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 text-[11px]">Dismiss</button>
+          </div>
+        </div>`;
+    }
+
+    function recordStudioStepError(viewId, actionName, message, retryFn = null) {
+      if (!viewId) return;
+      state.studioStepErrors = state.studioStepErrors || {};
+      state.studioStepErrors[String(viewId)] = {
+        actionName: actionName || "Step",
+        message: String(message || "Step failed"),
+        retryFn: typeof retryFn === "function" ? retryFn : null,
+        ts: Date.now(),
+      };
+      renderStudioStepRetryBanner();
+      updatePipelineFlowBar();
+    }
+
+    function clearStudioStepError(viewId) {
+      if (!viewId || !state.studioStepErrors) return;
+      if (state.studioStepErrors[String(viewId)]) {
+        delete state.studioStepErrors[String(viewId)];
+        renderStudioStepRetryBanner();
+        updatePipelineFlowBar();
+      }
+    }
+
+    function retryStudioStep(viewId) {
+      const k = String(viewId || currentView);
+      const saved = state.studioStepErrors?.[k];
+      const fn = (saved && typeof saved.retryFn === "function") ? saved.retryFn : _STUDIO_STEP_RETRY_DEFAULTS[k];
+      if (currentView !== k) showView(k);
+      clearStudioStepError(k);
+      if (typeof fn === "function") {
+        fn();
+      } else {
+        showToast("No retry handler available for this step.", "warning");
+      }
+    }
+
     async function runWithBusyLock(btnOrId, busyLabel, statusMsg, asyncFn, opts = {}) {
       const btn = typeof btnOrId === "string" ? document.getElementById(btnOrId) : btnOrId;
       if (btn && !btn.dataset.origHtml) {
@@ -2097,6 +2363,7 @@
       _activeStoppedByUser = false;
       const stopBtn = _activeStopBtnId ? document.getElementById(_activeStopBtnId) : null;
       if (stopBtn) stopBtn.classList.remove("hidden");
+      if (opts.stepViewId) clearStudioStepError(opts.stepViewId);
 
       lockEls.forEach(el => { el.dataset.wasDisabled = el.disabled ? "1" : "0"; el.disabled = true; });
       if (btn) {
@@ -2125,6 +2392,13 @@
           showToast("Stopped active action.", "info");
           return null;
         }
+        if (opts.stepViewId) {
+          recordStudioStepError(opts.stepViewId, opts.actionName || busyLabel, err.message || String(err), opts.retryFn);
+          log(`❌ ${opts.actionName || busyLabel} failed: ${err.message || err}`);
+          showToast(`${opts.actionName || busyLabel} failed — click Retry to restart.`, "error");
+          if (opts.rethrow) throw err;
+          return null;
+        }
         throw err;
       } finally {
         clearInterval(_busyTimer);
@@ -2151,33 +2425,50 @@
     function syncRenderStepButtons() {
       const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
       const genBtn = document.getElementById("btnGenerateClips");
+      const remBtn = document.getElementById("btnGenerateRemainingClips");
       const stitchBtn = document.getElementById("btnRenderFinal");
       const cmpBtn = document.getElementById("btnCompareEngines");
       const badge = document.getElementById("renderScenesBadge");
-      const hasPlan = Boolean(state.plan && (state.plan.scenes || []).length);
+      const scenes = state.plan?.scenes || [];
+      const totalScenes = scenes.length;
+      const hasPlan = Boolean(state.plan && totalScenes);
+      const cSet = new Set((state.clipItems || []).map(c => c.filename));
+      const readyCount = scenes.filter(s => cSet.has(s.clip)).length;
+      const remainingCount = Math.max(0, totalScenes - readyCount);
 
+      const selEng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
       if (genBtn) {
         genBtn.disabled = !hasPlan;
-        genBtn.innerHTML = state.scenesGenerated ? "1. ↻ Re-Generate Scenes" : "1. ⚙️ Generate Scenes";
+        genBtn.innerHTML = selEng === "manual"
+          ? "1. ⬆ Upload Manual Clips"
+          : (state.scenesGenerated ? "1. ↻ Re-Generate All Scenes" : "1. ⚙️ Generate All Scenes");
+      }
+      if (remBtn) {
+        const showRem = hasPlan && selEng !== "manual" && readyCount > 0 && remainingCount > 0;
+        remBtn.classList.toggle("hidden", !showRem);
+        remBtn.disabled = !showRem;
+        if (showRem) remBtn.innerHTML = `⚡ Generate Remaining (${remainingCount})`;
       }
       if (cmpBtn) {
-        cmpBtn.disabled = !hasPlan;
+        cmpBtn.disabled = !hasPlan || selEng === "manual";
       }
       if (stitchBtn) {
         stitchBtn.innerHTML = `2. 🎬 Stitch &amp; Export ${ar} Video`;
         stitchBtn.disabled = !state.scenesGenerated;
       }
       if (badge) {
-        const selEng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
-        if (state.scenesGenerated && (!state.scenesEngine || state.scenesEngine === selEng)) {
+        if (state.scenesGenerated && (!state.scenesEngine || state.scenesEngine === selEng || state.scenesEngine === "manual")) {
           badge.className = "text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold";
-          badge.textContent = `Scenes: Ready (${state.scenesEngine || selEng} • ${state.scenesAspect})`;
-        } else if (state.clipItems && state.clipItems.length) {
-          badge.className = "text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
-          badge.textContent = `Existing clips (${state.scenesEngine || "earlier engine"}) → Click Re-Generate Scenes for ${selEng}`;
+          badge.textContent = `Scenes: All ${totalScenes}/${totalScenes} Ready (${state.scenesEngine || selEng} • ${state.scenesAspect})`;
+        } else if (selEng === "manual") {
+          badge.className = "text-[11px] px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-300";
+          badge.textContent = "Manual Mode: Upload 1.mp4..N.mp4 below";
+        } else if (readyCount > 0) {
+          badge.className = "text-[11px] px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-300 font-semibold";
+          badge.textContent = `Scenes: ${readyCount}/${totalScenes} Ready (${state.scenesEngine || selEng} • ${state.scenesAspect})`;
         } else {
           badge.className = "text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300";
-          badge.textContent = "Scenes: Generate Step 1 first";
+          badge.textContent = "Scenes: Generate Step 1 (or any scene below)";
         }
       }
     }
@@ -2197,41 +2488,154 @@
       updatePipelineFlowBar();
     }
 
+    function switchStudioMode(mode) {
+      if (mode === "autopilot") {
+        showView("jobs");
+      } else {
+        showView("studio");
+      }
+    }
+
+    async function autoCompleteFromStudio(btn = null) {
+      if (activeJobsCount > 0) return showToast("An automated pipeline run is already active.", "warning");
+      if (!state.plan || !state.plan.slug) {
+        openCreateModal("automate");
+        return;
+      }
+      const topic = state.plan.topic || state.plan.slug;
+      const eng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
+      const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
+      const platform = ar === "9:16" ? "reel" : "youtube";
+      const voice = document.getElementById("voiceSelect")?.value || "en-US-AndrewNeural";
+      return withBtnLoader(btn, "Starting...", async () => {
+        const res = await api("/api/jobs/automate", {
+          topic,
+          angle: state.plan.context || "Obsidian architecture breakdown",
+          target_minutes: 2,
+          platform,
+          renderEngine: eng,
+          visual_mode: eng,
+          voice,
+          preseeded_slug: state.plan.slug,
+          preserve_existing_audio: Boolean((state.voiceSegments || []).length),
+        });
+        selectedJobId = res.job.id;
+        selectedJobStepFilter = "all";
+        showView("jobs");
+        startJobsPoller();
+        showToast(`Started Autopilot Run #${res.job.id} from "${topic}".`, "success");
+      }, { swallowError: true });
+    }
+
     function updatePipelineFlowBar() {
       const bar = document.getElementById("pipelineFlowBar");
-      const stepsEl = document.getElementById("pipelineFlowSteps");
-      const metaEl = document.getElementById("pipelineFlowMeta");
+      const frame = document.getElementById("studioShellFrame");
+      const topBar = document.getElementById("studioEditorTopBar");
+      const spine = document.getElementById("studioInteractiveSpine");
+      const mainSec = document.getElementById("mainSection");
       const inFlow = ["1", "3", "5", "6", "7", "8"].includes(currentView);
-      if (!bar || !stepsEl || !metaEl) return;
-      bar.classList.toggle("hidden", !inFlow);
+      if (bar) bar.classList.add("hidden");
+      if (topBar) topBar.classList.toggle("hidden", !inFlow);
+      if (spine) spine.classList.toggle("hidden", !inFlow);
+      if (frame) {
+        frame.className = inFlow
+          ? "w-full max-w-[1440px] mx-auto rounded-2xl border border-white/[0.08] bg-[#0a0c11] overflow-hidden shadow-2xl grid grid-cols-1 lg:grid-cols-12 gap-0"
+          : "w-full max-w-[1440px] mx-auto";
+      }
+      if (mainSec) {
+        mainSec.className = inFlow
+          ? "lg:col-span-8 p-4 bg-[#08090d] min-w-0 w-full space-y-4"
+          : "w-full space-y-5";
+      }
       if (!inFlow) return;
 
-      const labels = [
-        { id: "1", label: "1. Trends & Gaps" },
-        { id: "3", label: "2. Script" },
-        { id: "5", label: "3. Voiceover" },
-        { id: "6", label: "4. Render" },
-        { id: "7", label: "5. Critic QA" },
-        { id: "8", label: "6. Publish" }
-      ];
-      stepsEl.innerHTML = labels.map((st, idx) => {
-        const active = st.id === currentView;
-        return `${idx > 0 ? '<span class="text-zinc-600">→</span>' : ""}<button onclick="showView('${st.id}')" class="px-2 py-0.5 rounded-md border transition ${active ? "bg-teal-400/20 border-teal-400/50 text-teal-200 font-bold" : "bg-white/5 border-white/10 text-zinc-400 hover:text-white"}">${st.label}</button>`;
-      }).join("");
-
-      const eng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
       const scCount = state.plan?.scenes?.length || 0;
+      const voCount = (state.voiceSegments || []).length;
+      const clipCount = (state.clipItems || []).length;
+      const eng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
+      const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
+
+      if (topBar) {
+        const items = Object.values(window._savedProjectsMap || {}).filter(it => !/^Persistence Check persist_script_/i.test(it.topic || it.slug || ""));
+        const selOpts = items.map(it => `<option value="${escHtml(it.slug)}" ${state.plan?.slug === it.slug ? "selected" : ""}>${escHtml(it.topic)} (${it.scene_count}sc)</option>`).join("");
+        topBar.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+            ${_SVG.cube}
+            <span class="font-mono text-[11px] font-bold tracking-wider text-amber-300 uppercase">Pro Studio Editor</span>
+            <span class="px-2 py-0.5 rounded-full border border-amber-400/40 bg-amber-500/15 text-amber-200 text-[10px] font-bold uppercase">Manual Step-by-Step</span>
+            <span class="text-zinc-600">•</span>
+            <select onchange="if(this.value) loadSavedProjectBySlug(this.value, '${escHtml(currentView)}', this)" class="px-2.5 py-1 rounded-md bg-[#07080c] border border-white/10 text-xs text-white max-w-[240px] focus:outline-none focus:border-teal-400">
+              <option value="">Select ready project...</option>
+              ${selOpts}
+            </select>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            ${state.plan ? `<span class="text-[11px] mono text-zinc-400">${scCount} scenes · ${escHtml(eng)} · ${escHtml(ar)}</span>` : ""}
+            <button id="btnAutoRunRest" type="button" onclick="autoCompleteFromStudio(this)" class="px-3 py-1 rounded-lg bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/40 text-teal-200 font-semibold text-[11px] transition" title="Hand off to Autopilot Pipeline (stages run hands-free)">⚡ Send to Autopilot →</button>
+          </div>`;
+      }
+
+      const labels = [
+        { id: "1", num: "01", label: "Research & Content Gaps", sub: escHtml(state.context || "Topic discovery") + " · Manual scan", done: Boolean(state.trends?.length || state.gaps?.length || state.plan) },
+        { id: "3", num: "02", label: "Script & Scene Prompts", sub: scCount ? `${scCount} scenes editable · Rewrite any beat` : "Edit narration & visual cues", done: Boolean(scCount) },
+        { id: "5", num: "03", label: "Voiceover & Lexicon", sub: voCount ? `${voCount} tracks · Play & re-record any clip` : "Choose narrator & pronunciation", done: Boolean(voCount) },
+        { id: "6", num: "04", label: "Visual Engine & Clips", sub: clipCount ? `${clipCount} clips (${eng}) · Or upload manual` : `${eng} · ${ar} · Compare 3 engines`, done: Boolean(state.scenesGenerated || clipCount) },
+        { id: "7", num: "05", label: "Critic Audit & Prompt Fixer", sub: (state.issues || []).length ? `${state.issues.length} issue(s) · Custom prompt fixes` : "Inspect frames & apply rebuild/BGM", done: false },
+        { id: "8", num: "06", label: "Packaging & Export Pack", sub: "Title/Tags simulator, chapters & ZIP", done: false }
+      ];
+
+      if (spine) {
+        spine.innerHTML = labels.map((st, idx) => {
+          const isAct = st.id === currentView;
+          const stepErr = state.studioStepErrors?.[st.id] || null;
+          const iconHtml = stepErr ? _SVG.failed : (isAct ? _SVG.active : (st.done ? _SVG.check : _SVG.queued));
+          const pill = stepErr
+            ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40">Failed</span>`
+            : (isAct
+              ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/40">Editing</span>`
+              : (st.done ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Ready</span>`
+                         : `<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-white/[0.04] text-zinc-500">Manual</span>`));
+          const cardCls = stepErr
+            ? "border-rose-500/55 bg-rose-500/[0.07]"
+            : (isAct
+              ? "border-amber-400/60 bg-amber-500/[0.06] shadow-[0_0_20px_rgba(245,158,11,0.10)]"
+              : (st.done ? "border-white/[0.09] bg-[#0d1017] hover:border-emerald-500/35" : "border-white/[0.07] bg-[#0b0d13]/85 opacity-85 hover:opacity-100 hover:border-white/20"));
+          return `
+            <div class="relative ${idx < labels.length - 1 ? "pb-2" : ""}">
+              ${idx < labels.length - 1 ? `<div class="absolute left-[18px] top-7 bottom-0 w-px ${st.done ? "bg-emerald-500/30" : (isAct ? "bg-amber-400/40" : "bg-white/[0.06]")}"></div>` : ""}
+              <div role="button" tabindex="0" onclick="showView('${st.id}')" class="cursor-pointer relative w-full text-left rounded-xl border px-3 py-2.5 transition ${cardCls}">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    ${iconHtml}
+                    <span class="font-mono text-[10px] text-zinc-500 tabular-nums">${st.num}</span>
+                    <span class="font-semibold text-[12px] ${isAct ? "text-white" : "text-zinc-200"} truncate">${st.label}</span>
+                  </div>
+                  <div class="shrink-0">${pill}</div>
+                </div>
+                <div class="mt-1 pl-5 text-[10.5px] ${stepErr ? "text-rose-300" : "text-zinc-400"} truncate">${stepErr ? escHtml(stepErr.message) : st.sub}</div>
+                ${stepErr ? `<div class="mt-2 pl-5"><button type="button" onclick="event.stopPropagation(); retryStudioStep('${st.id}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/50 text-white font-semibold text-[10px] transition">${_SVG.retry} Retry</button></div>` : ""}
+              </div>
+            </div>`;
+        }).join("");
+      }
+
       const vBadge = document.getElementById("voiceActiveTopic");
       if (vBadge) vBadge.textContent = state.plan ? `${state.plan.topic} (${scCount} scenes)` : "Synthesize a script first";
-      metaEl.innerHTML = `
-        <span>Context: <strong class="text-zinc-200">${escHtml(state.context || "System Design")}</strong></span>
-        ${state.plan ? `<span>•</span><span>Scenes: <strong class="text-teal-300">${scCount}</strong></span>` : ""}
-        <span>•</span>
-        <span>Engine: <strong class="text-sky-300">${escHtml(eng)}</strong></span>`;
     }
 
     function syncEngineSelection(val) {
-      if (state.scenesGenerated && state.scenesEngine && state.scenesEngine !== val) {
+      const mPanel = document.getElementById("manualClipsPanel");
+      if (mPanel) {
+        mPanel.classList.toggle("border-teal-400/55", val === "manual");
+        mPanel.classList.toggle("bg-teal-500/[0.06]", val === "manual");
+      }
+      if (val === "manual") {
+        const st = document.getElementById("uploadStatus");
+        if (st && !state.scenesGenerated) {
+          st.className = "text-xs text-sky-300";
+          st.textContent = "Manual mode selected — upload your own MP4 clips in Step 1, then Stitch & Export in Step 2.";
+        }
+      } else if (state.scenesGenerated && state.scenesEngine && state.scenesEngine !== val) {
         state.scenesGenerated = false;
         const st = document.getElementById("uploadStatus");
         if (st) {
@@ -2262,21 +2666,53 @@
       head.textContent = `${state.plan.topic || state.plan.slug} (${state.plan.context || "Explainer"})`;
       pill.textContent = `${scenes.length} scenes • ${state.voiceSegments?.length || 0} voiceover tracks • ${state.clipItems?.length || 0} clips`;
 
+      const selEng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
+      const isManual = selEng === "manual";
       list.innerHTML = scenes.map((sc, i) => {
         const vo = vMap.get(sc.clip);
         const cl = cMap.get(sc.clip);
+        const scErr = state.sceneErrors?.[i] || "";
+        const cdur = cl?.duration ?? cl?.clip_duration;
+        const adur = cl?.audio_duration ?? vo?.audio_duration;
+        const syncOk = (cdur != null && adur != null) ? (adur <= cdur + 0.15) : null;
+        const syncBadge = (cl && adur != null && cdur != null)
+          ? (syncOk
+            ? `<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">✓ Synced (Clip ${cdur}s / VO ${adur}s)</span>`
+            : `<span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-200">⚠ Short clip (Clip ${cdur}s / VO ${adur}s)</span>`)
+          : "";
+        const expanded = state.expandedScenePreviews?.has(i);
+        const previewBlock = cl
+          ? (cl.synced_preview_url
+            ? `<details ${expanded ? "open" : ""} ontoggle="if(this.open) state.expandedScenePreviews.add(${i}); else state.expandedScenePreviews.delete(${i});" class="pt-0.5">
+                <summary class="cursor-pointer text-[10.5px] text-emerald-300 font-semibold">▶ Preview Scene ${i + 1} (Video + Voiceover Synced)</summary>
+                <video controls preload="metadata" src="${escHtml(cl.synced_preview_url)}?t=${Date.now()}" class="w-full max-w-md max-h-48 rounded mt-1 bg-black border border-emerald-500/25"></video>
+                <div class="mt-1 text-[10px] text-zinc-400">Raw silent clip: <a href="${escHtml(cl.url)}" target="_blank" class="text-sky-300 hover:underline">${escHtml(sc.clip)}</a>${cl.engine ? ` • ${escHtml(cl.engine)}` : ""}</div>
+              </details>`
+            : `<details ${expanded ? "open" : ""} ontoggle="if(this.open) state.expandedScenePreviews.add(${i}); else state.expandedScenePreviews.delete(${i});" class="pt-0.5">
+                <summary class="cursor-pointer text-[10px] text-sky-300">▶ Preview generated ${escHtml(sc.clip)}</summary>
+                <video controls preload="metadata" src="${escHtml(cl.url)}?t=${Date.now()}" class="w-full max-w-md max-h-44 rounded mt-1 bg-black"></video>
+              </details>`)
+          : "";
+        const errBox = scErr
+          ? `<div class="rounded-lg border border-rose-500/40 bg-rose-950/35 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+              <span class="text-rose-200 font-mono break-words min-w-0 flex-1">${escHtml(scErr)}</span>
+              <button type="button" onclick="generateSingleSceneClip(${i}, this)" class="busy-lock shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/50 text-white font-semibold text-[10px]">${_SVG.retry} Retry Scene ${i + 1}</button>
+            </div>`
+          : "";
         return `
-          <div class="p-2.5 rounded-lg bg-[#09090b] border border-white/10 space-y-1.5">
+          <div id="renderSceneCard-${i}" class="p-2.5 rounded-lg bg-[#09090b] border ${scErr ? "border-rose-500/45" : (cl ? "border-emerald-500/25" : "border-white/10")} space-y-1.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="font-bold text-white">Scene ${i + 1}: ${escHtml(sc.scene_title || sc.clip)} <span class="mono text-[10px] text-zinc-400">(${escHtml(sc.clip)})</span></div>
-              <div class="flex items-center gap-2 text-[10px]">
-                ${vo ? `<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">🎙 ${vo.audio_duration}s voiceover synced</span>` : `<span class="px-2 py-0.5 rounded bg-white/5 text-zinc-400">🎙 Auto TTS on stitch</span>`}
-                ${cl ? `<span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-sky-300">🎞 Clip Ready (${escHtml(sc.clip)})</span>` : `<span class="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300">🎬 Clip Not Generated Yet</span>`}
+              <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+                ${vo ? `<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">🎙 ${vo.audio_duration}s VO</span>` : `<span class="px-2 py-0.5 rounded bg-white/5 text-zinc-400">🎙 Auto TTS on generate</span>`}
+                ${syncBadge || (cl ? `<span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-sky-300">🎞 Clip Ready${cdur ? ` (${cdur}s)` : ""}</span>` : `<span class="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300">🎬 Not Generated</span>`)}
+                ${!isManual ? `<button id="btnGenScene-${i}" type="button" onclick="generateSingleSceneClip(${i}, this)" class="busy-lock px-2.5 py-1 rounded-md ${cl ? "bg-white/10 hover:bg-white/15 text-sky-200 border border-sky-400/30" : "bg-sky-400/20 hover:bg-sky-400/30 text-sky-200 border border-sky-400/45"} font-bold text-[10.5px] transition">${cl ? `↻ Re-Generate Scene ${i + 1}` : `🎬 Generate Scene ${i + 1}`}</button>` : ""}
               </div>
             </div>
             <div class="text-zinc-200 text-[11px] leading-snug"><strong class="text-teal-300">Script:</strong> ${escHtml(sc.narration || "")}</div>
-            ${vo ? `<audio controls src="${vo.audio_url}?t=${Date.now()}" class="h-7 w-full max-w-sm"></audio>` : ""}
-            ${cl ? `<details class="pt-0.5"><summary class="cursor-pointer text-[10px] text-sky-300">▶ Preview generated ${escHtml(sc.clip)}</summary><video controls preload="metadata" src="${cl.url}?t=${Date.now()}" class="w-full max-w-md max-h-40 rounded mt-1 bg-black"></video></details>` : ""}
+            ${errBox}
+            ${vo ? `<audio controls src="${escHtml(vo.audio_url)}?t=${Date.now()}" class="h-7 w-full max-w-sm"></audio>` : ""}
+            ${previewBlock}
           </div>`;
       }).join("");
     }
@@ -2325,9 +2761,13 @@
 
     function requestRenderConfirmation(mode) {
       if (!state.plan) return showToast("Generate or select a script first.", "warning");
-      if (mode === "stitch" && !state.scenesGenerated) return showToast("Please run Step 1 (Generate Scenes) first.", "warning");
-      _pendingRenderMode = mode;
       const eng = document.getElementById("renderEngineSelect")?.value || "hyperframes";
+      if (mode === "clips" && eng === "manual") {
+        document.getElementById("clipFiles")?.click();
+        return;
+      }
+      if (mode === "stitch" && !state.scenesGenerated) return showToast(eng === "manual" ? "Please upload your manual MP4 clips in Step 1 first." : "Please run Step 1 (Generate Scenes) first.", "warning");
+      _pendingRenderMode = mode;
       const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
       const scenes = state.plan.scenes?.length || 0;
       const summaryEl = document.getElementById("renderConfirmSummary");
@@ -2454,7 +2894,7 @@
           updatePipelineFlowBar();
           log(`Done: ${data.trends.length} trends, ${data.videos.length} videos, ${(gData.gaps || []).length} content gaps.`);
         },
-        { stopBtnId: "btnStopScanAll" }
+        { stopBtnId: "btnStopScanAll", stepViewId: "1", actionName: "Trends & Gaps Scan", retryFn: () => runBox1() }
       );
     }
 
@@ -2546,7 +2986,7 @@
           updatePipelineFlowBar();
           log(`Script & Prompts created ${plan.scenes.length} scenes. Saved permanently.`);
         },
-        { stopBtnId: "btnStopScript" }
+        { stopBtnId: "btnStopScript", stepViewId: "3", actionName: "Script Synthesis", retryFn: () => runBox3() }
       );
     }
 
@@ -2646,27 +3086,137 @@
       renderQueueSummaryUI();
     }
 
-    async function generateInhouseClips() {
+    async function generateSingleSceneClip(sceneIdx, btn = null) {
       if (!state.plan) return showToast("Generate or select a script first.", "warning");
+      const mode = document.getElementById("renderEngineSelect")?.value || "hyperframes";
+      if (mode === "manual") {
+        showToast("Manual mode selected — upload your own MP4 clip instead.", "info");
+        return;
+      }
+      const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
+      const voice = document.getElementById("voiceSelect")?.value || "en-US-AndrewNeural";
+      const statusEl = document.getElementById("uploadStatus");
+      const scNum = sceneIdx + 1;
+      if (statusEl) {
+        statusEl.className = "text-xs text-teal-300";
+        statusEl.textContent = `⏳ Generating Scene ${scNum} (${ar}) via ${mode} + syncing voiceover preview...`;
+      }
+      await runWithBusyLock(
+        btn || `btnGenScene-${sceneIdx}`,
+        `Generating Scene ${scNum}...`,
+        `Generating Scene ${scNum} clip (${ar}) via ${mode} with voiceover sync preview...`,
+        async () => {
+          try {
+            const data = await api("/api/module4/generate_scene", {
+              slug: state.plan.slug,
+              scene_index: sceneIdx,
+              mode,
+              renderEngine: mode,
+              aspectRatio: ar,
+              voice,
+              ensure_voiceover: true,
+            });
+            if (state.sceneErrors) delete state.sceneErrors[sceneIdx];
+            const clipObj = data.clip || {};
+            const cList = [...(state.clipItems || [])];
+            const cIdx = cList.findIndex(c => c.filename === clipObj.filename);
+            if (cIdx >= 0) cList[cIdx] = clipObj;
+            else cList.push(clipObj);
+            state.clipItems = cList;
+
+            if (data.voice_segment) {
+              const vList = [...(state.voiceSegments || [])];
+              const vIdx = vList.findIndex(v => v.clip === data.voice_segment.clip);
+              if (vIdx >= 0) vList[vIdx] = data.voice_segment;
+              else vList.push(data.voice_segment);
+              renderVoiceSegments(vList);
+            }
+
+            state.scenesGenerated = Boolean(data.all_scenes_generated);
+            state.scenesAspect = ar;
+            state.scenesEngine = clipObj.engine || mode;
+            if (!state.expandedScenePreviews) state.expandedScenePreviews = new Set();
+            state.expandedScenePreviews.add(sceneIdx);
+            renderQueueSummaryUI();
+            syncRenderStepButtons();
+            updatePipelineFlowBar();
+
+            if (statusEl) {
+              const syncTxt = (clipObj.audio_duration != null)
+                ? (clipObj.fits_window ? ` • Synced (${clipObj.duration}s clip / ${clipObj.audio_duration}s VO)` : ` • Short clip (${clipObj.duration}s vs ${clipObj.audio_duration}s VO)`)
+                : "";
+              statusEl.className = "text-xs text-emerald-400 font-semibold";
+              statusEl.textContent = `✅ Scene ${scNum} ready (${clipObj.filename}, ${clipObj.duration}s${syncTxt}). ${data.all_scenes_generated ? "All scenes ready — click Step 2 to stitch!" : `${data.generated_count}/${data.total_scenes} scenes ready.`}`;
+            }
+            log(`Generated Scene ${scNum} (${clipObj.filename}, ${clipObj.duration}s) via ${clipObj.engine || mode}.`);
+          } catch (err) {
+            if (_isCancelError(err)) {
+              if (statusEl) {
+                statusEl.className = "text-xs text-amber-300";
+                statusEl.textContent = `⏹ Scene ${scNum} generation stopped by user.`;
+              }
+              return;
+            }
+            state.sceneErrors = state.sceneErrors || {};
+            state.sceneErrors[sceneIdx] = err.message || String(err);
+            renderQueueSummaryUI();
+            if (statusEl) {
+              statusEl.className = "text-xs text-rose-400";
+              statusEl.textContent = `❌ Scene ${scNum} failed: ${err.message}`;
+            }
+            throw err;
+          }
+        },
+        { stopBtnId: "btnStopStudioRender", stepViewId: "6", actionName: `Scene ${scNum} Visual`, retryFn: () => generateSingleSceneClip(sceneIdx) }
+      );
+    }
+
+    async function generateRemainingScenes() {
+      return generateInhouseClips({ skipExisting: true });
+    }
+
+    async function generateInhouseClips(opts = {}) {
+      if (!state.plan) return showToast("Generate or select a script first.", "warning");
+      const skipExisting = Boolean(opts && opts.skipExisting);
       const mode = document.getElementById("renderEngineSelect")?.value || "hyperframes";
       const ar = document.getElementById("renderAspectSelect")?.value || "16:9";
       const statusEl = document.getElementById("uploadStatus");
       statusEl.className = "text-xs text-teal-300";
-      statusEl.textContent = `⏳ Step 1: Generating ${state.plan.scenes.length} scene clips (${ar}) using ${mode}...`;
+      statusEl.textContent = skipExisting
+        ? `⏳ Generating remaining missing scene clips (${ar}) using ${mode}...`
+        : `⏳ Step 1: Generating ${state.plan.scenes.length} scene clips (${ar}) using ${mode}...`;
       await runWithBusyLock(
-        "btnGenerateClips",
-        `Generating ${state.plan.scenes.length} Scenes...`,
-        `Step 1: Generating ${state.plan.scenes.length} scene clips (${ar}) via ${mode}...`,
+        skipExisting ? "btnGenerateRemainingClips" : "btnGenerateClips",
+        skipExisting ? "Generating Remaining..." : `Generating ${state.plan.scenes.length} Scenes...`,
+        skipExisting ? `Generating remaining scene clips (${ar}) via ${mode}...` : `Step 1: Generating ${state.plan.scenes.length} scene clips (${ar}) via ${mode}...`,
         async () => {
           try {
-            const data = await api("/api/module4/generate", { slug: state.plan.slug, mode, renderEngine: mode, aspectRatio: ar });
+            const data = await api("/api/module4/generate", {
+              slug: state.plan.slug,
+              mode,
+              renderEngine: mode,
+              aspectRatio: ar,
+              skip_existing: skipExisting,
+            });
+            state.sceneErrors = {};
             state.scenesGenerated = true;
             state.scenesAspect = ar;
             state.scenesEngine = data.clips_engine || mode;
-            state.clipItems = (data.clips || []).map(c => ({ filename: c.filename, url: c.url || `/projects/${state.plan.slug}/clips/${c.filename}`, engine: c.engine || mode }));
+            state.clipItems = (data.clips || []).map(c => ({
+              filename: c.filename,
+              url: c.url || `/projects/${state.plan.slug}/clips/${c.filename}`,
+              duration: c.duration,
+              engine: c.engine || mode,
+              aspectRatio: c.aspectRatio || ar,
+              audio_url: c.audio_url || "",
+              synced_preview_url: c.synced_preview_url || "",
+              audio_duration: c.audio_duration,
+              sync_delta_sec: c.sync_delta_sec,
+              fits_window: c.fits_window,
+            }));
             renderQueueSummaryUI();
             statusEl.className = "text-xs text-emerald-400 font-semibold";
-            statusEl.textContent = `✅ Step 1 Complete (${mode} • ${ar}): ` + data.clips.map(c => `${c.filename} (${c.duration}s)`).join(", ") + ` — Now click Step 2 to stitch!`;
+            statusEl.textContent = `✅ Step 1 Complete (${mode} • ${ar}): ` + data.clips.map(c => `${c.filename} (${c.duration}s${c.reused ? " reused" : ""})`).join(", ") + ` — Now click Step 2 to stitch!`;
             log(`Generated ${data.clips.length} scene clips (${mode}, ${ar}). Step 2 unlocked.`);
           } catch (err) {
             if (_isCancelError(err)) {
@@ -2677,9 +3227,10 @@
             statusEl.className = "text-xs text-rose-400";
             statusEl.textContent = `Error: ${err.message}`;
             log(`Scene generation error: ${err.message}`);
+            throw err;
           }
         },
-        { stopBtnId: "btnStopStudioRender" }
+        { stopBtnId: "btnStopStudioRender", stepViewId: "6", actionName: skipExisting ? "Generate Remaining Scenes" : "Generate All Scenes", retryFn: () => generateInhouseClips({ skipExisting }) }
       );
     }
 
@@ -2717,9 +3268,10 @@
             statusEl.className = "text-xs text-rose-400";
             statusEl.textContent = `Comparison error: ${err.message}`;
             log(`Compare error: ${err.message}`);
+            throw err;
           }
         },
-        { stopBtnId: "btnStopStudioRender" }
+        { stopBtnId: "btnStopStudioRender", stepViewId: "6", actionName: "3-Engine Comparison", retryFn: () => compareAll3Engines() }
       );
     }
 
@@ -2735,8 +3287,12 @@
         const res = await uploadApi("/api/module4/upload", fd);
         input.value = "";
         state.scenesGenerated = true;
+        state.scenesEngine = "manual";
         state.scenesAspect = document.getElementById("renderAspectSelect")?.value || "16:9";
-        document.getElementById("uploadStatus").textContent = "✅ Uploaded: " + res.clips.map(c => `${c.filename} (${c.duration}s)`).join(", ") + " — Step 2 unlocked!";
+        state.clipItems = res.clips || [];
+        syncRenderStepButtons();
+        renderQueueSummaryUI();
+        document.getElementById("uploadStatus").textContent = "✅ Uploaded manual clips: " + res.clips.map(c => `${c.filename} (${c.duration}s)`).join(", ") + " — Step 2 unlocked!";
       });
     }
 
@@ -2772,7 +3328,7 @@
           renderVoiceSegments(res.segments || []);
           loadSavedProjects();
         },
-        { stopBtnId: "btnStopVoice" }
+        { stopBtnId: "btnStopVoice", stepViewId: "5", actionName: "Voiceover Sync", retryFn: () => runBox5() }
       );
     }
 
@@ -2808,7 +3364,8 @@
       if (!state.plan) return showToast("Generate a script in Script & Prompts first.", "warning");
       const master_audio = document.getElementById("masterAudioChk")?.checked ?? true;
       const use_bgm = document.getElementById("useBgmChk")?.checked ?? true;
-      const renderEngine = document.getElementById("renderEngineSelect")?.value || "hyperframes";
+      const rawEngine = document.getElementById("renderEngineSelect")?.value || "hyperframes";
+      const renderEngine = rawEngine === "manual" ? "inhouse_animated" : rawEngine;
       const aspectRatio = document.getElementById("renderAspectSelect")?.value || "16:9";
       const statusEl = document.getElementById("uploadStatus");
       if (statusEl) {
@@ -2868,7 +3425,7 @@
             throw err;
           }
         },
-        { stopBtnId: "btnStopStudioRender" }
+        { stopBtnId: "btnStopStudioRender", stepViewId: "6", actionName: `Stitch & Export ${aspectRatio}`, retryFn: () => runBox6() }
       );
     }
 
@@ -2976,6 +3533,7 @@
       _qaAbortCtrl = new AbortController();
       _qaTaskId = `qa_critic_${Date.now()}`;
       _qaStopRequested = false;
+      clearStudioStepError("7");
       setQaButtons(false, false, false);
       if (stopQaBtn) stopQaBtn.classList.remove("hidden");
       if (cBtn) cBtn.innerHTML = `<span class="inline-flex items-center gap-1.5">${BTN_SPINNER_SVG}<span>Checking...</span></span>`;
@@ -3062,6 +3620,7 @@
           document.getElementById("criticOutput").innerHTML = `<div class="glass-card-inner p-3 text-amber-300">⏹ Critic check stopped by user.</div>`;
           log("⏹ Critic check stopped by user.");
         } else {
+          recordStudioStepError("7", "Critic AI Check", e.message, () => runCritic());
           showToast(`Critic failed: ${e.message}`, "error");
         }
       } finally {
@@ -3130,6 +3689,7 @@
       _qaAbortCtrl = new AbortController();
       _qaTaskId = `qa_fixer_${Date.now()}`;
       _qaStopRequested = false;
+      clearStudioStepError("7");
       setQaButtons(false, false, false);
       if (stopQaBtn) stopQaBtn.classList.remove("hidden");
       if (fBtn) fBtn.innerHTML = `<span class="inline-flex items-center gap-1.5">${BTN_SPINNER_SVG}<span>Fixing...</span></span>`;
@@ -3200,6 +3760,7 @@
           log("⏹ Fixer stopped by user.");
           showToast("Fixer stopped by user.", "info");
         } else {
+          recordStudioStepError("7", "Fixer Agent", e.message, () => runFixer());
           showToast(`Fixer failed: ${e.message}`, "error");
         }
       } finally {
@@ -3286,17 +3847,23 @@
 
     async function saveAndApprovePackage(btn = null) {
       if (!state.plan) return showToast("Load or create a project in Script & Prompts first.", "warning");
+      clearStudioStepError("8");
       return withBtnLoader(btn, "Saving...", async () => {
-        const res = await api("/api/module8/package", {
-          slug: state.plan.slug,
-          approve: true,
-          youtube_title: document.getElementById("pkgTitleInput").value,
-          youtube_description: document.getElementById("pkgDescInput").value,
-          youtube_tags: document.getElementById("pkgTagsInput").value,
-        });
-        _populatePackageUI(res);
-        showToast("Package saved & approved.", "success");
-        log(`Saved & approved "${state.plan.slug}". Export Pack ZIP ready.`);
+        try {
+          const res = await api("/api/module8/package", {
+            slug: state.plan.slug,
+            approve: true,
+            youtube_title: document.getElementById("pkgTitleInput").value,
+            youtube_description: document.getElementById("pkgDescInput").value,
+            youtube_tags: document.getElementById("pkgTagsInput").value,
+          });
+          _populatePackageUI(res);
+          showToast("Package saved & approved.", "success");
+          log(`Saved & approved "${state.plan.slug}". Export Pack ZIP ready.`);
+        } catch (e) {
+          recordStudioStepError("8", "Save & Approve Package", e.message, () => saveAndApprovePackage());
+          throw e;
+        }
       }, { swallowError: true });
     }
 
@@ -3425,6 +3992,8 @@
       state.scenesGenerated = Boolean(snap.scenes_generated);
       state.scenesAspect = snap.aspect_ratio || "16:9";
       state.scenesEngine = snap.clips_engine || snap.render_engine || snap.plan.renderEngine || "hyperframes";
+      state.sceneErrors = {};
+      state.expandedScenePreviews = new Set();
       localStorage.setItem(`craft_active_slug_${getToken()}`, snap.slug);
 
       document.getElementById("activeSlugBadge").textContent = snap.slug;
@@ -3484,31 +4053,37 @@
     async function loadSavedProjects(btn = null) {
       return withBtnLoader(btn, "Refreshing...", async () => {
         const data = await fetch("/api/projects/saved", { headers: { "X-User-Token": getToken() } }).then(r => r.json());
-        const items = data.items || [];
+        const rawItems = data.items || [];
+        const filtered = rawItems.filter(it => !/^Persistence Check persist_script_/i.test(it.topic || it.slug || ""));
+        const items = filtered.length ? filtered : rawItems;
         window._savedProjectsMap = {};
-        items.forEach(it => { window._savedProjectsMap[it.slug] = it; });
+        rawItems.forEach(it => { window._savedProjectsMap[it.slug] = it; });
 
-        const renderChips = (emptyMsg, targetView) => items.length
-          ? items.map(it => {
-              const isAct = state.plan?.slug === it.slug;
-              return `
-                <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ${isAct ? "bg-teal-500/15 border-teal-400/60" : "bg-[#09090b] border-white/10"}">
-                  <button onclick="loadSavedProjectBySlug('${escHtml(it.slug)}', '${targetView}', this)" class="text-left hover:text-teal-300 font-semibold text-zinc-100 max-w-[200px] truncate" title="Resume ${escHtml(it.topic)}">
-                    ${isAct ? "● " : ""}${escHtml(it.topic)}
-                  </button>
-                  <span class="text-[10px] mono text-zinc-400">${it.scene_count}sc${it.voiceover_count ? ` • ${it.voiceover_count}a` : ""}${it.scenes_generated ? " • ready" : ""}</span>
-                  <button onclick="copySavedScriptBySlug('${escHtml(it.slug)}')" class="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] text-teal-300" title="Copy full script">Copy</button>
-                </div>`;
-            }).join("")
-          : `<span class="text-zinc-500">${emptyMsg}</span>`;
+        const renderSelectBar = (emptyMsg, targetView) => {
+          if (!items.length) return `<span class="text-zinc-500">${emptyMsg}</span>`;
+          const opts = items.map(it => {
+            const isAct = state.plan?.slug === it.slug;
+            const meta = `${it.scene_count}sc${it.voiceover_count ? ` • ${it.voiceover_count}a` : ""}${it.scenes_generated ? " • ready" : ""}`;
+            return `<option value="${escHtml(it.slug)}" ${isAct ? "selected" : ""}>${escHtml(it.topic)} (${meta})</option>`;
+          }).join("");
+          const curSlug = state.plan?.slug || items[0]?.slug || "";
+          return `
+            <select onchange="if(this.value) loadSavedProjectBySlug(this.value, '${targetView}', this)" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#05070b] border border-white/10 text-xs text-zinc-100 focus:outline-none focus:border-teal-400">
+              <option value="">Choose a saved project / topic...</option>
+              ${opts}
+            </select>
+            <button type="button" onclick="if('${escHtml(curSlug)}') copySavedScriptBySlug('${escHtml(curSlug)}')" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] text-teal-300 font-medium shrink-0">Copy Script</button>
+            <button type="button" onclick="loadSavedProjects(this)" class="px-2 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-[11px] text-zinc-300 shrink-0" title="Refresh">↻</button>`;
+        };
 
         const sEl = document.getElementById("savedScriptsList");
         const vEl = document.getElementById("savedVoicesList");
         const rEl = document.getElementById("renderSavedList");
-        if (sEl) sEl.innerHTML = renderChips("No scripts saved yet. Generate your first script below!", "3");
-        if (vEl) vEl.innerHTML = renderChips("No saved scripts yet.", "5");
-        if (rEl) rEl.innerHTML = renderChips("No saved scripts yet. Create a script & voiceover first!", "6");
-        return items;
+        if (sEl) sEl.innerHTML = renderSelectBar("No scripts saved yet. Generate your first script below!", "3");
+        if (vEl) vEl.innerHTML = renderSelectBar("No saved scripts yet.", "5");
+        if (rEl) rEl.innerHTML = renderSelectBar("No saved scripts yet. Create a script & voiceover first!", "6");
+        if (["1", "3", "5", "6", "7", "8"].includes(currentView)) updatePipelineFlowBar();
+        return rawItems;
       }, { toastError: false, swallowError: true }).then(res => res || []);
     }
 
@@ -3692,18 +4267,17 @@
       const ytBtn = document.getElementById("btnConnectYt");
       const igBtn = document.getElementById("btnConnectIg");
       const syncBtn = document.getElementById("btnSyncSocial");
-      if (ytBtn) ytBtn.textContent = yt.connected ? `YouTube: ${yt.account_name || "Connected"}` : "Connect YouTube";
-      if (igBtn) igBtn.textContent = ig.connected ? `IG: @${ig.account_name || "Connected"}` : "Connect Instagram";
+      if (ytBtn) ytBtn.textContent = yt.connected ? `✓ YT Connected` : "Connect YT";
+      if (igBtn) igBtn.textContent = ig.connected ? `✓ IG Connected` : "Connect IG";
       if (syncBtn) syncBtn.classList.toggle("hidden", !(yt.connected || ig.connected));
       const ytTabBtn = document.getElementById("dashInsightTabYtVids");
       if (ytTabBtn) ytTabBtn.classList.toggle("hidden", !(yt.connected && (yt.recent_videos || []).length));
 
       const bar = document.getElementById("socialAccountBar");
       if (bar) {
-        const parts = [];
-        if (yt.connected) parts.push(`YouTube: ${yt.account_name || "Connected"}`);
-        if (ig.connected) parts.push(`Instagram: @${ig.account_name || "Connected"}`);
-        bar.textContent = parts.length ? parts.join(" • ") : "Connect YouTube or Instagram in Settings for live metrics";
+        const hasConn = Boolean(yt.connected || ig.connected);
+        bar.classList.toggle("hidden", hasConn);
+        if (!hasConn) bar.textContent = "Connect YouTube or Instagram in Settings for live metrics";
       }
 
       if (activeSocialTab === "youtube" && !yt.connected && ig.connected) activeSocialTab = "instagram";
@@ -3779,7 +4353,44 @@
       const el = document.getElementById("dashChart");
       if (!el || !cs) return;
       if (typeof Highcharts === "undefined") {
-        el.innerHTML = `<div class="text-zinc-400 p-4">Chart library unavailable offline.</div>`;
+        // Zero-dependency crisp SVG area sparkline fallback (works offline cleanly)
+        const sArr = (cs.searches || [0]).map(Number);
+        const gArr = (cs.gaps || [0]).map(Number);
+        const scArr = (cs.scripts || [0]).map(Number);
+        const fArr = (cs.fixes || [0]).map(Number);
+        const cats = cs.categories || ["Today"];
+        const comb = cats.map((_, i) => (sArr[i] || 0) + (gArr[i] || 0) + (scArr[i] || 0) + (fArr[i] || 0));
+        const maxV = Math.max(1, ...comb);
+        const w = 320, h = 110, padX = 10, padY = 12;
+        const pts = comb.map((v, i) => {
+          const x = comb.length === 1 ? w / 2 : padX + (i / (comb.length - 1)) * (w - padX * 2);
+          const y = h - padY - (v / maxV) * (h - padY * 2);
+          return [Math.round(x), Math.round(y)];
+        });
+        const lineD = pts.length === 1 ? `M 10 ${pts[0][1]} L 310 ${pts[0][1]}` : pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p[0]} ${p[1]}`).join(" ");
+        const areaD = `${lineD} L ${pts[pts.length - 1][0]} ${h} L ${pts[0][0]} ${h} Z`;
+        const totS = sArr.reduce((a, b) => a + b, 0);
+        const totSc = scArr.reduce((a, b) => a + b, 0);
+        const totF = fArr.reduce((a, b) => a + b, 0);
+        el.innerHTML = `
+          <div class="h-full flex flex-col justify-between space-y-2">
+            <svg viewBox="0 0 ${w} ${h}" class="w-full h-32 rounded-lg bg-[#07090e] border border-white/[0.06] p-1">
+              <defs>
+                <linearGradient id="dashSvgGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#66fcf1" stop-opacity="0.32" />
+                  <stop offset="100%" stop-color="#10b981" stop-opacity="0.01" />
+                </linearGradient>
+              </defs>
+              <path d="${areaD}" fill="url(#dashSvgGrad)" />
+              <path d="${lineD}" fill="none" stroke="#66fcf1" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+              ${pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="#10b981" stroke="#07080c" stroke-width="1.5" />`).join("")}
+            </svg>
+            <div class="grid grid-cols-3 gap-2 text-[11px]">
+              <div class="glass-card-inner p-2"><span class="text-zinc-400 block">Searches</span><strong class="text-teal-300 text-sm">${totS}</strong></div>
+              <div class="glass-card-inner p-2"><span class="text-zinc-400 block">Scripts</span><strong class="text-amber-300 text-sm">${totSc}</strong></div>
+              <div class="glass-card-inner p-2"><span class="text-zinc-400 block">QA Fixed</span><strong class="text-emerald-300 text-sm">${totF}</strong></div>
+            </div>
+          </div>`;
         return;
       }
       Highcharts.chart("dashChart", {
@@ -3845,6 +4456,16 @@
       showView("3");
     }
 
+    function _fmtShortDate(iso) {
+      if (!iso) return "";
+      const s = String(iso);
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2})/);
+      if (!m) return s.slice(0, 16);
+      const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+      const mo = months[Math.max(0, Math.min(11, parseInt(m[2], 10) - 1))] || m[2];
+      return `${mo} ${parseInt(m[3], 10)} · ${m[4]}`;
+    }
+
     async function loadDashboard(btn = null) {
       return withBtnLoader(btn, "Refreshing...", async () => {
         const resp = await fetch("/api/dashboard", { headers: { "X-User-Token": getToken() } });
@@ -3883,35 +4504,37 @@
       } else {
         const ytUrl = sl.vid.youtube_url || (extractYouTubeId(sl.vid.url) ? sl.vid.url : "");
         const ytId = extractYouTubeId(ytUrl);
+        const videoSrc = sl.vid.url ? `${escHtml(sl.vid.url)}#t=3` : "";
         const playerHtml = ytId
-          ? `<iframe class="w-full aspect-video max-h-64 rounded-lg bg-black" src="https://www.youtube.com/embed/${ytId}?rel=0" title="${escHtml(sl.vid.title)}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`
-          : `<video controls preload="metadata" class="w-full aspect-video max-h-64 rounded-lg bg-black" src="${escHtml(sl.vid.url)}"></video>`;
+          ? `<iframe class="w-full aspect-video max-h-56 rounded-lg bg-black" src="https://www.youtube.com/embed/${ytId}?rel=0" title="${escHtml(sl.vid.title)}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>`
+          : `<video controls preload="metadata" class="w-full aspect-video max-h-56 rounded-lg bg-black border border-white/10" src="${videoSrc}"></video>`;
         const actionRight = ytUrl
-          ? `<a href="${escHtml(ytUrl)}" target="_blank" rel="noopener" class="text-[11px] px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500/30 font-semibold">Watch on YouTube ↗</a>`
-          : (sl.vid.url ? `<a href="${escHtml(sl.vid.url)}" download class="text-[11px] px-3 py-1.5 rounded-lg bg-white/10 text-zinc-200 hover:bg-white/20 font-semibold">⬇ Download MP4</a>` : "");
+          ? `<a href="${escHtml(ytUrl)}" target="_blank" rel="noopener" class="text-[11px] px-2.5 py-1 rounded-md bg-rose-500/20 border border-rose-400/40 text-rose-200 hover:bg-rose-500/30 font-semibold">Watch on YouTube ↗</a>`
+          : (sl.vid.url ? `<a href="${escHtml(sl.vid.url)}" download class="text-[11px] px-2.5 py-1 rounded-md bg-white/10 text-zinc-200 hover:bg-white/20 font-medium">⬇ Download MP4</a>` : "");
         const actionLabel = sl.vid.last_action === "hyperframes_bytebytego_showcase"
           ? "HyperFrames • ByteByteGo"
           : (sl.vid.last_action ? sl.vid.last_action.replaceAll("_", " ") : "");
         const projSlug = sl.vid.slug || sl.vid.project || "";
         gridEl.innerHTML = `
-          <div class="glass-card-inner p-3.5 ${sl.border} grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-            <div class="md:col-span-6">${playerHtml}</div>
-            <div class="md:col-span-6 space-y-2.5 min-w-0">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${sl.pill}">${sl.badge}</span>
-                <span class="text-[10px] mono text-zinc-400 truncate">${ytId ? "YouTube Embed" : (sl.vid.size_mb ? sl.vid.size_mb + " MB" : escHtml(actionLabel))}</span>
+          <div class="glass-card-inner p-3 ${sl.border} space-y-2.5">
+            ${playerHtml}
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${sl.pill}">${sl.badge}</span>
+                <span class="text-[11px] text-zinc-400 truncate">${ytId ? "YouTube Embed" : (sl.vid.size_mb ? sl.vid.size_mb + " MB" : escHtml(actionLabel || "Ready"))}</span>
               </div>
-              <div class="font-bold text-white text-sm leading-snug line-clamp-2">${escHtml(sl.vid.title)}</div>
-              <div class="text-[11px] mono text-zinc-400 truncate">${ytId ? "Video ID: " + ytId : escHtml(sl.vid.filename || "")}${sl.vid.updated_at ? " • " + escHtml(String(sl.vid.updated_at).slice(0, 16).replace("T", " ")) : ""}</div>
-              <div class="flex flex-wrap items-center gap-2 pt-1">
-                ${sl.key === "working" && projSlug ? `<button onclick='markProjectState(${JSON.stringify(projSlug)}, "live", ${JSON.stringify(sl.vid.title)}, ${JSON.stringify(sl.vid.url || "")}, "", this)' class="text-[11px] px-3 py-1.5 rounded-lg bg-emerald-400 text-zinc-950 hover:bg-emerald-300 font-bold">✓ Mark Approved &amp; Live</button>` : ""}
-                ${sl.key === "working" && projSlug ? `<button onclick="loadSavedProjectBySlug('${escHtml(projSlug)}', '7', this)" class="text-[11px] px-3 py-1.5 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-200 hover:bg-sky-500/30 font-semibold">Open Critic / QA</button>` : ""}
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${sl.key === "working" && projSlug ? `<button onclick='markProjectState(${JSON.stringify(projSlug)}, "live", ${JSON.stringify(sl.vid.title)}, ${JSON.stringify(sl.vid.url || "")}, "", this)' class="text-[11px] px-2.5 py-1 rounded-md bg-emerald-400 text-zinc-950 hover:bg-emerald-300 font-bold">✓ Approve &amp; Live</button>` : ""}
+                ${sl.key === "working" && projSlug ? `<button onclick="loadSavedProjectBySlug('${escHtml(projSlug)}', '7', this)" class="text-[11px] px-2 py-1 rounded-md bg-sky-500/20 border border-sky-400/40 text-sky-200 hover:bg-sky-500/30 font-semibold">QA</button>` : ""}
                 ${actionRight}
-                <button onclick="showView('mydata')" class="text-[11px] px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-zinc-300 hover:text-white">My Live Videos →</button>
               </div>
             </div>
+            <div class="font-semibold text-white text-[13px] leading-snug truncate" title="${escHtml(sl.vid.title)}">${escHtml(sl.vid.title)}</div>
           </div>`;
       }
+      _dashboardCache = d;
+      _renderNotificationsFromDashboard(d);
+      _syncHeaderUserBadge();
 
       const nextQ = d.next_to_work_on || [];
       const nqEl = document.getElementById("dashNextQueue");
@@ -4003,16 +4626,16 @@
         : "";
 
       document.getElementById("dashTopics").innerHTML = topics.slice(0, 2).map(t => `
-        <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
+        <div class="glass-card-inner px-3 py-2.5 flex items-center justify-between gap-2.5">
           <div class="min-w-0">
-            <div class="font-semibold text-white truncate">${escHtml(t.topic)}</div>
-            <div class="text-[10px] text-zinc-500">${t.scene_count} scenes ${t.retention_score != null ? `• Retention ${t.retention_score}/100` : ""} • ${t.created_at}</div>
+            <div class="font-semibold text-white text-xs truncate" title="${escHtml(t.topic)}">${escHtml(t.topic)}</div>
+            <div class="text-[11px] text-zinc-400 truncate mt-0.5">${t.scene_count} scenes${t.retention_score != null ? ` · ${t.retention_score}/100` : ""} · ${_fmtShortDate(t.created_at)}</div>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
-            <button onclick="copySavedScriptBySlug('${escHtml(t.slug)}')" class="px-2 py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-[11px]" title="Copy full script">Copy</button>
-            <button onclick="loadSavedProjectBySlug('${escHtml(t.slug)}', '3', this)" class="px-2.5 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[11px]">Resume</button>
+            <button onclick="copySavedScriptBySlug('${escHtml(t.slug)}')" class="px-2 py-1 rounded-md bg-white/[0.06] hover:bg-white/15 text-zinc-200 text-[11px]" title="Copy full script">Copy</button>
+            <button onclick="loadSavedProjectBySlug('${escHtml(t.slug)}', '3', this)" class="px-2.5 py-1 rounded-md bg-amber-400/15 border border-amber-400/40 text-amber-300 hover:bg-amber-400/25 font-medium text-[11px]">Resume</button>
           </div>
-        </div>`).join("") || `<div class="text-zinc-500">No scripts generated yet for token "${d.user.token}".</div>`;
+        </div>`).join("") || `<div class="text-zinc-500 text-xs">No scripts generated yet for token "${d.user.token}".</div>`;
       _renderDashboardTemplates();
       }, { toastError: false, swallowError: true });
     }
@@ -4379,11 +5002,15 @@
       renderJobsPanels();
     }
 
-    async function retryAutomationJob(jobId, btn = null) {
-      return withBtnLoader(btn, "Retrying...", async () => {
-        const res = await api(`/api/jobs/${jobId}/retry`, {});
+    async function retryAutomationJob(jobId, btn = null, fromStep = null, resume = true) {
+      return withBtnLoader(btn, resume ? "Retrying..." : "Restarting...", async () => {
+        const body = { resume: Boolean(resume) };
+        if (fromStep) body.from_step = fromStep;
+        const res = await api(`/api/jobs/${jobId}/retry`, body);
         if (res && res.job && res.job.id) selectedJobId = res.job.id;
-        selectedJobStepFilter = "all";
+        selectedJobStepFilter = fromStep || res?.resumed_from || "all";
+        const stepName = (res?.resumed_from || fromStep || "script").toUpperCase();
+        showToast(res?.in_place ? `Retrying Run #${jobId} from ${stepName}...` : `Restarted full run as #${res?.job?.id || jobId}.`, "info");
         await loadJobs();
         startJobsPoller();
       }, { swallowError: true });
@@ -4455,20 +5082,193 @@
       wave: `<svg class="w-3.5 h-3.5 text-teal-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12v0M7 8v8M11 5v14M15 8v8M19 10v4"/></svg>`,
     };
 
-    function _renderLiveStageHtml(activeJob, jobSteps, pct, elapsedStr) {
+    async function cancelActiveAutomationRun(mode = "abort", btn = null) {
+      const liveJob = (cachedJobs || []).find(j => j.status === "running" || j.status === "queued") || (cachedJobs || []).find(j => j.id === selectedJobId);
+      if (!liveJob) return showToast("No active background automation run.", "info");
+      return withBtnLoader(btn, mode === "pause" ? "Pausing..." : "Aborting...", async () => {
+        await api(`/api/jobs/${liveJob.id}/cancel`, {});
+        await loadJobs();
+        loadDashboard();
+        showToast(`${mode === "pause" ? "Paused / stopped" : "Aborted"} Run #${liveJob.id}.`, "info");
+        log(`⏹ ${mode === "pause" ? "Paused" : "Aborted"} automation run #${liveJob.id}.`);
+      }, { swallowError: true });
+    }
+
+    function _renderLiveStageHtml(activeJob, jobSteps, pct, elapsedStr, stepKey = "all") {
       const res = activeJob.result || {};
       const centerVideoSrc = res.video_fixed || res.video_16x9 || res.video_9x16 || "";
       const runningStep = jobSteps.find(s => s.status === "running") || jobSteps.find(s => s.status === "failed") || jobSteps[0] || {};
-      const scriptStep = jobSteps.find(s => s.key === "script");
+      const scriptStep = jobSteps.find(s => s.key === "script") || {};
+      const visStep = jobSteps.find(s => s.key === "visuals") || {};
+      const voStep = jobSteps.find(s => s.key === "voiceover") || {};
+      const criticStep = jobSteps.find(s => s.key === "critic") || {};
+      const fixerStep = jobSteps.find(s => s.key === "fixer") || {};
       const scenes = scriptStep?.trace?.scenes_preview || [];
+      const clips = visStep?.trace?.clips || [];
+      const segs = voStep?.trace?.segments || [];
       const activeScene = scenes[0] || {};
+
+      // Helper to render a step retry button in stage canvas header when job is idle
+      const _stageRetryBtn = (k, label) => (activeJob.status !== "running" && activeJob.status !== "queued")
+        ? `<button type="button" onclick="retryAutomationJob(${activeJob.id}, this, '${k}', true)" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/40 text-teal-200 text-[11px] font-semibold transition">${_SVG.retry} Restart from ${escHtml(label)}</button>`
+        : "";
+
+      // Stage-specific interactive right-side canvas when clicking a stage on the Left Vertical Spine
+      if (stepKey === "script") {
+        const ret = scriptStep?.trace?.retention_score;
+        return `
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-teal-500/15 border border-teal-400/35 text-teal-300 font-semibold text-[11px]">01 · Script &amp; Prompts</span>
+                ${ret != null ? `<span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[11px]">Retention ${ret}/100</span>` : ""}
+              </div>
+              <div class="flex items-center gap-1.5">
+                ${_stageRetryBtn("script", "Step 01")}
+                ${(activeJob.slug || res.slug) ? `<button onclick="loadSavedProjectBySlug('${escHtml(activeJob.slug || res.slug)}', '3', this)" class="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 text-teal-200 text-[11px] font-semibold">Edit in Studio →</button>` : ""}
+              </div>
+            </div>
+            <div class="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+              ${scenes.length ? scenes.map((sc, i) => `
+                <div class="p-2.5 rounded-lg bg-[#0c0e14] border border-white/[0.08] space-y-1 text-[11px]">
+                  <div class="flex items-center justify-between gap-2"><strong class="text-white">Scene ${i + 1}: ${escHtml(sc.title || sc.clip)}</strong><span class="mono text-[10px] text-zinc-500">${escHtml(sc.clip || "")}</span></div>
+                  <div class="text-zinc-200"><span class="text-emerald-300 font-semibold">Script:</span> ${escHtml(sc.narration || "")}</div>
+                  <div class="text-zinc-400"><span class="text-sky-300 font-semibold">Visual Cue:</span> ${escHtml(sc.visual_prompt || "")}</div>
+                </div>`).join("") : `<div class="text-xs text-zinc-400 py-8 text-center">Waiting for Script &amp; Prompts generation...</div>`}
+            </div>
+          </div>`;
+      }
+
+      if (stepKey === "visuals") {
+        return `
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-sky-300 font-semibold text-[11px]">02 · Visuals &amp; Scene Beats (${escHtml(visStep?.trace?.engine || activeJob.visual_mode || "hyperframes")})</span>
+              <div class="flex items-center gap-1.5">
+                ${_stageRetryBtn("visuals", "Step 02")}
+                ${(activeJob.slug || res.slug) ? `<button onclick="loadSavedProjectBySlug('${escHtml(activeJob.slug || res.slug)}', '6', this)" class="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 text-sky-200 text-[11px] font-semibold">Open Render Studio →</button>` : ""}
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[340px] overflow-y-auto pr-1">
+              ${scenes.length ? scenes.map((sc, i) => {
+                const cl = clips[i] || {};
+                return `
+                  <div class="p-2.5 rounded-lg bg-[#0c0e14] border border-white/[0.08] space-y-1.5 text-[11px]">
+                    <div class="flex items-center justify-between gap-2"><strong class="text-white truncate">${escHtml(sc.title || cl.filename || ("Scene " + (i + 1)))}</strong><span class="mono text-[10px] text-teal-300">${cl.duration ? cl.duration + "s" : escHtml(sc.clip || "")}</span></div>
+                    <div class="text-zinc-400 line-clamp-2">${escHtml(sc.visual_prompt || "")}</div>
+                    ${cl.url ? `<video controls preload="metadata" class="w-full h-24 rounded bg-black mt-1" src="${escHtml(cl.url)}"></video>` : ""}
+                  </div>`;
+              }).join("") : `<div class="col-span-full text-xs text-zinc-400 py-8 text-center">Visual scenes &amp; beats prepare right after Script...</div>`}
+            </div>
+          </div>`;
+      }
+
+      if (stepKey === "voiceover") {
+        return `
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 font-semibold text-[11px]">03 · Voiceover Sync (${escHtml(voStep?.trace?.voice || activeJob.voice || "TTS")})</span>
+              <div class="flex items-center gap-1.5">
+                ${_stageRetryBtn("voiceover", "Step 03")}
+                ${(activeJob.slug || res.slug) ? `<button onclick="loadSavedProjectBySlug('${escHtml(activeJob.slug || res.slug)}', '5', this)" class="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 text-emerald-200 text-[11px] font-semibold">Edit Voiceover →</button>` : ""}
+              </div>
+            </div>
+            <div class="space-y-2 max-h-[340px] overflow-y-auto pr-1">
+              ${segs.length ? segs.map((seg, i) => `
+                <div class="p-2.5 rounded-lg bg-[#0c0e14] border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]">
+                  <div class="min-w-0">
+                    <div class="font-semibold text-white">Track ${i + 1} · ${escHtml(seg.clip || ("seg_" + i))} <span class="mono text-[10px] text-teal-300">(${seg.audio_duration || 0}s)</span></div>
+                    <div class="text-[10px] text-zinc-400 truncate">${escHtml((scenes[i]?.narration) || "")}</div>
+                  </div>
+                  ${seg.audio_url ? `<audio controls preload="metadata" class="h-8 w-full sm:w-56 shrink-0" src="${escHtml(seg.audio_url)}"></audio>` : `<span class="text-zinc-500">Pending audio</span>`}
+                </div>`).join("") : `<div class="text-xs text-zinc-400 py-8 text-center">Playable scene voiceover tracks appear once Voiceover Sync runs...</div>`}
+            </div>
+          </div>`;
+      }
+
+      if (stepKey === "critic") {
+        const cData = criticStep?.trace || res.critic || {};
+        const cIss = cData.issues || [];
+        const cLevels = cData.levels || [];
+        return `
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-amber-300 font-semibold text-[11px]">05 · Critic QA Inspection</span>
+              <div class="flex items-center gap-2">
+                ${_stageRetryBtn("critic", "Step 05")}
+                <span class="text-[11px] font-semibold ${cIss.length ? "text-amber-300" : "text-emerald-300"}">${cIss.length ? `${cIss.length} Issue(s) Flagged` : (criticStep.status === "done" ? "✓ Passed All 4 Levels" : "Pending")}</span>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              ${cLevels.map(lv => `<div class="p-2 rounded-lg bg-[#0c0e14] border ${lv.passed ? "border-emerald-500/30" : "border-amber-500/40"} text-[11px]"><div class="font-semibold text-white truncate">${escHtml(lv.name)}</div><div class="${lv.passed ? "text-emerald-300" : "text-amber-300"} text-[10px] mt-0.5">${lv.passed ? "✓ Passed" : `${(lv.issues || []).length} issue(s)`}</div></div>`).join("")}
+            </div>
+            <div class="space-y-1.5 max-h-[240px] overflow-y-auto pr-1">
+              ${cIss.length ? cIss.map(iss => `<div class="p-2.5 rounded-lg bg-amber-950/25 border border-amber-500/30 text-[11px] text-amber-100"><span class="mono text-amber-300 uppercase mr-1">[${escHtml(iss.type || "qa")}]</span>${escHtml(iss.detail || "")}</div>`).join("") : `<div class="text-xs text-zinc-400 py-6 text-center">${criticStep.status === "done" ? "Clean render — zero QA defects detected." : "Waiting for Critic QA stage..."}</div>`}
+            </div>
+          </div>`;
+      }
+
+      if (stepKey === "fixer") {
+        const fLogs = fixerStep?.logs || [];
+        const fFixes = fixerStep?.trace?.planned_fixes || [];
+        const fVid = fixerStep?.trace?.video_fixed || res.video_fixed || "";
+        return `
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-sky-300 font-semibold text-[11px]">06 · Auto Fixer Logs &amp; Patched Output</span>
+              <div class="flex items-center gap-1.5">
+                ${_stageRetryBtn("fixer", "Step 06")}
+                ${(activeJob.slug || res.slug) ? `<button onclick="loadSavedProjectBySlug('${escHtml(activeJob.slug || res.slug)}', '7', this)" class="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 text-sky-200 text-[11px] font-semibold">Open Fixer QA →</button>` : ""}
+              </div>
+            </div>
+            ${fVid ? `<video controls preload="metadata" class="w-full max-h-48 rounded-lg bg-black border border-emerald-500/35" src="${escHtml(fVid)}?t=${Date.now()}"></video>` : ""}
+            ${fFixes.length ? `<div class="flex flex-wrap gap-1.5">${fFixes.map(fx => `<span class="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px]">✓ ${escHtml(fx)}</span>`).join("")}</div>` : ""}
+            <div class="p-2.5 rounded-lg bg-[#08090d] border border-white/[0.08] font-mono text-[11px] text-zinc-300 space-y-1 max-h-[160px] overflow-y-auto">
+              ${fLogs.length ? fLogs.map(l => `<div>${escHtml(l)}</div>`).join("") : `<div class="text-zinc-500">${escHtml(fixerStep?.trace?.skipped_reason || fixerStep.detail || "Auto Fixer logs appear here.")}</div>`}
+            </div>
+          </div>`;
+      }
+
+      if (stepKey === "seo") {
+        const seo = res.seo || {};
+        return `
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded bg-teal-500/15 border border-teal-400/35 text-teal-300 font-semibold text-[11px]">07 · Title &amp; SEO Suggestions</span>
+              <div class="flex items-center gap-1.5">
+                ${_stageRetryBtn("seo", "Step 07")}
+                ${seo.youtube_description ? `<button onclick='navigator.clipboard.writeText(${JSON.stringify(seo.youtube_description)}); showToast("Copied description!", "info");' class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-[11px]">Copy Description</button>` : ""}
+              </div>
+            </div>
+            ${(seo.titles || []).length ? `
+              <div class="space-y-2">
+                ${seo.titles.map(t => `<div class="p-2.5 rounded-lg bg-[#0c0e14] border border-white/[0.08] flex items-center justify-between gap-2 text-xs"><div class="min-w-0"><span class="mono text-[10px] text-teal-300 uppercase mr-2">[${escHtml(t.style)}]</span><strong class="text-white">${escHtml(t.title)}</strong></div><button onclick='navigator.clipboard.writeText(${JSON.stringify(t.title || "")}); showToast("Copied title!", "info");' class="px-2 py-1 rounded bg-white/10 text-[10px] shrink-0">Copy</button></div>`).join("")}
+                ${seo.youtube_tags ? `<div class="p-2 rounded-lg bg-[#08090d] border border-white/[0.06] text-[11px] text-zinc-400"><strong class="text-zinc-200">Tags:</strong> ${escHtml(seo.youtube_tags)}</div>` : ""}
+              </div>` : `<div class="text-xs text-zinc-400 py-8 text-center">Title &amp; SEO suggestions generate at Step 07...</div>`}
+          </div>`;
+      }
+
+      if (stepKey === "thumbnails") {
+        const thumbs = res.thumbnails || [];
+        return `
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-amber-300 font-semibold text-[11px] inline-block">08 · Suggested YouTube Thumbnails (${thumbs.length})</span>
+              ${_stageRetryBtn("thumbnails", "Step 08")}
+            </div>
+            ${thumbs.length ? `
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                ${thumbs.map(th => `<div class="p-2 rounded-xl bg-[#0c0e14] border border-white/[0.08] space-y-1.5"><div class="font-semibold text-white text-[11px] truncate">${escHtml(th.name)}</div><img src="${escHtml(th.url)}?t=${Date.now()}" alt="" class="w-full rounded border border-white/10" /><a href="${escHtml(th.url)}" download class="block text-center py-1 rounded bg-white/10 hover:bg-white/15 text-white font-semibold text-[11px]">⬇ PNG</a></div>`).join("")}
+              </div>` : `<div class="text-xs text-zinc-400 py-8 text-center">3 thumbnail options generate at Step 08...</div>`}
+          </div>`;
+      }
 
       if (centerVideoSrc) {
         const labelTag = res.video_fixed ? "QA FIXED • 1080p • 30fps" : "PREVIEW • 1080p • 30fps";
         return `
           <div class="relative rounded-xl overflow-hidden bg-black border border-white/[0.08] aspect-video">
-            <video controls preload="metadata" class="w-full h-full object-contain bg-black" src="${centerVideoSrc}?t=${Date.now()}"></video>
-            <div class="pointer-events-none absolute left-3 bottom-12 px-2.5 py-1 rounded-md bg-black/75 border border-white/10 text-[10px] font-mono text-zinc-300">${labelTag}</div>
+            <video controls preload="metadata" class="w-full h-full object-contain bg-black" src="${centerVideoSrc}?t=${Date.now()}#t=3"></video>
+            <div class="pointer-events-none absolute left-3 top-3 px-2.5 py-1 rounded-md bg-black/75 border border-white/10 text-[10px] font-mono text-zinc-300">${labelTag}</div>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5">
             <div class="flex items-center gap-2 text-[11px] font-mono text-zinc-400 tabular-nums">
@@ -4484,15 +5284,21 @@
           </div>`;
       }
 
-      if (activeJob.status === "failed") {
+      if (activeJob.status === "failed" || activeJob.status === "cancelled") {
+        const failedStepObj = jobSteps.find(s => s.key === activeJob.failed_step) || {};
+        const failedLabel = failedStepObj.label || activeJob.failed_step || "Step";
+        const isCancelled = activeJob.status === "cancelled";
         return `
-          <div class="studio-grid-bg rounded-xl border border-rose-500/35 aspect-video flex flex-col items-center justify-center p-6 text-center space-y-3">
-            <div class="w-11 h-11 rounded-full bg-rose-500/15 border border-rose-500/40 flex items-center justify-center">${_SVG.failed}</div>
+          <div class="studio-grid-bg rounded-xl border ${isCancelled ? "border-amber-500/35" : "border-rose-500/35"} aspect-video flex flex-col items-center justify-center p-6 text-center space-y-3">
+            <div class="w-11 h-11 rounded-full ${isCancelled ? "bg-amber-500/15 border-amber-500/40" : "bg-rose-500/15 border-rose-500/40"} border flex items-center justify-center">${_SVG.failed}</div>
             <div class="space-y-1 max-w-lg">
-              <div class="text-xs font-bold uppercase tracking-wider text-rose-300">Pipeline Stopped at ${escHtml(activeJob.failed_step || "Step")}</div>
-              <div class="text-[11px] font-mono text-rose-200/85 break-words bg-black/50 p-2.5 rounded-lg border border-rose-500/20">${escHtml(activeJob.error_message || "Execution failed")}</div>
+              <div class="text-xs font-bold uppercase tracking-wider ${isCancelled ? "text-amber-300" : "text-rose-300"}">Pipeline ${isCancelled ? "Stopped" : "Failed"} at ${escHtml(failedLabel)}</div>
+              <div class="text-[11px] font-mono ${isCancelled ? "text-amber-100/85 border-amber-500/20" : "text-rose-200/85 border-rose-500/20"} break-words bg-black/50 p-2.5 rounded-lg border">${escHtml(activeJob.error_message || (isCancelled ? "Stopped by user" : "Execution failed"))}</div>
             </div>
-            <button onclick="retryAutomationJob(${activeJob.id}, this)" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-[11px] transition">${_SVG.retry} Retry Run</button>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              <button onclick="retryAutomationJob(${activeJob.id}, this, ${JSON.stringify(activeJob.failed_step || "")}, true)" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-bold text-[11px] transition">${_SVG.retry} Retry from ${escHtml(failedLabel)}</button>
+              <button onclick="retryAutomationJob(${activeJob.id}, this, 'script', false)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-zinc-200 font-semibold text-[11px] transition">Restart Full Run</button>
+            </div>
           </div>`;
       }
 
@@ -4547,6 +5353,16 @@
 
     function renderJobsPanels() {
       const jobs = cachedJobs || [];
+      const hasLiveRun = jobs.some(j => j.status === "running" || j.status === "queued");
+      const newAutoBtn = document.getElementById("btnNewAutoVideo");
+      const pauseTopBtn = document.getElementById("btnPauseActiveJob");
+      const abortTopBtn = document.getElementById("btnAbortActiveJob");
+      if (newAutoBtn) {
+        newAutoBtn.disabled = hasLiveRun;
+        newAutoBtn.title = hasLiveRun ? "Wait for active automation run to finish or stop/abort it first" : "Start a new 8-stage automated run";
+      }
+      if (pauseTopBtn) pauseTopBtn.classList.toggle("hidden", !hasLiveRun);
+      if (abortTopBtn) abortTopBtn.classList.toggle("hidden", !hasLiveRun);
       const el = document.getElementById("jobsList");
       const logsBox = document.getElementById("jobLogsBox");
       const prevBox = document.getElementById("jobPreviewBox");
@@ -4556,14 +5372,9 @@
 
       const dRunsCard = document.getElementById("dashActiveRunsCard");
       const dRunsList = document.getElementById("dashActiveRunsList");
-      const dPulseCard = document.getElementById("dashChannelPulseCard");
       if (dRunsCard && dRunsList) {
         const showJobs = jobs.filter(j => j.status === "running" || j.status === "queued" || j.status === "failed").slice(0, 2);
         dRunsCard.classList.toggle("hidden", showJobs.length === 0);
-        if (dPulseCard) {
-          dPulseCard.classList.toggle("lg:col-span-7", showJobs.length > 0);
-          dPulseCard.classList.toggle("lg:col-span-12", showJobs.length === 0);
-        }
         if (showJobs.length) {
           dRunsList.innerHTML = showJobs.map(j => {
             const stArr = j.steps || [];
@@ -4581,6 +5392,7 @@
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                   ${(j.status === "running" || j.status === "queued") ? `<button onclick="cancelAutomationJob(${j.id}, this)" class="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 font-bold text-[10px]">Stop</button>` : ""}
+                  ${j.status === "failed" ? `<button onclick="retryAutomationJob(${j.id}, this, ${JSON.stringify(j.failed_step || "")}, true)" class="px-2 py-0.5 rounded bg-teal-500/20 hover:bg-teal-500/35 border border-teal-400/40 text-teal-200 font-bold text-[10px]">↻ Retry</button>` : ""}
                   <button onclick="selectJobRun(${j.id}); showView('jobs');" class="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-zinc-200 text-[10px]">View</button>
                 </div>
               </div>`;
@@ -4612,18 +5424,22 @@
         cancelled: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
       }[activeJob.status] || "bg-zinc-500/15 text-zinc-300 border-zinc-500/30";
 
+      const runsSig = jobs.slice(0, 25).map(j => j.id + ":" + j.status + ":" + j.topic).join("|") + "|" + activeJob.id + "|" + jobs.length;
+      const activeDotCls = activeJob.status === "completed" ? "bg-emerald-400" : (activeJob.status === "running" ? "bg-teal-400 animate-pulse" : (activeJob.status === "failed" ? "bg-rose-400" : "bg-zinc-500"));
       const runsStrip = `
-        <div class="flex flex-wrap items-center gap-1.5 pb-1">
-          ${jobs.slice(0, 12).map(j => {
-            const isAct = j.id === activeJob.id;
-            const dotCls = j.status === "completed" ? "bg-emerald-400" : (j.status === "running" ? "bg-teal-400 animate-pulse" : (j.status === "failed" ? "bg-rose-400" : "bg-zinc-500"));
-            return `
-              <button onclick="selectJobRun(${j.id})" class="px-2.5 py-1 rounded-lg border text-[11px] transition flex items-center gap-1.5 ${isAct ? "bg-white/[0.08] border-teal-400/50 text-white font-semibold" : "bg-[#0b0d12] border-white/[0.07] text-zinc-400 hover:text-zinc-200 hover:border-white/15"}">
-                <span class="w-1.5 h-1.5 rounded-full ${dotCls}"></span>
-                <span class="font-mono text-[10px] text-zinc-400">#${j.id}</span>
-                <span class="truncate max-w-[150px]">${escHtml(j.topic)}</span>
-              </button>`;
-          }).join("")}
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+          <div class="flex items-center gap-2 min-w-0 flex-1 max-w-2xl">
+            <span class="w-2 h-2 rounded-full shrink-0 ${activeDotCls}"></span>
+            <label for="autopilotRunSelect" class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 shrink-0">Run</label>
+            <select id="autopilotRunSelect" onchange="selectJobRun(Number(this.value))" class="w-full max-w-md bg-[#0b0d12] border border-white/[0.09] rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 focus:outline-none focus:border-teal-400/50 truncate">
+              ${jobs.slice(0, 25).map(j => {
+                const isAct = j.id === activeJob.id;
+                const stLabel = String(j.status || "queued").toUpperCase();
+                return `<option value="${j.id}" ${isAct ? "selected" : ""}>#${j.id} · ${escHtml(j.topic)} · ${escHtml(stLabel)}</option>`;
+              }).join("")}
+            </select>
+            <span class="text-[10px] font-mono text-zinc-500 shrink-0">${jobs.length} run${jobs.length === 1 ? "" : "s"}</span>
+          </div>
         </div>`;
 
       // Left Vertical Stepper Timeline
@@ -4657,10 +5473,11 @@
           ? (lastLog || st.detail || "Running...")
           : (st.status === "failed" ? (st.error || st.detail || "Failed") : (st.status === "done" ? (st.detail || "Completed") : ""));
 
+        const canRetryStep = st.status === "failed" || (activeJob.status === "cancelled" && activeJob.failed_step === st.key);
         return `
           <div class="relative ${idx < jobSteps.length - 1 ? "pb-2" : ""}">
             ${idx < jobSteps.length - 1 ? `<div class="absolute left-[18px] top-7 bottom-0 w-px ${st.status === "done" ? "bg-emerald-500/30" : (st.status === "running" ? "bg-teal-400/40" : "bg-white/[0.06]")}"></div>` : ""}
-            <button onclick="selectJobRun(${activeJob.id}, '${st.key}')" class="relative w-full text-left rounded-xl border px-3 py-2.5 transition ${cardCls} ${isSel ? "ring-1 ring-teal-400/70" : ""}">
+            <div role="button" tabindex="0" onclick="selectJobRun(${activeJob.id}, '${st.key}')" class="cursor-pointer relative w-full text-left rounded-xl border px-3 py-2.5 transition ${cardCls} ${isSel ? "ring-1 ring-teal-400/70" : ""}">
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
                   ${iconHtml}
@@ -4677,11 +5494,17 @@
                   <div class="w-full h-1 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full bg-teal-400 transition-all" style="width:${subPct}%"></div></div>
                   <div class="flex items-center gap-1.5 text-[10px] font-mono text-teal-200/90 truncate">${st.key === "voiceover" ? _SVG.wave : ""}<span>${escHtml(subText)}</span></div>
                 </div>` : (subText && st.status !== "pending" ? `<div class="mt-1 pl-5 text-[10px] ${st.status === "failed" ? "text-rose-300" : "text-zinc-400"} truncate">${escHtml(subText)}</div>` : "")}
-            </button>
+              ${canRetryStep ? `<div class="mt-2 pl-5"><button type="button" onclick="event.stopPropagation(); retryAutomationJob(${activeJob.id}, this, '${st.key}', true)" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-teal-500/20 hover:bg-teal-500/35 border border-teal-400/45 text-teal-200 font-bold text-[10px] transition">${_SVG.retry} Retry from this step</button></div>` : ""}
+            </div>
           </div>`;
       }).join("");
 
-      // Bottom Tabbed Telemetry Drawer (Live Telemetry Logs | Scene Prompts | Model Trace)
+      // Bottom Tabbed Telemetry & Assets Drawer
+      const res = activeJob.result || {};
+      const crit = res.critic || {};
+      const critIssues = crit.issues || [];
+      const seo = res.seo || {};
+      const thumbs = res.thumbnails || [];
       const visibleSteps = selectedJobStepFilter === "all" ? jobSteps : jobSteps.filter(s => s.key === selectedJobStepFilter);
       const stepFilterPills = [
         `<button onclick="setJobLogFilter('all')" class="px-2 py-0.5 rounded text-[10px] font-mono transition ${selectedJobStepFilter === "all" ? "bg-teal-400/20 text-teal-300 border border-teal-400/40" : "text-zinc-400 hover:text-zinc-200 border border-transparent"}">All</button>`,
@@ -4707,22 +5530,67 @@
           }
         });
         drawerBodyHtml = logLines.length
-          ? `<div class="font-mono tabular-nums text-[11px] space-y-1 max-h-[230px] overflow-y-auto pr-1">${logLines.join("")}</div>`
+          ? `<div class="font-mono tabular-nums text-[11px] space-y-1 max-h-[260px] overflow-y-auto pr-1">${logLines.join("")}</div>`
           : `<div class="font-mono text-[11px] text-zinc-500 py-4 text-center">Waiting for telemetry stream...</div>`;
       } else if (selectedJobDrawerTab === "prompts") {
         const scStep = jobSteps.find(s => s.key === "script");
         const scList = scStep?.trace?.scenes_preview || [];
         drawerBodyHtml = scList.length
-          ? `<div class="space-y-2 max-h-[230px] overflow-y-auto pr-1">${scList.map((sc, i) => `
+          ? `<div class="space-y-2 max-h-[260px] overflow-y-auto pr-1">${scList.map((sc, i) => `
               <div class="p-2.5 rounded-lg bg-[#08090d] border border-white/[0.06] space-y-1 text-[11px]">
                 <div class="flex items-center justify-between gap-2"><span class="font-semibold text-white">Scene ${i + 1} • ${escHtml(sc.title || sc.clip)}</span><span class="font-mono text-[10px] text-zinc-500">${escHtml(sc.clip || "")}</span></div>
                 <div class="text-zinc-300"><span class="text-emerald-300 font-medium">Narration:</span> ${escHtml(sc.narration || "")}</div>
                 <div class="text-zinc-400"><span class="text-sky-300 font-medium">Visual:</span> ${escHtml(sc.visual_prompt || "")}</div>
               </div>`).join("")}</div>`
           : `<div class="font-mono text-[11px] text-zinc-500 py-4 text-center">Scene prompts populate once Script &amp; Prompts completes.</div>`;
+      } else if (selectedJobDrawerTab === "qa") {
+        const criticHtml = critIssues.length ? `
+          <div class="p-3 rounded-xl bg-amber-950/30 border border-amber-500/35 space-y-1.5">
+            <div class="font-bold text-amber-300 text-xs">Critic Flagged ${critIssues.length} Issue(s) ${res.video_fixed ? "— Patched by Auto Fixer" : ""}</div>
+            <ul class="space-y-1 text-[11px] text-amber-100/90">
+              ${critIssues.map(ci => `<li>• <span class="font-mono uppercase text-amber-300">[${escHtml(ci.type || "qa")}]</span> ${escHtml(ci.detail || "")}</li>`).join("")}
+            </ul>
+          </div>` : `<div class="text-xs text-zinc-400 p-2 rounded-lg bg-[#08090d] border border-white/[0.06]">No Critic issues flagged for this run yet.</div>`;
+        const reviewHtml = renderVideoReviewStrip(res.video_review) || "";
+        drawerBodyHtml = `<div class="space-y-2.5 max-h-[260px] overflow-y-auto pr-1">${criticHtml}${reviewHtml}</div>`;
+      } else if (selectedJobDrawerTab === "seo") {
+        drawerBodyHtml = (seo.titles && seo.titles.length) ? `
+          <div class="space-y-2.5 max-h-[260px] overflow-y-auto pr-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-teal-300 text-xs">Title &amp; SEO Suggestions • <span class="text-white">${escHtml(seo.detected_topic || activeJob.topic)}</span></span>
+              <button onclick='navigator.clipboard.writeText(${JSON.stringify(seo.youtube_description || "")}); showToast("Copied YouTube description!", "info");' class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-[11px]">Copy Description</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+              ${seo.titles.map(t => `
+                <div class="p-2.5 rounded-lg bg-[#08090d] border border-white/[0.08] flex items-center justify-between gap-2">
+                  <div class="min-w-0"><div class="text-[10px] font-mono text-teal-300 uppercase">${escHtml(t.style)}</div><div class="font-semibold text-white truncate">${escHtml(t.title)}</div></div>
+                  <button onclick='navigator.clipboard.writeText(${JSON.stringify(t.title || "")}); showToast("Copied title!", "info");' class="px-2 py-1 rounded bg-white/10 text-[10px] shrink-0">Copy</button>
+                </div>`).join("")}
+            </div>
+            <div class="text-[11px] text-zinc-400"><strong class="text-zinc-300">Tags:</strong> ${escHtml(seo.youtube_tags || "")}</div>
+          </div>` : `<div class="text-xs text-zinc-500 py-6 text-center">Title &amp; SEO metadata generates in Step 7.</div>`;
+      } else if (selectedJobDrawerTab === "assets") {
+        const altVideoHtml = res.video_9x16 ? `
+          <div class="p-2.5 rounded-xl bg-[#08090d] border border-white/[0.08] max-w-xs space-y-2">
+            <div class="font-semibold text-teal-300 text-xs">9:16 Reels / Shorts Export</div>
+            <video controls preload="metadata" class="w-full max-h-40 rounded bg-black" src="${res.video_9x16}?t=${Date.now()}"></video>
+            <a href="${res.video_9x16}" download class="block text-center py-1 rounded bg-teal-400 text-zinc-950 font-bold hover:bg-teal-300 text-[11px]">Download 9:16 Reel</a>
+          </div>` : "";
+        const thumbsHtml = thumbs.length ? `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            ${thumbs.map(th => `
+              <div class="p-2 rounded-xl bg-[#08090d] border border-white/[0.08] space-y-1.5">
+                <div class="font-semibold text-zinc-200 text-[11px] truncate">${escHtml(th.name)}</div>
+                <img src="${th.url}?t=${Date.now()}" alt="" class="w-full rounded border border-white/10" />
+                <a href="${th.url}" download class="block text-center py-1 rounded bg-white/10 hover:bg-white/15 text-white font-semibold text-[11px]">Download PNG</a>
+              </div>`).join("")}
+          </div>` : "";
+        drawerBodyHtml = (altVideoHtml || thumbsHtml)
+          ? `<div class="space-y-3 max-h-[260px] overflow-y-auto pr-1">${thumbsHtml}${altVideoHtml}</div>`
+          : `<div class="text-xs text-zinc-500 py-6 text-center">Thumbnails &amp; exports appear once completed.</div>`;
       } else {
         drawerBodyHtml = `
-          <div class="space-y-2 max-h-[230px] overflow-y-auto pr-1">
+          <div class="space-y-2 max-h-[260px] overflow-y-auto pr-1">
             ${visibleSteps.map(st => {
               const tr = st.trace || {};
               if (!Object.keys(tr).length) return "";
@@ -4735,14 +5603,14 @@
           </div>`;
       }
 
-      const tabBtn = (id, label) =>
-        `<button onclick="setJobDrawerTab('${id}')" class="px-3 py-2 text-[11px] font-semibold border-b-2 transition ${selectedJobDrawerTab === id ? "border-teal-400 text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"}">${label}</button>`;
+      const tabBtn = (id, label, countBadge = 0) =>
+        `<button onclick="setJobDrawerTab('${id}')" class="px-2.5 py-2 text-[11px] font-semibold border-b-2 transition inline-flex items-center gap-1.5 ${selectedJobDrawerTab === id ? "border-teal-400 text-white" : "border-transparent text-zinc-400 hover:text-zinc-200"}">${label}${countBadge ? `<span class="px-1.5 py-0.2 rounded-full bg-white/10 text-[9px] text-teal-300">${countBadge}</span>` : ""}</button>`;
 
-      // Preserve live <video> playback when polling if activeJob + stage media URL haven't changed
-      const res = activeJob.result || {};
+      // Preserve live <video> playback when polling if activeJob + selected stage + media URL haven't changed
       const centerVideoSrc = res.video_fixed || res.video_16x9 || res.video_9x16 || "";
       const runningStepKey = (jobSteps.find(s => s.status === "running") || {}).key || "";
-      const stageSig = `${activeJob.id}|${activeJob.status}|${centerVideoSrc}|${centerVideoSrc ? "" : runningStepKey + ":" + pct}`;
+      const activeStepObj = jobSteps.find(s => s.key === selectedJobStepFilter);
+      const stageSig = `${activeJob.id}|${activeJob.status}|${selectedJobStepFilter}|${activeStepObj?.status || ""}|${centerVideoSrc}|${centerVideoSrc ? "" : runningStepKey + ":" + pct}`;
       const existingRoot = document.getElementById("studioWorkspaceRoot");
       const canPatchInPlace = existingRoot && existingRoot.dataset.jobId === String(activeJob.id);
 
@@ -4762,19 +5630,26 @@
               <span class="font-mono text-[11px] text-zinc-300 tabular-nums">${pct}% Complete</span>
             </div>
             <span class="font-mono text-[11px] text-zinc-400 tabular-nums">Elapsed ${escHtml(elapsedStr)}</span>
+            ${(activeJob.slug || res.slug) ? `<button onclick="loadSavedProjectBySlug('${escHtml(activeJob.slug || res.slug)}', '3', this)" class="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-amber-200 font-semibold text-[11px] transition">🎛 Edit in Studio</button>` : ""}
             ${(activeJob.status === "running" || activeJob.status === "queued")
               ? `<button onclick="cancelAutomationJob(${activeJob.id}, this)" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 font-semibold text-[11px] transition">${_SVG.stop} Stop Run</button>`
-              : `<button onclick="retryAutomationJob(${activeJob.id}, this)" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold text-[11px] transition">${_SVG.retry} Retry Run</button>`}
+              : ((activeJob.status === "failed" || activeJob.status === "cancelled")
+                ? `<button onclick="retryAutomationJob(${activeJob.id}, this, ${JSON.stringify(activeJob.failed_step || "")}, true)" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-bold text-[11px] transition">${_SVG.retry} Retry from ${escHtml(activeJob.failed_step || "Step")}</button>
+                   <button onclick="retryAutomationJob(${activeJob.id}, this, 'script', false)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-zinc-300 font-semibold text-[11px] transition">Restart All</button>`
+                : `<button onclick="retryAutomationJob(${activeJob.id}, this, 'script', false)" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/[0.06] hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold text-[11px] transition">${_SVG.retry} Restart Run</button>`)}
             <span class="hidden sm:inline-block px-2 py-0.5 rounded border border-white/[0.08] bg-[#08090d] font-mono text-[10px] text-zinc-400">${escHtml((activeJob.visual_mode || "hyperframes").toUpperCase())}</span>
           </div>
         </div>`;
 
       const drawerInnerHtml = `
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 border-b border-white/[0.08] bg-[#0c0e14]">
-          <div class="flex items-center gap-1">
-            ${tabBtn("logs", "Live Telemetry Logs")}
-            ${tabBtn("prompts", "Scene Prompts")}
-            ${tabBtn("trace", "Model Trace")}
+          <div class="flex flex-wrap items-center gap-1">
+            ${tabBtn("logs", "Logs")}
+            ${tabBtn("prompts", "Prompts")}
+            ${tabBtn("qa", "QA Audit", critIssues.length)}
+            ${tabBtn("seo", "Title & SEO", (seo.titles || []).length)}
+            ${tabBtn("assets", "Thumbnails & Exports", thumbs.length + (res.video_9x16 ? 1 : 0))}
+            ${tabBtn("trace", "Trace")}
           </div>
           <div class="flex items-center gap-1 py-1">${stepFilterPills}</div>
         </div>
@@ -4786,23 +5661,28 @@
         const stepMount = document.getElementById("studioStepperMount");
         const stageMount = document.getElementById("studioStageMount");
         const drawMount = document.getElementById("studioDrawerMount");
-        if (rsMount) rsMount.innerHTML = runsStrip;
+        const activeSel = document.getElementById("autopilotRunSelect");
+        const selFocused = activeSel && document.activeElement === activeSel;
+        if (rsMount && !selFocused && rsMount.dataset.runsSig !== runsSig) {
+          rsMount.dataset.runsSig = runsSig;
+          rsMount.innerHTML = runsStrip;
+        }
         if (hdrMount) hdrMount.innerHTML = headerBarInnerHtml;
         if (stepMount) stepMount.innerHTML = stepperHtml;
         if (stageMount && stageMount.dataset.stageSig !== stageSig) {
           stageMount.dataset.stageSig = stageSig;
-          stageMount.innerHTML = _renderLiveStageHtml(activeJob, jobSteps, pct, elapsedStr);
+          stageMount.innerHTML = _renderLiveStageHtml(activeJob, jobSteps, pct, elapsedStr, selectedJobStepFilter);
         }
         if (drawMount) drawMount.innerHTML = drawerInnerHtml;
       } else {
         el.innerHTML = `
-          <div id="studioRunsStripMount">${runsStrip}</div>
+          <div id="studioRunsStripMount" data-runs-sig="${escHtml(runsSig)}">${runsStrip}</div>
           <div id="studioWorkspaceRoot" data-job-id="${activeJob.id}" class="rounded-2xl border border-white/[0.08] bg-[#0a0c11] overflow-hidden shadow-2xl">
             <div id="studioHeaderMount">${headerBarInnerHtml}</div>
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-0">
               <div id="studioStepperMount" class="lg:col-span-4 p-4 border-b lg:border-b-0 lg:border-r border-white/[0.08] bg-[#090b10] max-h-[680px] overflow-y-auto">${stepperHtml}</div>
               <div class="lg:col-span-8 flex flex-col">
-                <div id="studioStageMount" data-stage-sig="${escHtml(stageSig)}" class="p-4 border-b border-white/[0.08] bg-[#08090d]">${_renderLiveStageHtml(activeJob, jobSteps, pct, elapsedStr)}</div>
+                <div id="studioStageMount" data-stage-sig="${escHtml(stageSig)}" class="p-4 border-b border-white/[0.08] bg-[#08090d]">${_renderLiveStageHtml(activeJob, jobSteps, pct, elapsedStr, selectedJobStepFilter)}</div>
                 <div id="studioDrawerMount" class="flex-1 bg-[#090b10]">${drawerInnerHtml}</div>
               </div>
             </div>
@@ -4810,65 +5690,7 @@
       }
 
       if (logsBox) logsBox.classList.add("hidden");
-
-      // Separate Packaging & Export Box below (Critic QA audit, 9:16 Reels, Title/SEO & Thumbnails)
-      if (prevBox && prevContent) {
-        const crit = res.critic || {};
-        const critIssues = crit.issues || [];
-        const seo = res.seo || {};
-        const thumbs = res.thumbnails || [];
-        const hasAssets = Boolean(critIssues.length || res.video_9x16 || (seo.titles && seo.titles.length) || thumbs.length || res.video_review);
-        prevBox.classList.toggle("hidden", !hasAssets);
-        if (hasAssets) {
-          if (prevSub) prevSub.textContent = `Run #${activeJob.id} • ${activeJob.topic}`;
-          const criticHtml = critIssues.length ? `
-            <div class="p-3 rounded-xl bg-amber-950/30 border border-amber-500/35 space-y-1.5">
-              <div class="font-bold text-amber-300">Critic Flagged ${critIssues.length} Issue(s) ${res.video_fixed ? "— Patched by Auto Fixer" : ""}</div>
-              <ul class="space-y-1 text-[11px] text-amber-100/90">
-                ${critIssues.map(ci => `<li>• <span class="font-mono uppercase text-amber-300">[${escHtml(ci.type || "qa")}]</span> ${escHtml(ci.detail || "")}</li>`).join("")}
-              </ul>
-            </div>` : "";
-
-          const altVideoHtml = res.video_9x16 ? `
-            <div class="p-3 rounded-xl bg-[#08090d] border border-white/[0.08] max-w-sm space-y-2">
-              <div class="font-bold text-teal-300 text-xs">9:16 Reels / Shorts Export</div>
-              <video controls preload="metadata" class="w-full max-h-56 rounded bg-black" src="${res.video_9x16}?t=${Date.now()}"></video>
-              <a href="${res.video_9x16}" download class="block text-center py-1.5 rounded bg-teal-400 text-zinc-950 font-bold hover:bg-teal-300">Download 9:16 Reel</a>
-            </div>` : "";
-
-          const seoHtml = (seo.titles && seo.titles.length) ? `
-            <div class="p-3 rounded-xl bg-[#08090d] border border-white/[0.08] space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-bold text-teal-300">Title &amp; SEO Suggestions • <span class="text-white">${escHtml(seo.detected_topic || activeJob.topic)}</span></span>
-                <button onclick='navigator.clipboard.writeText(${JSON.stringify(seo.youtube_description || "")}); showToast("Copied YouTube description!", "info");' class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-[11px]">Copy Description</button>
-              </div>
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-                ${seo.titles.map(t => `
-                  <div class="p-2.5 rounded-lg bg-[#101218] border border-white/[0.08] flex items-center justify-between gap-2">
-                    <div class="min-w-0"><div class="text-[10px] font-mono text-teal-300 uppercase">${escHtml(t.style)}</div><div class="font-semibold text-white truncate">${escHtml(t.title)}</div></div>
-                    <button onclick='navigator.clipboard.writeText(${JSON.stringify(t.title || "")}); showToast("Copied title!", "info");' class="px-2 py-1 rounded bg-white/10 text-[10px] shrink-0">Copy</button>
-                  </div>`).join("")}
-              </div>
-              <div class="text-[11px] text-zinc-400"><strong class="text-zinc-300">Tags:</strong> ${escHtml(seo.youtube_tags || "")}</div>
-            </div>` : "";
-
-          const thumbsHtml = thumbs.length ? `
-            <div class="space-y-2">
-              <div class="text-[11px] font-bold uppercase tracking-wider text-zinc-300">Generated Thumbnails (${thumbs.length} Options)</div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                ${thumbs.map(th => `
-                  <div class="p-2.5 rounded-xl bg-[#08090d] border border-white/[0.08] space-y-2">
-                    <div class="font-semibold text-zinc-200 text-[11px] truncate">${escHtml(th.name)}</div>
-                    <img src="${th.url}?t=${Date.now()}" alt="" class="w-full rounded border border-white/10" />
-                    <a href="${th.url}" download class="block text-center py-1 rounded bg-white/10 hover:bg-white/15 text-white font-semibold text-[11px]">Download PNG</a>
-                  </div>`).join("")}
-              </div>
-            </div>` : "";
-
-          const reviewHtml = renderVideoReviewStrip(res.video_review);
-          prevContent.innerHTML = criticHtml + reviewHtml + altVideoHtml + seoHtml + thumbsHtml;
-        }
-      }
+      if (prevBox) prevBox.classList.add("hidden");
     }
 
     async function loadJobs(btn = null) {
@@ -5088,6 +5910,7 @@
                   <option value="explainroo" ${rec.recommended_engine === "explainroo" ? "selected" : ""}>explainroo — Simple YouTube Canvas ${rec.recommended_engine === "explainroo" ? "★ Recommended" : ""}</option>
                   <option value="hyperframes" ${(rec.recommended_engine || "hyperframes") === "hyperframes" ? "selected" : ""}>hyperframes — HTML + GSAP ${(rec.recommended_engine || "hyperframes") === "hyperframes" ? "★ Recommended" : ""}</option>
                   <option value="revideo" ${rec.recommended_engine === "revideo" ? "selected" : ""}>revideo — TS Scene2D ${rec.recommended_engine === "revideo" ? "★ Recommended" : ""}</option>
+                  <option value="comfyui_wan22" ${rec.recommended_engine === "comfyui_wan22" ? "selected" : ""}>comfyui_wan22 — Wan 2.2 AI Video (Local ComfyUI $0) ${rec.recommended_engine === "comfyui_wan22" ? "★ Recommended" : ""}</option>
                   <option value="inhouse_animated" ${rec.recommended_engine === "inhouse_animated" ? "selected" : ""}>inhouse_animated — Fast 2.5D CPU</option>
                 </select>
               </div>
@@ -5468,7 +6291,7 @@
           <div>
             <div class="text-sm font-extrabold text-emerald-300">✅ Simple YouTube Video Ready — ${escHtml(res.topic || res.slug)}</div>
             <div class="text-[11px] text-zinc-400 mt-0.5">
-              Engine: <span class="text-teal-300 font-semibold">explainroo</span> · Look: ${escHtml(res.theme || "studio")} · Aspect: ${escHtml(res.aspectRatio || "16:9")} (${res.width || 1920}×${res.height || 1080}) · Voice: ${escHtml(res.voice || "af_heart")} · Duration: ${res.duration || 0}s
+              Engine: <span class="text-teal-300 font-semibold">${escHtml(res.engine || "explainroo")}</span> · Look: ${escHtml(res.theme || "studio")} · Aspect: ${escHtml(res.aspectRatio || "16:9")} (${res.width || 1920}×${res.height || 1080}) · Voice: ${escHtml(res.voice || "af_heart")} · Duration: ${res.duration || 0}s
             </div>
           </div>
           <div class="flex items-center gap-2">
@@ -5647,6 +6470,7 @@
       if (!topic) return showToast("Enter a Video Topic / Title first.", "warning");
       const content = document.getElementById("simpleContentInput").value.trim();
       const angle = document.getElementById("simpleAngleInput").value.trim();
+      const engine = document.getElementById("simpleEngineSelect")?.value || "explainroo";
       const theme = document.getElementById("simpleThemeSelect").value || "studio";
       const aspectRatio = document.getElementById("simpleAspectSelect").value || "16:9";
       const voice = document.getElementById("simpleVoiceSelect").value || "af_heart";
@@ -5657,14 +6481,14 @@
       const custom_script_md = useEdited ? (document.getElementById("simpleScriptMd").value || "") : "";
       const custom_scenes_js = useEdited ? (document.getElementById("simpleScenesJs").value || "") : "";
 
-      _setSimpleBusy(true, "⏳ Starting Explainroo...");
-      setSimpleStatus(true, `⏳ Launching local Explainroo pipeline for "${topic}" (${theme}, ${aspectRatio}, ${voice})...`);
+      _setSimpleBusy(true, `⏳ Starting ${engine}...`);
+      setSimpleStatus(true, `⏳ Launching local ${engine} pipeline for "${topic}" (${theme}, ${aspectRatio}, ${voice})...`);
       document.getElementById("simpleResultBox")?.classList.add("hidden");
       _renderSimpleLiveRun({
         status: "running",
         progress_pct: 5,
-        stage: `Queuing Explainroo render (${theme} • ${aspectRatio})...`,
-        logs: [{ ts: new Date().toLocaleTimeString(), msg: `Submitting "${topic}" to local Explainroo engine...` }],
+        stage: `Queuing ${engine} render (${theme} • ${aspectRatio})...`,
+        logs: [{ ts: new Date().toLocaleTimeString(), msg: `Submitting "${topic}" to local ${engine} engine...` }],
       });
 
       try {
@@ -5672,6 +6496,7 @@
           topic,
           content,
           angle,
+          engine,
           theme,
           aspectRatio,
           voice,
@@ -6022,11 +6847,268 @@
 
     function _renderActiveTemplateBanner() {
       const b = document.getElementById("activeTemplateBanner");
-      if (!b) return;
+      const pill = document.getElementById("bentoActiveTplPill");
       const t = state.selectedTemplate;
+      if (pill) {
+        pill.textContent = t ? `${t.name.split(":")[0].slice(0, 24)} (${t.engine})` : "No template";
+      }
+      if (!b) return;
       if (!t) { b.classList.add("hidden"); b.innerHTML = ""; return; }
       b.classList.remove("hidden");
       b.innerHTML = `<span>Active Template: <strong>${escHtml(t.name)}</strong> (${escHtml(t.engine)} • ${escHtml(t.aspect_ratio)} • ${escHtml(t.voice)})</span><button type="button" onclick="state.selectedTemplate=null; _renderActiveTemplateBanner();" class="px-1.5 py-0.5 rounded bg-black/40 text-zinc-300 hover:text-white">✕</button>`;
+    }
+
+    // ---------- Bento Header Search, Notifications, User Profile & Instant Actions ----------
+    let _dashboardCache = null;
+    let _notifReadCount = Number(localStorage.getItem("craft_notif_read") || "0");
+    let _notificationsList = [];
+
+    function closeHeaderPopovers() {
+      document.getElementById("globalSearchResults")?.classList.add("hidden");
+      document.getElementById("notifPopover")?.classList.add("hidden");
+      document.getElementById("userMenuPopover")?.classList.add("hidden");
+    }
+
+    document.addEventListener("click", (ev) => {
+      const tgt = ev.target;
+      if (!tgt.closest("#globalSearchInput") && !tgt.closest("#globalSearchResults")) {
+        document.getElementById("globalSearchResults")?.classList.add("hidden");
+      }
+      if (!tgt.closest("#btnNotifications") && !tgt.closest("#notifPopover")) {
+        document.getElementById("notifPopover")?.classList.add("hidden");
+      }
+      if (!tgt.closest("#btnUserMenu") && !tgt.closest("#userMenuPopover")) {
+        document.getElementById("userMenuPopover")?.classList.add("hidden");
+      }
+    });
+
+    document.addEventListener("keydown", (ev) => {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") {
+        ev.preventDefault();
+        const inp = document.getElementById("globalSearchInput");
+        if (inp) { inp.focus(); openGlobalSearch(); }
+      } else if (ev.key === "Escape") {
+        closeHeaderPopovers();
+      }
+    });
+
+    function openGlobalSearch() {
+      const box = document.getElementById("globalSearchResults");
+      if (!box) return;
+      box.classList.remove("hidden");
+      renderGlobalSearch(document.getElementById("globalSearchInput")?.value || "");
+    }
+
+    function renderGlobalSearch(query = "") {
+      const box = document.getElementById("globalSearchResults");
+      if (!box) return;
+      const q = String(query || "").trim().toLowerCase();
+      const items = [];
+
+      [...PRIMARY_NAV, ...PIPELINE_MODS, { id: "jobs", label: "Automated Pipeline" }].forEach(v => {
+        if (!q || v.label.toLowerCase().includes(q)) {
+          items.push({ kind: "View", title: v.label, sub: "Navigate", act: () => showView(v.id) });
+        }
+      });
+      (_templatesCache || []).forEach(t => {
+        if (!q || (t.name + " " + t.category + " " + t.engine).toLowerCase().includes(q)) {
+          items.push({ kind: "Template", title: t.name, sub: `${t.category} • ${t.engine} • ${t.aspect_ratio}`, act: () => applyTemplate(t.id, "studio") });
+        }
+      });
+      ((_dashboardCache && _dashboardCache.recent_topics) || []).forEach(t => {
+        if (!q || (t.topic + " " + t.slug).toLowerCase().includes(q)) {
+          items.push({ kind: "Project", title: t.topic, sub: `${t.scene_count} scenes`, act: () => loadSavedProjectBySlug(t.slug, "3") });
+        }
+      });
+      ((_dashboardCache && _dashboardCache.live_videos) || []).forEach(lv => {
+        if (!q || (lv.title + " " + lv.slug).toLowerCase().includes(q)) {
+          items.push({ kind: "Live Video", title: lv.title, sub: lv.youtube_url ? "YouTube Live" : "Approved", act: () => showView("mydata") });
+        }
+      });
+
+      const sliced = items.slice(0, 8);
+      window._searchHitActions = sliced.map(it => it.act);
+      box.innerHTML = sliced.length
+        ? sliced.map((it, idx) => `
+          <button type="button" onclick="window._searchHitActions[${idx}](); closeHeaderPopovers();" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-white/[0.06] flex items-center justify-between gap-2 transition">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-white truncate">${escHtml(it.title)}</div>
+              <div class="text-[10px] text-zinc-400 truncate">${escHtml(it.sub)}</div>
+            </div>
+            <span class="text-[9px] mono px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-300 border border-teal-500/25 shrink-0">${escHtml(it.kind)}</span>
+          </button>`).join("")
+        : `<div class="p-3 text-center text-xs text-zinc-500">No matches for "${escHtml(query)}"</div>`;
+    }
+
+    function _renderNotificationsFromDashboard(d) {
+      const list = [];
+      (d?.achievements?.recent_fixes || []).slice(0, 3).forEach(fx => {
+        list.push({ icon: "✓", tone: "text-emerald-300", title: `QA Fixed: ${fx.title}`, sub: `${fx.issues_count} issue(s) resolved`, view: "7" });
+      });
+      (d?.live_videos || []).slice(0, 2).forEach(lv => {
+        list.push({ icon: "●", tone: "text-rose-300", title: `Live: ${lv.title}`, sub: lv.updated_at || "Published", view: "mydata" });
+      });
+      (cachedJobs || []).filter(j => j.status === "done" || j.status === "running").slice(0, 2).forEach(j => {
+        list.push({ icon: "⚡", tone: "text-teal-300", title: `Pipeline #${j.id}: ${j.topic}`, sub: String(j.status || "").toUpperCase(), view: "jobs" });
+      });
+      if (!list.length) {
+        list.push({ icon: "✦", tone: "text-teal-300", title: "CraftStudio Workspace Ready", sub: "Create from a prompt or clone any video via Analyzer", view: "dashboard" });
+      }
+      _notificationsList = list;
+      const badge = document.getElementById("notifBadgeCount");
+      const unread = Math.max(0, list.length - _notifReadCount);
+      if (badge) {
+        badge.textContent = String(unread);
+        badge.classList.toggle("hidden", unread <= 0);
+      }
+      const el = document.getElementById("notifList");
+      if (el) {
+        el.innerHTML = list.map(n => `
+          <button type="button" onclick="closeHeaderPopovers(); showView('${n.view}');" class="w-full text-left p-2 rounded-lg bg-[#080a0f] hover:bg-white/[0.06] border border-white/[0.06] flex items-start gap-2 transition">
+            <span class="${n.tone} font-bold text-xs mt-0.5">${n.icon}</span>
+            <div class="min-w-0">
+              <div class="font-semibold text-zinc-100 truncate">${escHtml(n.title)}</div>
+              <div class="text-[10px] text-zinc-400 truncate">${escHtml(n.sub)}</div>
+            </div>
+          </button>`).join("");
+      }
+    }
+
+    function toggleNotificationsMenu() {
+      const pop = document.getElementById("notifPopover");
+      if (!pop) return;
+      const willOpen = pop.classList.contains("hidden");
+      closeHeaderPopovers();
+      if (willOpen) {
+        pop.classList.remove("hidden");
+        markNotificationsRead();
+      }
+    }
+
+    function markNotificationsRead() {
+      _notifReadCount = _notificationsList.length;
+      localStorage.setItem("craft_notif_read", String(_notifReadCount));
+      const badge = document.getElementById("notifBadgeCount");
+      if (badge) badge.classList.add("hidden");
+    }
+
+    function _syncHeaderUserBadge() {
+      const tok = getToken();
+      const lbl = document.getElementById("userMenuLabel");
+      const act = document.getElementById("userMenuActiveToken");
+      const av = document.getElementById("userAvatarBadge");
+      const inp = document.getElementById("headerUserTokenInput");
+      if (lbl) lbl.textContent = tok;
+      if (act) act.textContent = tok;
+      if (av) av.textContent = (tok.slice(0, 2) || "DC").toUpperCase();
+      if (inp && !inp.value) inp.value = tok;
+    }
+
+    function toggleUserMenu() {
+      const pop = document.getElementById("userMenuPopover");
+      if (!pop) return;
+      const willOpen = pop.classList.contains("hidden");
+      closeHeaderPopovers();
+      if (willOpen) {
+        _syncHeaderUserBadge();
+        pop.classList.remove("hidden");
+      }
+    }
+
+    async function switchHeaderToken(btn = null) {
+      const hInp = document.getElementById("headerUserTokenInput");
+      const sInp = document.getElementById("userTokenInput");
+      if (hInp && sInp) sInp.value = hInp.value.trim() || "default";
+      await applyToken(btn);
+      _syncHeaderUserBadge();
+      closeHeaderPopovers();
+    }
+
+    async function launchBentoPromptVideo(btn = null, mode = "automate") {
+      const topic = (document.getElementById("bentoPromptInput")?.value || "").trim();
+      if (!topic) return showToast("Enter a topic or prompt first (e.g. Distributed Locks with Redis).", "warning");
+      const platform = document.getElementById("bentoPromptRatio")?.value || "youtube";
+      const tpl = state.selectedTemplate;
+      const chosenEng = document.getElementById("bentoPromptEngine")?.value;
+      const engine = chosenEng || (tpl && tpl.engine) || "hyperframes";
+      const voice = (tpl && tpl.voice) || "en-US-AndrewNeural";
+      const angle = (tpl && tpl.visual_prompt_style) || "Obsidian 8-slide architecture breakdown";
+
+      if (mode === "draft") {
+        document.getElementById("topicInput").value = topic;
+        document.getElementById("angleInput").value = angle;
+        const arSel = document.getElementById("renderAspectSelect");
+        if (arSel) arSel.value = platform === "reel" ? "9:16" : "16:9";
+        const engSel = document.getElementById("renderEngineSelect");
+        if (engSel && engine) {
+          engSel.value = engine;
+          syncEngineSelection(engine);
+        }
+        showView("3");
+        await runBox3();
+        return;
+      }
+
+      return withBtnLoader(btn, "Queuing...", async () => {
+        const res = await api("/api/jobs/automate", {
+          topic,
+          angle,
+          target_minutes: 2,
+          platform,
+          renderEngine: engine,
+          visual_mode: engine,
+          voice,
+          template_id: tpl?.id || null
+        });
+        document.getElementById("bentoPromptInput").value = "";
+        selectedJobId = res.job.id;
+        selectedJobStepFilter = "all";
+        showView("jobs");
+        startJobsPoller();
+        showToast(`Queued automated 8-stage pipeline #${res.job.id} for "${topic}"`, "success");
+      }, { swallowError: true });
+    }
+
+    async function runBentoAnalyzer() {
+      const url = (document.getElementById("bentoAnalyzerUrl")?.value || "").trim();
+      if (!url) return showToast("Paste a YouTube or Instagram link first.", "warning");
+      const aInp = document.getElementById("analyzerUrlInput");
+      if (aInp) aInp.value = url;
+      showView("analyzer");
+      await runVideoAnalyzerUrl();
+    }
+
+    async function uploadBentoAnalyzerFile(input) {
+      if (!input?.files?.[0]) return;
+      showView("analyzer");
+      await uploadVideoToAnalyzer(input);
+    }
+
+    async function uploadBentoVideoForCritic(inputOrFile) {
+      const file = inputOrFile?.files ? inputOrFile.files[0] : inputOrFile;
+      if (!file) return;
+      showView("7");
+      const fd = new FormData();
+      fd.append("file", file);
+      document.getElementById("qaTargetSlug").textContent = `Uploading ${file.name}...`;
+      const res = await uploadApi("/api/module7/upload", fd);
+      if (inputOrFile?.value !== undefined) inputOrFile.value = "";
+      state.qaSlug = res.slug;
+      state.qaOriginalUrl = res.video_url;
+      state.issues = [];
+      state.plannedFixes = [];
+      setQaButtons(true, false, false);
+      document.getElementById("qaTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
+      document.getElementById("qaVideoPreview").innerHTML = `<video controls class="w-full max-h-52 rounded-lg bg-black mt-2" src="${res.video_url}"></video>`;
+      document.getElementById("criticOutput").innerHTML = `<div class="glass-card-inner p-3 text-teal-300">Uploaded ${escHtml(res.filename)}. Click <strong>1. Run Critic AI Check</strong> to inspect or choose an 8-Slide Rebuild below.</div>`;
+      showToast(`Loaded ${res.filename} into Critic & Fixer.`, "success");
+    }
+
+    function handleBentoQaDrop(ev) {
+      ev.preventDefault();
+      document.getElementById("bentoQaDropzone")?.classList.remove("border-teal-400/70", "bg-teal-500/5");
+      const file = ev.dataTransfer?.files?.[0];
+      if (file) uploadBentoVideoForCritic(file);
     }
 
     function _pickDashboardTemplates(all) {
@@ -6057,19 +7139,24 @@
         grid.innerHTML = `<div class="col-span-full text-xs text-zinc-500 py-4 text-center">Loading templates...</div>`;
         return;
       }
+      const engLabels = { hyperframes: "HyperFrames 2D", inhouse_animated: "2.5D Isometric", revideo: "Revideo TS", comfyui_wan22: "Wan 2.2 AI" };
       grid.innerHTML = picked.map(t => {
         const isSel = state.selectedTemplate && state.selectedTemplate.id === t.id;
+        const cleanName = String(t.name || "").replace(/^Distributed Craft:\s*/i, "");
         return `
-          <div class="glass-card-inner p-2.5 space-y-2 ${isSel ? "border-teal-400/60" : "border-white/10"}">
+          <div class="glass-card-inner p-3 space-y-2 ${isSel ? "border-teal-400/60" : "border-white/10"}">
             <div class="flex items-center justify-between gap-1.5">
-              <span class="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] text-teal-300 font-semibold truncate">${escHtml(t.category || "Template")}</span>
-              <span class="text-[10px] mono text-zinc-400 shrink-0">10s • ${escHtml(t.aspect_ratio || "16:9")}</span>
+              <span class="px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[11px] text-teal-300 font-medium truncate">${escHtml(t.category || "Template")}</span>
+              <span class="text-[11px] text-zinc-400 shrink-0">10s · ${escHtml(t.aspect_ratio || "16:9")}</span>
             </div>
-            <div class="font-bold text-white text-xs truncate" title="${escHtml(t.name)}">${escHtml(t.name)}</div>
-            <video controls muted loop playsinline preload="metadata" ontimeupdate="if(this.currentTime>=10){this.currentTime=0;}" class="w-full h-28 rounded-lg bg-black object-cover border border-white/10" src="${escHtml(t.demo_url)}#t=0,10"></video>
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-[10px] mono text-zinc-400 truncate">${escHtml(t.engine)}</span>
-              <button type="button" onclick="applyTemplate('${escHtml(t.id)}', 'studio')" class="px-2.5 py-1 rounded bg-teal-400 hover:bg-teal-300 text-zinc-950 font-bold text-[10px] shrink-0">Use →</button>
+            <div class="font-semibold text-white text-xs truncate" title="${escHtml(t.name)}">${escHtml(cleanName)}</div>
+            <div class="relative group cursor-pointer" onclick="const v=this.querySelector('video'); if(v){v.paused?v.play().catch(()=>{}):v.pause();}">
+              <video muted loop playsinline preload="metadata" onmouseenter="this.play().catch(()=>{})" onmouseleave="this.pause()" ontimeupdate="if(this.currentTime>=13){this.currentTime=3;}" class="w-full aspect-video rounded-lg bg-black object-cover border border-white/10" src="${escHtml(t.demo_url)}#t=3,13"></video>
+              <span class="pointer-events-none absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 border border-white/15 text-[10px] font-semibold text-teal-300">▶ 10s</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <span class="text-[11px] text-zinc-400 font-medium truncate">${escHtml(engLabels[t.engine] || t.engine)}</span>
+              <button type="button" onclick="applyTemplate('${escHtml(t.id)}', 'studio')" class="px-2.5 py-1 rounded-md bg-teal-400 hover:bg-teal-300 text-zinc-950 font-bold text-[11px] shrink-0">Use →</button>
             </div>
           </div>`;
       }).join("");
@@ -6138,6 +7225,10 @@
       const engEl = document.getElementById("renderEngineSelect");
       if (engEl && ["hyperframes", "revideo", "comfyui_wan22", "pixabay", "stock_bay", "gemini_veo", "fal_ai", "inhouse_animated"].includes(tpl.engine)) {
         engEl.value = tpl.engine;
+      }
+      const bentoEngEl = document.getElementById("bentoPromptEngine");
+      if (bentoEngEl && ["hyperframes", "revideo", "comfyui_wan22", "inhouse_animated"].includes(tpl.engine)) {
+        bentoEngEl.value = tpl.engine;
       }
       const arEl = document.getElementById("renderAspectSelect");
       if (arEl && ["16:9", "9:16"].includes(tpl.aspect_ratio)) arEl.value = tpl.aspect_ratio;
@@ -6270,6 +7361,8 @@
     }
 
     document.getElementById("userTokenInput").value = getToken();
+    _syncHeaderUserBadge();
+    _applyDesktopSidebarState();
     renderNav();
     loadTemplates();
     loadDashboard();
@@ -6279,6 +7372,8 @@
     loadLexicon();
     loadBgmStatus();
     restoreLastActiveProject();
+    const _initView = new URLSearchParams(window.location.search).get("view");
+    if (_initView) showView(_initView);
   </script>
 </body>
 </html>

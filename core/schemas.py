@@ -32,6 +32,18 @@ class GenerateVisualsReq(BaseModel):
     renderEngine: Optional[str] = None  # canonical: hyperframes | revideo
     aspectRatio: str = "16:9"  # 16:9 | 9:16
     mode: str = "hyperframes"  # hyperframes, revideo, comfyui_wan22, pixabay, stock_bay, gemini_veo, fal_ai, inhouse_animated
+    skip_existing: bool = False
+
+
+class GenerateSingleSceneReq(BaseModel):
+    slug: str
+    scene_index: int  # 0-based index into plan["scenes"]
+    renderEngine: Optional[str] = None
+    aspectRatio: str = "16:9"
+    mode: str = "hyperframes"
+    voice: str = "en-US-AndrewNeural"
+    ensure_voiceover: bool = True
+    prompt_override: Optional[str] = None
 
 
 class SettingsReq(BaseModel):

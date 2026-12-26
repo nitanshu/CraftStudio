@@ -64,8 +64,21 @@ def check_comfyui_wan22_ready() -> dict[str, Any]:
     }
 
 
+def _free_ollama_vram() -> None:
+    """Ask Ollama to unload any VRAM-resident LLM so RTX 3050 8GB has headroom for Wan 2.2."""
+    try:
+        ps = _http_json("http://127.0.0.1:11434/api/ps", timeout=2)
+        for m in ps.get("models") or []:
+            name = m.get("name") or m.get("model")
+            if name:
+                _http_json("http://127.0.0.1:11434/api/generate", data={"model": name, "keep_alive": 0}, timeout=5)
+    except Exception:
+        pass
+
+
 def ensure_comfyui_running(wait_seconds: int = 45) -> None:
     """Start local ComfyUI via start_comfyui.sh if port 8188 is not yet listening."""
+    _free_ollama_vram()
     status = check_comfyui_wan22_ready()
     if not status["models_ok"]:
         raise RuntimeError(f"Wan 2.2 model files missing under {COMFYUI_DIR}/models")

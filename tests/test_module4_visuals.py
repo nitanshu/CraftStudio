@@ -90,6 +90,78 @@ class TestModule4Visuals(unittest.TestCase):
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
 
+    def test_generate_single_scene_and_synced_preview_and_skip_existing(self):
+        import subprocess
+        import time
+
+        slug = unique_slug("m4_single")
+        pdir = os.path.join(PROJECTS_DIR, slug)
+        adir = os.path.join(pdir, "audio")
+        cdir = os.path.join(pdir, "clips")
+        os.makedirs(adir, exist_ok=True)
+        h = {"X-User-Token": "test_m4_single_tok"}
+        try:
+            with open(os.path.join(pdir, "plan.json"), "w") as f:
+                json.dump({
+                    "slug": slug,
+                    "topic": "Kafka Partitions",
+                    "scenes": [
+                        {"id": 1, "clip": "1.mp4", "scene_title": "Producer Partitioning", "key_points": ["Key Hash"], "narration": "Messages route to partitions by key."},
+                        {"id": 2, "clip": "2.mp4", "scene_title": "Consumer Groups", "key_points": ["Parallel"], "narration": "Consumers read partitions in parallel."},
+                    ],
+                }, f)
+
+            # Create a 2s synthetic voiceover mp3 for scene 0 only
+            subprocess.run([
+                "ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono",
+                "-t", "2.0", "-c:a", "libmp3lame", "-q:a", "4", os.path.join(adir, "seg_0.mp3"),
+            ], check=True, capture_output=True)
+
+            r1 = client.post("/api/module4/generate_scene", headers=h, json={
+                "slug": slug,
+                "scene_index": 0,
+                "renderEngine": "inhouse_animated",
+                "mode": "inhouse_animated",
+                "aspectRatio": "16:9",
+                "ensure_voiceover": False,
+            })
+            self.assertEqual(r1.status_code, 200, r1.text)
+            b1 = r1.json()
+            self.assertEqual(b1["generated_count"], 1)
+            self.assertEqual(b1["total_scenes"], 2)
+            self.assertFalse(b1["all_scenes_generated"])
+            self.assertTrue(os.path.exists(os.path.join(cdir, "1.mp4")))
+            self.assertFalse(os.path.exists(os.path.join(cdir, "2.mp4")))
+            self.assertTrue(os.path.exists(os.path.join(cdir, "_preview_synced_1.mp4")))
+            self.assertTrue(b1["clip"]["synced_preview_url"].endswith("_preview_synced_1.mp4"))
+            self.assertGreater(b1["clip"]["audio_duration"], 1.5)
+
+            # Project detail snapshot should surface synced_preview_url
+            det = client.get(f"/api/projects/{slug}/detail", headers=h)
+            self.assertEqual(det.status_code, 200, det.text)
+            self.assertTrue(det.json()["clips"][0]["synced_preview_url"].endswith("_preview_synced_1.mp4"))
+
+            mtime_1 = os.path.getmtime(os.path.join(cdir, "1.mp4"))
+            time.sleep(0.05)
+
+            # Generate remaining with skip_existing=True keeps 1.mp4 untouched and generates 2.mp4
+            r_all = client.post("/api/module4/generate", headers=h, json={
+                "slug": slug,
+                "renderEngine": "inhouse_animated",
+                "mode": "inhouse_animated",
+                "aspectRatio": "16:9",
+                "skip_existing": True,
+            })
+            self.assertEqual(r_all.status_code, 200, r_all.text)
+            clips = r_all.json()["clips"]
+            self.assertEqual(len(clips), 2)
+            self.assertTrue(clips[0]["reused"])
+            self.assertFalse(clips[1]["reused"])
+            self.assertEqual(os.path.getmtime(os.path.join(cdir, "1.mp4")), mtime_1)
+            self.assertTrue(os.path.exists(os.path.join(cdir, "2.mp4")))
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

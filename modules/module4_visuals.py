@@ -13,9 +13,9 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from PIL import Image, ImageDraw, ImageFont
 
 from core.cancel_registry import TaskCancelledError, raise_if_cancelled, run_cancellable, task_scope
-from core.config import PROJECTS_DIR, ffprobe_duration
+from core.config import PROJECTS_DIR, ffprobe_duration, synthesize_edge_tts
 from core.db import emit_step_log, get_user_keys, log_activity, recover_project_plan, upsert_project_state
-from core.schemas import GenerateVisualsReq
+from core.schemas import GenerateSingleSceneReq, GenerateVisualsReq
 from engines import normalize_render_engine, plan_to_engine_scene, render_with_engine
 from engines.comfyui_wan22 import render_wan22_clip
 
@@ -330,6 +330,137 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
             raise HTTPException(499, "Scene generation stopped by user.")
 
 
+def _build_wan22_scene_prompt(sc: dict, topic: str) -> str:
+    """Build a visual diffusion prompt suitable for Wan 2.2 (avoiding static slide boilerplate)."""
+    raw_vp = str(sc.get("visual_prompt") or "").strip()
+    narration = str(sc.get("narration") or "").strip()
+    title = str(sc.get("scene_title") or "").strip()
+    low = raw_vp.lower()
+    is_slide_boilerplate = any(
+        tok in low for tok in ("obsidian", "frosted-glass", "frosted glass", "2d vector", "archetype", "glass card", "pill flow")
+    )
+    if raw_vp and not is_slide_boilerplate:
+        return raw_vp
+    core = narration or title or topic
+    return (
+        f"Vibrant animated cinematic scene with smooth camera motion and expressive lighting: "
+        f"{topic}. {core[:220]}. High detail, fluid motion, rich atmosphere, clean frame without text overlays."
+    )
+
+
+def _compute_scene_durations(plan: dict, adir: str) -> list[float]:
+    scene_durs = []
+    for idx, sc in enumerate(plan.get("scenes") or []):
+        seg_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
+        if os.path.exists(seg_mp3):
+            scene_durs.append(max(2.0, round(ffprobe_duration(seg_mp3) + 0.8, 2)))
+        else:
+            words = len(str(sc.get("narration") or "").split())
+            scene_durs.append(max(6.0, round(words / 2.3 + 1.0, 1)))
+    return scene_durs
+
+
+def _validate_engine_keys(mode: str, keys: dict) -> None:
+    if mode == "fal_ai" and not keys.get("fal_api_key"):
+        raise HTTPException(400, "fal.ai API Key not set for this token. Add it in Settings & APIs first.")
+    if mode == "gemini_veo" and not (keys.get("google_ai_studio_key") or keys.get("vertex_project_id")):
+        raise HTTPException(400, "Google AI Studio Key or Vertex Project ID not set. Add it in Settings & APIs first.")
+    if mode == "pixabay" and not keys.get("pixabay_api_key"):
+        raise HTTPException(400, "Pixabay API Key not set for this token. Add it in Settings & APIs first.")
+    if mode == "stock_bay" and not keys.get("stock_api_key"):
+        raise HTTPException(400, "Stock Bay (Pexels) API Key not set for this token. Add it in Settings & APIs first.")
+
+
+def _render_single_scene_clip(
+    plan: dict,
+    idx: int,
+    mode: str,
+    ar: str,
+    keys: dict,
+    slug: str,
+    cdir: str,
+    scene_durs: list[float],
+) -> str:
+    """Render one scene clip (0-based idx) using the selected engine and return engine_used."""
+    sc = plan["scenes"][idx]
+    dur = scene_durs[idx]
+    out_mp4 = os.path.join(cdir, sc["clip"])
+    if os.path.exists(out_mp4):
+        os.remove(out_mp4)
+
+    engine_used = mode
+    topic = plan.get("topic", slug)
+    if mode == "fal_ai":
+        _render_fal_ai_clip(sc.get("visual_prompt") or topic, out_mp4, keys["fal_api_key"])
+    elif mode == "gemini_veo":
+        _render_gemini_veo_clip(
+            sc.get("visual_prompt") or topic,
+            out_mp4,
+            keys.get("google_ai_studio_key", ""),
+            keys.get("vertex_project_id", ""),
+        )
+    elif mode == "pixabay":
+        _render_pixabay_clip(sc.get("scene_title") or topic, out_mp4, keys["pixabay_api_key"], scene_idx=idx)
+    elif mode == "stock_bay":
+        _render_stock_bay_clip(sc.get("scene_title") or topic, out_mp4, keys["stock_api_key"], scene_idx=idx)
+    elif mode == "comfyui_wan22":
+        render_wan22_clip(
+            prompt=_build_wan22_scene_prompt(sc, topic),
+            out_mp4=out_mp4,
+            aspect_ratio=ar,
+            dur_s=dur,
+        )
+    elif mode in ("hyperframes", "revideo"):
+        scene_payload = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=idx, durations=scene_durs, fps=30)
+        render_with_engine(mode, scene_payload, out_mp4, aspect_ratio=ar, fps=30)
+    else:
+        engine_used = "inhouse_animated"
+        _render_inhouse_scene_clip(sc, topic, out_mp4, dur_s=dur)
+    return engine_used
+
+
+def _build_synced_scene_preview(clip_mp4: str, audio_mp3: str, out_preview_mp4: str) -> dict:
+    """Mux a single scene clip with its voiceover so users can check visual-audio sync immediately."""
+    cdur = ffprobe_duration(clip_mp4)
+    adur = ffprobe_duration(audio_mp3)
+    if os.path.exists(out_preview_mp4):
+        os.remove(out_preview_mp4)
+
+    if adur > cdur + 0.05:
+        pad_s = round(adur - cdur + 0.15, 2)
+        cmd = [
+            "ffmpeg", "-y",
+            "-i", clip_mp4,
+            "-i", audio_mp3,
+            "-vf", f"tpad=stop_mode=clone:stop_duration={pad_s}",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "128k",
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-t", f"{adur:.2f}",
+            "-movflags", "+faststart",
+            out_preview_mp4,
+        ]
+    else:
+        cmd = [
+            "ffmpeg", "-y",
+            "-i", clip_mp4,
+            "-i", audio_mp3,
+            "-c:v", "copy",
+            "-c:a", "aac", "-b:a", "128k",
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-movflags", "+faststart",
+            out_preview_mp4,
+        ]
+
+    subprocess.run(cmd, check=True, capture_output=True)
+    return {
+        "audio_duration": round(adur, 2),
+        "clip_duration": round(cdur, 2),
+        "sync_delta_sec": round(cdur - adur, 2),
+        "fits_window": adur <= (cdur + 0.15),
+    }
+
+
 def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = None):
     pdir = os.path.join(PROJECTS_DIR, req.slug)
     plan_path = os.path.join(pdir, "plan.json")
@@ -345,14 +476,7 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
     with open(plan_path, "w") as f:
         json.dump(plan, f, indent=2)
 
-    if mode == "fal_ai" and not keys.get("fal_api_key"):
-        raise HTTPException(400, "fal.ai API Key not set for this token. Add it in Settings & APIs first.")
-    if mode == "gemini_veo" and not (keys.get("google_ai_studio_key") or keys.get("vertex_project_id")):
-        raise HTTPException(400, "Google AI Studio Key or Vertex Project ID not set. Add it in Settings & APIs first.")
-    if mode == "pixabay" and not keys.get("pixabay_api_key"):
-        raise HTTPException(400, "Pixabay API Key not set for this token. Add it in Settings & APIs first.")
-    if mode == "stock_bay" and not keys.get("stock_api_key"):
-        raise HTTPException(400, "Stock Bay (Pexels) API Key not set for this token. Add it in Settings & APIs first.")
+    _validate_engine_keys(mode, keys)
 
     cdir = os.path.join(pdir, "clips")
     adir = os.path.join(pdir, "audio")
@@ -406,14 +530,7 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
         )
         return res
 
-    scene_durs = []
-    for idx, sc in enumerate(plan["scenes"]):
-        seg_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
-        if os.path.exists(seg_mp3):
-            scene_durs.append(ffprobe_duration(seg_mp3) + 0.8)
-        else:
-            words = len(sc.get("narration", "").split())
-            scene_durs.append(max(6.0, round(words / 2.3 + 1.0, 1)))
+    scene_durs = _compute_scene_durations(plan, adir)
 
     generated = []
     total_scenes = len(plan["scenes"])
@@ -421,48 +538,60 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
         raise_if_cancelled()
         dur = scene_durs[idx]
         out_mp4 = os.path.join(cdir, sc["clip"])
-        if os.path.exists(out_mp4):
-            os.remove(out_mp4)
-        emit_step_log(f"Rendering clip {idx + 1}/{total_scenes} ({sc['clip']} • {dur}s) via {mode}...")
+        existing_ok = (
+            req.skip_existing
+            and os.path.exists(out_mp4)
+            and sc.get("clips_engine") == mode
+            and (not sc.get("clips_aspect") or sc.get("clips_aspect") == ar)
+        )
+        if existing_ok:
+            engine_used = sc.get("clips_engine") or mode
+            emit_step_log(f"Skipping clip {idx + 1}/{total_scenes} ({sc['clip']}) — already generated via {engine_used}.")
+        else:
+            emit_step_log(f"Rendering clip {idx + 1}/{total_scenes} ({sc['clip']} • {dur}s) via {mode}...")
+            try:
+                engine_used = _render_single_scene_clip(plan, idx, mode, ar, keys, req.slug, cdir, scene_durs)
+            except Exception as exc:
+                raise HTTPException(status_code=502, detail=str(exc))
+            sc["clips_engine"] = engine_used
+            sc["clips_aspect"] = ar
 
-        engine_used = mode
-        try:
-            if mode == "fal_ai":
-                _render_fal_ai_clip(sc.get("visual_prompt") or plan.get("topic", req.slug), out_mp4, keys["fal_api_key"])
-            elif mode == "gemini_veo":
-                _render_gemini_veo_clip(
-                    sc.get("visual_prompt") or plan.get("topic", req.slug),
-                    out_mp4,
-                    keys.get("google_ai_studio_key", ""),
-                    keys.get("vertex_project_id", ""),
-                )
-            elif mode == "pixabay":
-                _render_pixabay_clip(sc.get("scene_title") or plan.get("topic", req.slug), out_mp4, keys["pixabay_api_key"], scene_idx=idx)
-            elif mode == "stock_bay":
-                _render_stock_bay_clip(sc.get("scene_title") or plan.get("topic", req.slug), out_mp4, keys["stock_api_key"], scene_idx=idx)
-            elif mode == "comfyui_wan22":
-                render_wan22_clip(
-                    prompt=sc.get("visual_prompt") or sc.get("scene_title") or plan.get("topic", req.slug),
-                    out_mp4=out_mp4,
-                    aspect_ratio=ar,
-                    dur_s=dur,
-                )
-            elif mode in ("hyperframes", "revideo"):
-                scene_payload = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=idx, durations=scene_durs, fps=30)
-                render_with_engine(mode, scene_payload, out_mp4, aspect_ratio=ar, fps=30)
-            else:
-                engine_used = "inhouse_animated"
-                _render_inhouse_scene_clip(sc, plan.get("topic", req.slug), out_mp4, dur_s=dur)
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail=str(exc))
+        sync_info = {}
+        synced_preview_url = ""
+        audio_url = ""
+        seg_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
+        if os.path.exists(seg_mp3):
+            audio_url = f"/projects/{req.slug}/audio/seg_{idx}.mp3"
+            sync_name = f"_preview_synced_{idx + 1}.mp4"
+            sync_path = os.path.join(cdir, sync_name)
+            try:
+                if not existing_ok or not os.path.exists(sync_path):
+                    sync_info = _build_synced_scene_preview(out_mp4, seg_mp3, sync_path)
+                else:
+                    adur = ffprobe_duration(seg_mp3)
+                    cdur = ffprobe_duration(out_mp4)
+                    sync_info = {
+                        "audio_duration": round(adur, 2),
+                        "clip_duration": round(cdur, 2),
+                        "sync_delta_sec": round(cdur - adur, 2),
+                        "fits_window": adur <= (cdur + 0.15),
+                    }
+                synced_preview_url = f"/projects/{req.slug}/clips/{sync_name}"
+            except Exception:
+                pass
 
-        sc["clips_engine"] = engine_used
         generated.append({
             "filename": sc["clip"],
             "url": f"/projects/{req.slug}/clips/{sc['clip']}",
             "duration": round(ffprobe_duration(out_mp4), 2),
             "engine": engine_used,
             "aspectRatio": ar,
+            "audio_url": audio_url,
+            "synced_preview_url": synced_preview_url,
+            "audio_duration": sync_info.get("audio_duration"),
+            "sync_delta_sec": sync_info.get("sync_delta_sec"),
+            "fits_window": sync_info.get("fits_window"),
+            "reused": bool(existing_ok),
         })
 
     plan["renderEngine"] = mode
@@ -480,6 +609,163 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
         status="working_on",
         last_module="module4_visuals",
         last_action=f"visuals_{mode}",
+    )
+    return res
+
+
+@router.post("/api/module4/generate_scene")
+def module4_generate_scene(req: GenerateSingleSceneReq, x_user_token: Optional[str] = Header(default="default"), x_task_id: Optional[str] = Header(default="")):
+    """Generate one individual scene clip and mux a voiceover-synced preview immediately."""
+    with task_scope(x_user_token, x_task_id, f"visual_scene_{req.scene_index}"):
+        try:
+            return _run_module4_generate_scene(req, x_user_token=x_user_token)
+        except TaskCancelledError:
+            raise HTTPException(499, "Single scene generation stopped by user.")
+
+
+def _run_module4_generate_scene(req: GenerateSingleSceneReq, x_user_token: Optional[str] = None):
+    pdir = os.path.join(PROJECTS_DIR, req.slug)
+    plan_path = os.path.join(pdir, "plan.json")
+    plan = recover_project_plan(req.slug, x_user_token, PROJECTS_DIR)
+    if not plan:
+        raise HTTPException(404, "Run Script & Prompts (Module 3) first — no script found for this project.")
+
+    scenes = plan.get("scenes") or []
+    idx = int(req.scene_index)
+    if idx < 0 or idx >= len(scenes):
+        raise HTTPException(400, f"Invalid scene_index {idx}; project has {len(scenes)} scene(s).")
+
+    keys = get_user_keys(x_user_token)
+    mode = normalize_render_engine(req.renderEngine or req.mode)
+    ar = "9:16" if (req.aspectRatio or "").strip() == "9:16" else "16:9"
+    _validate_engine_keys(mode, keys)
+
+    sc = scenes[idx]
+    if req.prompt_override and req.prompt_override.strip():
+        sc["visual_prompt"] = req.prompt_override.strip()
+
+    cdir = os.path.join(pdir, "clips")
+    adir = os.path.join(pdir, "audio")
+    os.makedirs(cdir, exist_ok=True)
+    os.makedirs(adir, exist_ok=True)
+
+    # Optionally synthesize voiceover for ONLY this scene if missing so clip length matches speech
+    seg_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
+    voice_segment = None
+    voice_used = (req.voice or plan.get("voice") or "en-US-AndrewNeural").strip()
+    if not os.path.exists(seg_mp3) and req.ensure_voiceover and (sc.get("narration") or "").strip():
+        try:
+            from modules.module5_voiceover import apply_pronunciation_lexicon
+
+            spoken = apply_pronunciation_lexicon(sc["narration"])
+            emit_step_log(f"Synthesizing voiceover for Scene {idx + 1} via {voice_used}...")
+            synthesize_edge_tts(
+                spoken,
+                seg_mp3,
+                voice=voice_used,
+                rate="+0%",
+                retries=2,
+                reuse_valid=True,
+                runner=run_cancellable,
+            )
+        except Exception as exc:
+            emit_step_log(f"Note: Single-scene TTS skipped for Scene {idx + 1} ({exc})")
+
+    raise_if_cancelled()
+    scene_durs = _compute_scene_durations(plan, adir)
+    out_mp4 = os.path.join(cdir, sc["clip"])
+    emit_step_log(f"Rendering Scene {idx + 1}/{len(scenes)} ({sc['clip']} • {scene_durs[idx]}s) via {mode}...")
+    try:
+        engine_used = _render_single_scene_clip(plan, idx, mode, ar, keys, req.slug, cdir, scene_durs)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    cdur = round(ffprobe_duration(out_mp4), 2)
+    sc["clips_engine"] = engine_used
+    sc["clips_aspect"] = ar
+
+    sync_info = {}
+    synced_preview_url = ""
+    audio_url = ""
+    if os.path.exists(seg_mp3):
+        audio_url = f"/projects/{req.slug}/audio/seg_{idx}.mp3"
+        sync_name = f"_preview_synced_{idx + 1}.mp4"
+        sync_path = os.path.join(cdir, sync_name)
+        try:
+            sync_info = _build_synced_scene_preview(out_mp4, seg_mp3, sync_path)
+            synced_preview_url = f"/projects/{req.slug}/clips/{sync_name}"
+        except Exception as exc:
+            emit_step_log(f"Note: Synced preview mux skipped for Scene {idx + 1} ({exc})")
+            adur = ffprobe_duration(seg_mp3)
+            sync_info = {
+                "audio_duration": round(adur, 2),
+                "clip_duration": cdur,
+                "sync_delta_sec": round(cdur - adur, 2),
+                "fits_window": adur <= (cdur + 0.15),
+            }
+
+        voice_segment = {
+            "id": sc.get("id", idx + 1),
+            "clip": sc["clip"],
+            "audio_url": audio_url,
+            "audio_duration": sync_info.get("audio_duration", round(ffprobe_duration(seg_mp3), 2)),
+            "clip_duration": cdur,
+            "fits_window": bool(sync_info.get("fits_window", True)),
+        }
+        v_list = list(plan.get("voiceover_segments") or [])
+        replaced = False
+        for vi, existing_v in enumerate(v_list):
+            if existing_v.get("clip") == sc["clip"]:
+                v_list[vi] = voice_segment
+                replaced = True
+                break
+        if not replaced:
+            v_list.append(voice_segment)
+        plan["voiceover_segments"] = v_list
+
+    generated_count = sum(1 for s in scenes if os.path.exists(os.path.join(cdir, s["clip"])))
+    all_scenes_generated = len(scenes) > 0 and generated_count >= len(scenes)
+
+    plan["renderEngine"] = mode
+    plan["aspectRatio"] = ar
+    if all_scenes_generated or not plan.get("clips_engine"):
+        plan["clips_engine"] = engine_used
+        plan["clips_aspect"] = ar
+    with open(plan_path, "w") as f:
+        json.dump(plan, f, indent=2)
+
+    clip_info = {
+        "filename": sc["clip"],
+        "url": f"/projects/{req.slug}/clips/{sc['clip']}",
+        "duration": cdur,
+        "engine": engine_used,
+        "aspectRatio": ar,
+        "audio_url": audio_url,
+        "synced_preview_url": synced_preview_url,
+        "audio_duration": sync_info.get("audio_duration"),
+        "sync_delta_sec": sync_info.get("sync_delta_sec"),
+        "fits_window": sync_info.get("fits_window"),
+    }
+    res = {
+        "slug": req.slug,
+        "scene_index": idx,
+        "mode": mode,
+        "renderEngine": mode,
+        "aspectRatio": ar,
+        "clip": clip_info,
+        "voice_segment": voice_segment,
+        "generated_count": generated_count,
+        "total_scenes": len(scenes),
+        "all_scenes_generated": all_scenes_generated,
+    }
+    log_activity(x_user_token, "module4_visuals", f"generate_scene_{mode}", topic_or_context=f"{plan.get('topic', req.slug)} • Scene {idx + 1}", slug=req.slug, payload=res)
+    upsert_project_state(
+        x_user_token,
+        slug=req.slug,
+        title=plan.get("topic", req.slug),
+        status="working_on",
+        last_module="module4_visuals",
+        last_action=f"scene_{idx + 1}_{mode}",
     )
     return res
 

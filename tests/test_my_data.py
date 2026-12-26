@@ -35,12 +35,27 @@ class TestMyDataVault(unittest.TestCase):
             "mydataActivitiesWrap",
             "dashTemplatesGrid",
             "dashChannelPulseCard",
+            "globalSearchInput",
+            "btnNotifications",
+            "btnUserMenu",
+            "bentoPromptInput",
+            "bentoAnalyzerUrl",
+            "bentoQaDropzone",
+            "btnCollapseSidebar",
+            "btnDesktopSidebarToggle",
+            "studioInteractiveSpine",
+            "btnPauseActiveJob",
+            "btnAbortActiveJob",
+            "btnNewAutoVideo",
+            "btnAutoRunRest",
             "toggleAllMyData",
             "loadMyData",
         ):
             self.assertIn(marker, html)
         self.assertNotIn("Idea Queue", html)
-        self.assertIn(">Pipeline<", html)
+        self.assertIn(">Auto Pipeline<", html)
+        self.assertIn("Studio Editor", html)
+        self.assertIn('value="manual"', html)
 
 
 if __name__ == "__main__":

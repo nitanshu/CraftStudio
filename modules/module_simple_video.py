@@ -36,6 +36,7 @@ class SimpleGenerateReq(BaseModel):
     topic: str
     content: str = ""
     angle: str = ""
+    engine: str = "explainroo"
     theme: str = "studio"
     aspectRatio: str = "16:9"
     voice: str = "af_heart"
@@ -47,12 +48,101 @@ class SimpleGenerateReq(BaseModel):
     custom_scenes_js: Optional[str] = None
 
 
+_KOKORO_TO_EDGE_VOICE = {
+    "af_heart": "en-US-AriaNeural",
+    "af_bella": "en-US-AriaNeural",
+    "af_nova": "en-US-JennyNeural",
+    "bf_emma": "en-GB-SoniaNeural",
+    "am_michael": "en-US-AndrewNeural",
+    "am_fenrir": "en-US-ChristopherNeural",
+    "bm_george": "en-GB-RyanNeural",
+}
+
+
+def _run_craft_engine_simple(
+    req: SimpleGenerateReq,
+    slug: str,
+    token: str,
+    log_cb=None,
+) -> dict[str, Any]:
+    """Run CraftStudio 4-stage pipeline for non-Explainroo engines inside Simple YouTube Video."""
+    from core.config import PROJECTS_DIR, ffprobe_duration
+    from core.schemas import GenerateVisualsReq, RenderReq, ScriptReq, VoiceReq
+    from engines import normalize_render_engine
+    from modules.module3_script import _run_module3_script
+    from modules.module4_visuals import _run_module4_generate
+    from modules.module5_voiceover import _run_module5_voiceover
+    from modules.module6_render import _run_module6_render
+
+    eng = normalize_render_engine(req.engine)
+    ar = "9:16" if (req.aspectRatio or "").strip() == "9:16" else "16:9"
+    edge_voice = _KOKORO_TO_EDGE_VOICE.get(req.voice, req.voice if "Neural" in (req.voice or "") else "en-US-AndrewNeural")
+    mins = max(1, min(3, round((req.target_seconds or 60) / 60)))
+
+    if log_cb:
+        log_cb(f"Generating script & storyboard via {eng}...", 15)
+    plan = _run_module3_script(
+        ScriptReq(
+            context=req.angle or "Explainer",
+            topic=req.topic,
+            gap_angle=req.angle or "",
+            target_minutes=mins,
+            source_notes=req.content or "",
+        ),
+        x_user_token=token,
+    )
+    actual_slug = plan.get("slug") or slug
+    scenes = plan.get("scenes") or []
+
+    if log_cb:
+        log_cb(f"Synthesizing synced voiceover ({edge_voice})...", 35)
+    _run_module5_voiceover(
+        VoiceReq(slug=actual_slug, voice=edge_voice, scenes=scenes),
+        x_user_token=token,
+    )
+
+    if eng != "hyperframes":
+        if log_cb:
+            log_cb(f"Rendering {len(scenes)} scene visuals with {eng}...", 55)
+        _run_module4_generate(
+            GenerateVisualsReq(slug=actual_slug, renderEngine=eng, aspectRatio=ar, mode=eng),
+            x_user_token=token,
+        )
+
+    if log_cb:
+        log_cb(f"Mastering final {ar} video via {eng}...", 82)
+    render_res = _run_module6_render(
+        RenderReq(slug=actual_slug, renderEngine=eng, aspectRatio=ar, master_audio=True, use_bgm=True),
+        x_user_token=token,
+    )
+    vurl = render_res.get("youtube_url") or render_res.get("reels_url") or ""
+    out_file = os.path.join(PROJECTS_DIR, actual_slug, os.path.basename(vurl)) if vurl else ""
+    dur = round(ffprobe_duration(out_file), 2) if out_file and os.path.exists(out_file) else float(render_res.get("duration") or 0)
+    w, h = (1080, 1920) if ar == "9:16" else (1920, 1080)
+    return {
+        "slug": actual_slug,
+        "topic": req.topic,
+        "engine": eng,
+        "theme": req.theme,
+        "aspectRatio": ar,
+        "width": w,
+        "height": h,
+        "voice": edge_voice,
+        "duration": dur,
+        "video_url": vurl,
+        "stills": [],
+        "verify": {"ok": True, "issues": []},
+    }
+
+
 @router.get("/api/simple-video/options")
 def get_simple_video_options():
     return {
         "ready": os.path.exists(EXPLAINROO_BIN),
+        "engines": ["explainroo", "comfyui_wan22", "hyperframes", "revideo", "inhouse_animated"],
         "looks": list(EXPLAINROO_LOOKS),
         "voices": list(EXPLAINROO_VOICES),
+        "default_engine": "explainroo",
         "default_theme": "studio",
         "default_aspect": "16:9",
         "default_voice": "af_heart",
@@ -85,24 +175,29 @@ def generate_simple_video(req: SimpleGenerateReq, x_user_token: Optional[str] = 
     if not topic:
         raise HTTPException(400, "Topic is required.")
     slug = (req.slug or "").strip() or slugify(topic)
+    eng = (req.engine or "explainroo").strip().lower()
     try:
-        res = generate_explainroo_video(
-            slug=slug,
-            topic=topic,
-            content=req.content,
-            angle=req.angle,
-            theme=req.theme,
-            aspect_ratio=req.aspectRatio,
-            voice=req.voice,
-            target_seconds=req.target_seconds,
-            quality=req.quality,
-            watermark=req.watermark,
-            custom_script_md=req.custom_script_md,
-            custom_scenes_js=req.custom_scenes_js,
-            token=x_user_token,
-        )
+        if eng != "explainroo":
+            res = _run_craft_engine_simple(req, slug=slug, token=x_user_token or "default")
+        else:
+            res = generate_explainroo_video(
+                slug=slug,
+                topic=topic,
+                content=req.content,
+                angle=req.angle,
+                theme=req.theme,
+                aspect_ratio=req.aspectRatio,
+                voice=req.voice,
+                target_seconds=req.target_seconds,
+                quality=req.quality,
+                watermark=req.watermark,
+                custom_script_md=req.custom_script_md,
+                custom_scenes_js=req.custom_scenes_js,
+                token=x_user_token,
+            )
+            res["engine"] = "explainroo"
     except Exception as exc:
-        raise HTTPException(500, f"Explainroo video generation failed: {exc}")
+        raise HTTPException(500, f"Video generation ({eng}) failed: {exc}")
 
     log_activity(
         x_user_token,
@@ -124,15 +219,17 @@ def start_simple_video_run(req: SimpleGenerateReq, x_user_token: Optional[str] =
     run_id = uuid.uuid4().hex[:10]
     tok = x_user_token or "default"
 
+    eng = (req.engine or "explainroo").strip().lower()
     with _SIMPLE_LOCK:
         _SIMPLE_RUNS[run_id] = {
             "run_id": run_id,
             "slug": slug,
             "topic": topic,
+            "engine": eng,
             "status": "running",
             "progress_pct": 5,
-            "stage": "Queuing Explainroo render pipeline...",
-            "logs": [{"ts": time.strftime("%H:%M:%S"), "msg": f"Started Simple Video run #{run_id} for '{topic}' ({req.theme}, {req.aspectRatio})"}],
+            "stage": f"Queuing {eng} render pipeline...",
+            "logs": [{"ts": time.strftime("%H:%M:%S"), "msg": f"Started Simple Video run #{run_id} for '{topic}' ({eng}, {req.theme}, {req.aspectRatio})"}],
             "result": None,
             "error": None,
         }
@@ -155,22 +252,26 @@ def start_simple_video_run(req: SimpleGenerateReq, x_user_token: Optional[str] =
         register_task(tkey)
         set_current_task(tkey)
         try:
-            res = generate_explainroo_video(
-                slug=slug,
-                topic=topic,
-                content=req.content,
-                angle=req.angle,
-                theme=req.theme,
-                aspect_ratio=req.aspectRatio,
-                voice=req.voice,
-                target_seconds=req.target_seconds,
-                quality=req.quality,
-                watermark=req.watermark,
-                custom_script_md=req.custom_script_md,
-                custom_scenes_js=req.custom_scenes_js,
-                token=tok,
-                log_cb=_on_log,
-            )
+            if eng != "explainroo":
+                res = _run_craft_engine_simple(req, slug=slug, token=tok, log_cb=_on_log)
+            else:
+                res = generate_explainroo_video(
+                    slug=slug,
+                    topic=topic,
+                    content=req.content,
+                    angle=req.angle,
+                    theme=req.theme,
+                    aspect_ratio=req.aspectRatio,
+                    voice=req.voice,
+                    target_seconds=req.target_seconds,
+                    quality=req.quality,
+                    watermark=req.watermark,
+                    custom_script_md=req.custom_script_md,
+                    custom_scenes_js=req.custom_scenes_js,
+                    token=tok,
+                    log_cb=_on_log,
+                )
+                res["engine"] = "explainroo"
             if is_cancelled(tkey):
                 raise TaskCancelledError("Simple Video generation cancelled by user.")
             log_activity(

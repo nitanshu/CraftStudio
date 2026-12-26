@@ -377,7 +377,7 @@ def _build_recreation_blueprint(
 
     if is_flat or uses_3d is False:
         rec_engine = "explainroo"
-    elif raw_eng in ("explainroo", "hyperframes", "revideo", "inhouse_animated"):
+    elif raw_eng in ("explainroo", "hyperframes", "revideo", "comfyui_wan22", "inhouse_animated"):
         rec_engine = raw_eng
     else:
         rec_engine = "hyperframes"

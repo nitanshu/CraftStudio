@@ -86,6 +86,86 @@ class TestBackgroundAutomationJobs(unittest.TestCase):
         self.assertEqual(ok_job["result"]["video_fixed"], "/projects/job_test_slug/fixed.mp4")
         self.assertEqual(ok_job["result"]["seo"]["titles"][0]["title"], "How Kafka Scales")
 
+    def test_job_retry_resumes_from_failed_step_in_place(self):
+        tok = "e2e_jobs_retry_tok"
+        h = {"X-User-Token": tok}
+        script_calls = [0]
+
+        def fake_script(*a, **kw):
+            script_calls[0] += 1
+            return {
+                "slug": "job_retry_slug",
+                "scenes": [{"clip": "1.mp4", "scene_title": "Intro", "narration": "hello world", "visual_prompt": "diagram"}],
+                "retention": {"overall_retention_score": 89},
+            }
+
+        with patch.object(module_jobs, "module3_script", side_effect=fake_script), \
+             patch.object(module_jobs, "module4_generate", side_effect=RuntimeError("Visual engine crashed")):
+            r_q = client.post("/api/jobs/automate", headers=h, json={"topic": "Retry Resume Test", "target_minutes": 1, "platform": "youtube"})
+            self.assertEqual(r_q.status_code, 200)
+            jid = r_q.json()["job"]["id"]
+            job = {}
+            for _ in range(30):
+                job = client.get(f"/api/jobs/{jid}", headers=h).json()
+                if job["status"] in ("completed", "failed"):
+                    break
+                time.sleep(0.1)
+
+        self.assertEqual(job["status"], "failed")
+        self.assertEqual(job["failed_step"], "visuals")
+        self.assertEqual(script_calls[0], 1)
+
+        # Retry with default resume=True -> MUST NOT re-run module3_script, MUST complete in-place
+        with patch.object(module_jobs, "module3_script", side_effect=fake_script), \
+             patch.object(module_jobs, "module4_generate", return_value={"renderEngine": "hyperframes", "clips": [{"filename": "1.mp4", "duration": 6.0}]}), \
+             patch.object(module_jobs, "module5_voiceover", return_value={"segments": [{"clip": "1.mp4", "audio_duration": 4.2, "clip_duration": 6.0, "fits_window": True}]}), \
+             patch.object(module_jobs, "module6_render", return_value={"video_16x9": "/projects/job_retry_slug/v16.mp4", "video_9x16": "", "duration": 6.0}), \
+             patch.object(module_jobs, "module7_critic", return_value={"passed": True, "levels": [], "issues": [], "planned_fixes": []}), \
+             patch.object(module_jobs, "suggest_video_metadata", return_value={"detected_topic": "Retry Resume", "titles": [{"style": "SEO", "title": "Retry Works"}], "youtube_description": "d", "youtube_tags": "t", "instagram_caption": "ig"}), \
+             patch.object(module_jobs, "generate_3_thumbnails", return_value={"thumbnails": [{"id": 1, "name": "T1", "url": "/projects/job_retry_slug/t1.png"}]}):
+            r_retry = client.post(f"/api/jobs/{jid}/retry", headers=h, json={})
+            self.assertEqual(r_retry.status_code, 200, r_retry.text)
+            rb = r_retry.json()
+            self.assertTrue(rb["in_place"])
+            self.assertEqual(rb["resumed_from"], "visuals")
+
+            done_job = {}
+            for _ in range(30):
+                done_job = client.get(f"/api/jobs/{jid}", headers=h).json()
+                if done_job["status"] in ("completed", "failed"):
+                    break
+                time.sleep(0.1)
+
+        self.assertEqual(script_calls[0], 1, "Retry from failed step must not re-run completed script stage")
+        self.assertEqual(done_job["status"], "completed")
+        self.assertEqual(done_job["failed_step"], "")
+        self.assertTrue(all(s["status"] == "done" for s in done_job["steps"]))
+        self.assertEqual(done_job["result"]["video_16x9"], "/projects/job_retry_slug/v16.mp4")
+
+        # Explicit resume=False spawns a brand-new job
+        with patch.object(module_jobs, "module3_script", side_effect=fake_script), \
+             patch.object(module_jobs, "module4_generate", return_value={"renderEngine": "hyperframes", "clips": [{"filename": "1.mp4", "duration": 6.0}]}), \
+             patch.object(module_jobs, "module5_voiceover", return_value={"segments": []}), \
+             patch.object(module_jobs, "module6_render", return_value={"video_16x9": "/projects/job_retry_slug/v16.mp4", "duration": 6.0}), \
+             patch.object(module_jobs, "module7_critic", return_value={"passed": True, "levels": [], "issues": [], "planned_fixes": []}), \
+             patch.object(module_jobs, "suggest_video_metadata", return_value={"detected_topic": "Retry", "titles": [], "youtube_description": "", "youtube_tags": "", "instagram_caption": ""}), \
+             patch.object(module_jobs, "generate_3_thumbnails", return_value={"thumbnails": []}):
+            r_full = client.post(f"/api/jobs/{jid}/retry", headers=h, json={"resume": False})
+            self.assertEqual(r_full.status_code, 200)
+            self.assertFalse(r_full.json()["in_place"])
+            self.assertNotEqual(r_full.json()["job"]["id"], jid)
+            new_id = r_full.json()["job"]["id"]
+            for _ in range(30):
+                st = client.get(f"/api/jobs/{new_id}", headers=h).json()
+                if st["status"] in ("completed", "failed"):
+                    break
+                time.sleep(0.1)
+        self.assertEqual(script_calls[0], 2)
+
+        # Explicit invalid step returns 400
+        bad = client.post(f"/api/jobs/{jid}/retry", headers=h, json={"from_step": "bogus_step", "resume": True})
+        self.assertEqual(bad.status_code, 400)
+
 
 class TestRapidToolsAndAnalyzer(unittest.TestCase):
     def test_rapid_media_tools(self):

@@ -54,6 +54,23 @@ class AutomateJobReq(BaseModel):
     template_id: Optional[str] = None
 
 
+class RetryJobReq(BaseModel):
+    from_step: Optional[str] = None
+    resume: bool = True
+
+
+_STAGE_KEYS = [k for k, _ in PIPELINE_STAGES]
+
+
+def _stage_index(step_key: Optional[str]) -> int:
+    if not step_key:
+        return 0
+    key = str(step_key).strip().lower()
+    if key in _STAGE_KEYS:
+        return _STAGE_KEYS.index(key)
+    raise HTTPException(400, f"Invalid pipeline step '{step_key}'. Valid steps: {', '.join(_STAGE_KEYS)}")
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -79,12 +96,76 @@ def _initial_steps() -> list:
     ]
 
 
-def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
-    steps = _initial_steps()
-    slug = ""
+def _merge_resume_steps(old_steps: list, start_idx: int) -> list:
+    """Keep completed steps before start_idx intact and reset start_idx..end to pending."""
+    merged = _initial_steps()
+    by_key = {str(s.get("key") or ""): s for s in (old_steps or []) if isinstance(s, dict)}
+    for idx in range(len(merged)):
+        key = merged[idx]["key"]
+        if idx < start_idx and key in by_key and by_key[key].get("status") == "done":
+            prev = by_key[key]
+            merged[idx] = {
+                "key": key,
+                "label": merged[idx]["label"],
+                "status": "done",
+                "detail": prev.get("detail") or "Completed",
+                "error": "",
+                "logs": list(prev.get("logs") or []),
+                "trace": dict(prev.get("trace") or {}),
+                "started_at": prev.get("started_at") or "",
+                "finished_at": prev.get("finished_at") or "",
+            }
+        else:
+            merged[idx]["detail"] = "Queued for retry"
+    return merged
+
+
+def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Optional[dict] = None) -> None:
+    import os
+    from core.config import ffprobe_duration
+    from core.db import get_user_keys, recover_project_plan
+    from core.media_accel import detect_video_encoder
+
+    start_idx = int((resume_state or {}).get("start_idx") or 0)
+    steps = _merge_resume_steps((resume_state or {}).get("steps") or [], start_idx) if resume_state else _initial_steps()
+    slug = str((resume_state or {}).get("slug") or "").strip()
+    result: dict = dict((resume_state or {}).get("result") or {})
     plan = None
-    result: dict = {}
-    active_idx = [0]
+    active_idx = [start_idx]
+
+    if start_idx > 0:
+        if slug:
+            plan = recover_project_plan(slug, token, PROJECTS_DIR)
+        if not plan and slug:
+            scenes_prev = ((steps[0].get("trace") or {}).get("scenes_preview")) or []
+            if scenes_prev:
+                plan = {
+                    "slug": slug,
+                    "topic": req_data["topic"],
+                    "scenes": [
+                        {
+                            "id": i + 1,
+                            "clip": s.get("clip") or f"{i + 1}.mp4",
+                            "scene_title": s.get("title") or f"Scene {i + 1}",
+                            "narration": s.get("narration") or "",
+                            "visual_prompt": s.get("visual_prompt") or "",
+                        }
+                        for i, s in enumerate(scenes_prev)
+                    ],
+                }
+        if not slug or not plan:
+            # Cannot safely resume mid-pipeline without project slug & plan; fall back to step 0
+            start_idx = 0
+            steps = _initial_steps()
+            result = {}
+            slug = ""
+            active_idx[0] = 0
+        else:
+            result["slug"] = slug
+            result["scene_count"] = len(plan.get("scenes") or []) or result.get("scene_count") or 0
+            steps[start_idx].setdefault("logs", []).append(
+                f"[{_hms()}] ↻ Resuming pipeline from step '{PIPELINE_STAGES[start_idx][0]}' (preserving {start_idx} completed step(s))"
+            )
 
     def _log(idx: int, msg: str) -> None:
         steps[idx].setdefault("logs", []).append(f"[{_hms()}] {msg}")
@@ -127,9 +208,6 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
     set_current_task(task_key)
     set_step_logger(_stream_log)
     try:
-        from core.db import get_user_keys
-        from core.media_accel import detect_video_encoder
-
         ukeys = get_user_keys(token)
         llm_route = (
             f"Local-First Ollama ({ukeys.get('ollama_model') or 'qwen2.5:7b'}) → Gemini 2.5 Flash fallback"
@@ -143,233 +221,241 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict) -> None:
         vis_ar = "9:16" if target_ar == "9:16" else "16:9"
 
         # STEP 1: Script & Prompts (or use pre-seeded exact script/scenes from Video Analyzer)
-        if req_data.get("preseeded_slug"):
-            import json
-            import os
-            from core.db import recover_project_plan
-
-            slug = str(req_data["preseeded_slug"]).strip()
-            plan = recover_project_plan(slug, token, PROJECTS_DIR)
-            if not plan or not plan.get("scenes"):
-                raise RuntimeError(f"Pre-seeded script plan not found for '{slug}'.")
-            result["slug"] = slug
-            result["scene_count"] = len(plan.get("scenes") or [])
-            ret_score = (plan.get("retention") or {}).get("overall_retention_score")
-            _mark(0, "running", "Using analyzed blueprint script & diagram scenes...", f"Loaded pre-seeded plan.json -> projects/{slug}/plan.json")
-            _sync("script", "running")
-            for sc in (plan.get("scenes") or [])[:6]:
-                _log(0, f"  {sc.get('clip')}: \"{sc.get('scene_title') or 'Scene'}\" — {(sc.get('narration') or '')[:90]}")
-            steps[0]["trace"] = {
-                "llm_routing": "Video Analyzer Recreation Blueprint",
-                "plan_path": f"projects/{slug}/plan.json",
-                "header_title": plan.get("header_title", ""),
-                "header_badge": plan.get("header_badge", ""),
-                "retention_score": ret_score,
-                "scenes_preview": [
-                    {
-                        "clip": s.get("clip"),
-                        "title": s.get("scene_title"),
-                        "narration": s.get("narration"),
-                        "visual_prompt": s.get("visual_prompt"),
-                    }
-                    for s in (plan.get("scenes") or [])
-                ],
-            }
-            _mark(0, "done", f"Loaded {result['scene_count']} analyzed scenes")
-        else:
-            _mark(0, "running", "Synthesizing script & retention check...", f"Routing: {llm_route}")
-            _log(0, f"Topic: '{req_data['topic']}' • Angle: '{req_data['angle']}' • Target: {req_data['target_minutes']} min (~{req_data['target_minutes']*6} × 10s scenes)")
-            _sync("script", "running")
-            plan = module3_script(
-                ScriptReq(
-                    context=req_data["angle"],
-                    topic=req_data["topic"],
-                    gap_angle=req_data["angle"],
-                    target_minutes=req_data["target_minutes"],
-                    template_id=req_data.get("template_id"),
-                ),
-                x_user_token=token,
-            )
-            slug = plan.get("slug", "")
-            result["slug"] = slug
-            result["scene_count"] = len(plan.get("scenes") or [])
-            ret_score = (plan.get("retention") or {}).get("overall_retention_score")
-            hold_pct = (plan.get("retention") or {}).get("predicted_3s_hold_pct")
-            _log(0, f"Saved plan.json -> projects/{slug}/plan.json ({result['scene_count']} scenes)")
-            _log(0, f"Retention Simulator: {ret_score}/100 • 3s Hold: {hold_pct}%")
-            for sc in (plan.get("scenes") or [])[:6]:
-                _log(0, f"  {sc.get('clip')}: \"{sc.get('scene_title') or 'Scene'}\" — {(sc.get('narration') or '')[:90]}")
-            steps[0]["trace"] = {
-                "llm_routing": llm_route,
-                "plan_path": f"projects/{slug}/plan.json",
-                "header_title": plan.get("header_title", ""),
-                "header_badge": plan.get("header_badge", ""),
-                "retention_score": ret_score,
-                "scenes_preview": [
-                    {
-                        "clip": s.get("clip"),
-                        "title": s.get("scene_title"),
-                        "narration": s.get("narration"),
-                        "visual_prompt": s.get("visual_prompt"),
-                    }
-                    for s in (plan.get("scenes") or [])
-                ],
-            }
-            _mark(0, "done", f"Saved {result['scene_count']} scenes" + (f" • Retention {ret_score}/100" if ret_score is not None else ""))
+        if start_idx <= 0:
+            if req_data.get("preseeded_slug"):
+                slug = str(req_data["preseeded_slug"]).strip()
+                plan = recover_project_plan(slug, token, PROJECTS_DIR)
+                if not plan or not plan.get("scenes"):
+                    raise RuntimeError(f"Pre-seeded script plan not found for '{slug}'.")
+                result["slug"] = slug
+                result["scene_count"] = len(plan.get("scenes") or [])
+                ret_score = (plan.get("retention") or {}).get("overall_retention_score")
+                _mark(0, "running", "Using analyzed blueprint script & diagram scenes...", f"Loaded pre-seeded plan.json -> projects/{slug}/plan.json")
+                _sync("script", "running")
+                for sc in (plan.get("scenes") or [])[:6]:
+                    _log(0, f"  {sc.get('clip')}: \"{sc.get('scene_title') or 'Scene'}\" — {(sc.get('narration') or '')[:90]}")
+                steps[0]["trace"] = {
+                    "llm_routing": "Video Analyzer Recreation Blueprint",
+                    "plan_path": f"projects/{slug}/plan.json",
+                    "header_title": plan.get("header_title", ""),
+                    "header_badge": plan.get("header_badge", ""),
+                    "retention_score": ret_score,
+                    "scenes_preview": [
+                        {
+                            "clip": s.get("clip"),
+                            "title": s.get("scene_title"),
+                            "narration": s.get("narration"),
+                            "visual_prompt": s.get("visual_prompt"),
+                        }
+                        for s in (plan.get("scenes") or [])
+                    ],
+                }
+                _mark(0, "done", f"Loaded {result['scene_count']} analyzed scenes")
+            else:
+                _mark(0, "running", "Synthesizing script & retention check...", f"Routing: {llm_route}")
+                _log(0, f"Topic: '{req_data['topic']}' • Angle: '{req_data['angle']}' • Target: {req_data['target_minutes']} min (~{req_data['target_minutes']*6} × 10s scenes)")
+                _sync("script", "running")
+                plan = module3_script(
+                    ScriptReq(
+                        context=req_data["angle"],
+                        topic=req_data["topic"],
+                        gap_angle=req_data["angle"],
+                        target_minutes=req_data["target_minutes"],
+                        template_id=req_data.get("template_id"),
+                    ),
+                    x_user_token=token,
+                )
+                slug = plan.get("slug", "")
+                result["slug"] = slug
+                result["scene_count"] = len(plan.get("scenes") or [])
+                ret_score = (plan.get("retention") or {}).get("overall_retention_score")
+                hold_pct = (plan.get("retention") or {}).get("predicted_3s_hold_pct")
+                _log(0, f"Saved plan.json -> projects/{slug}/plan.json ({result['scene_count']} scenes)")
+                _log(0, f"Retention Simulator: {ret_score}/100 • 3s Hold: {hold_pct}%")
+                for sc in (plan.get("scenes") or [])[:6]:
+                    _log(0, f"  {sc.get('clip')}: \"{sc.get('scene_title') or 'Scene'}\" — {(sc.get('narration') or '')[:90]}")
+                steps[0]["trace"] = {
+                    "llm_routing": llm_route,
+                    "plan_path": f"projects/{slug}/plan.json",
+                    "header_title": plan.get("header_title", ""),
+                    "header_badge": plan.get("header_badge", ""),
+                    "retention_score": ret_score,
+                    "scenes_preview": [
+                        {
+                            "clip": s.get("clip"),
+                            "title": s.get("scene_title"),
+                            "narration": s.get("narration"),
+                            "visual_prompt": s.get("visual_prompt"),
+                        }
+                        for s in (plan.get("scenes") or [])
+                    ],
+                }
+                _mark(0, "done", f"Saved {result['scene_count']} scenes" + (f" • Retention {ret_score}/100" if ret_score is not None else ""))
 
         # STEP 2: 3D & Stock Visuals
-        vis_mode = "hyperframes_unified" if eng_mode == "hyperframes" else eng_mode
-        _mark(1, "running", f"Preparing {result['scene_count']} beats ({eng_mode})...", f"Visual engine selected: {eng_mode} ({vis_ar})")
-        if eng_mode == "hyperframes":
-            _log(1, f"Preparing {result['scene_count']} ByteByteGo 2D vector HyperFrames (#212121) storyboard beats for audio-first unified render...")
-        else:
-            _log(1, f"Rendering {result['scene_count']} scenes via {eng_mode}...")
-        _sync("visuals", "running")
-        vis = module4_generate(GenerateVisualsReq(slug=slug, renderEngine=eng_mode, aspectRatio=vis_ar, mode=vis_mode), x_user_token=token)
-        clips = vis.get("clips") or []
-        for c in clips[:12]:
-            _log(1, f"Saved {c.get('filename')} ({c.get('duration')}s) -> {c.get('url')}")
-        steps[1]["trace"] = {
-            "engine": vis.get("renderEngine", vis.get("mode", eng_mode)),
-            "clips": clips,
-        }
-        _mark(1, "done", f"Prepared {len(clips)} beats ({vis.get('renderEngine', eng_mode)})" if eng_mode == "hyperframes" else f"Saved {len(clips)} clips ({vis.get('renderEngine', eng_mode)})")
+        if start_idx <= 1:
+            vis_mode = "hyperframes_unified" if eng_mode == "hyperframes" else eng_mode
+            _mark(1, "running", f"Preparing {result['scene_count']} beats ({eng_mode})...", f"Visual engine selected: {eng_mode} ({vis_ar})")
+            if eng_mode == "hyperframes":
+                _log(1, f"Preparing {result['scene_count']} ByteByteGo 2D vector HyperFrames (#212121) storyboard beats for audio-first unified render...")
+            else:
+                _log(1, f"Rendering {result['scene_count']} scenes via {eng_mode}...")
+            _sync("visuals", "running")
+            vis = module4_generate(GenerateVisualsReq(slug=slug, renderEngine=eng_mode, aspectRatio=vis_ar, mode=vis_mode), x_user_token=token)
+            clips = vis.get("clips") or []
+            for c in clips[:12]:
+                _log(1, f"Saved {c.get('filename')} ({c.get('duration')}s) -> {c.get('url')}")
+            steps[1]["trace"] = {
+                "engine": vis.get("renderEngine", vis.get("mode", eng_mode)),
+                "clips": clips,
+            }
+            _mark(1, "done", f"Prepared {len(clips)} beats ({vis.get('renderEngine', eng_mode)})" if eng_mode == "hyperframes" else f"Saved {len(clips)} clips ({vis.get('renderEngine', eng_mode)})")
 
         # STEP 3: Voiceover Sync (or preserve extracted reference audio tracks)
-        import os
-        from core.config import ffprobe_duration
-
-        segs = []
-        audio_dir = os.path.join(PROJECTS_DIR, slug, "audio")
-        all_preserved = bool(
-            req_data.get("preserve_existing_audio")
-            and all(os.path.exists(os.path.join(audio_dir, f"seg_{i}.mp3")) for i in range(len(plan.get("scenes") or [])))
-        )
-        if all_preserved:
-            _mark(2, "running", "Using extracted reference audio tracks...", "Preserving reference audio segments matched to each scene")
-            _sync("voiceover", "running")
-            for idx, sc in enumerate(plan.get("scenes") or []):
-                mp3_p = os.path.join(audio_dir, f"seg_{idx}.mp3")
-                adur = round(ffprobe_duration(mp3_p), 2)
-                segs.append({"clip": sc.get("clip", f"{idx + 1}.mp3"), "audio_duration": adur, "clip_duration": adur + 0.5, "fits_window": True, "audio_url": f"/projects/{slug}/audio/seg_{idx}.mp3"})
-            steps[2]["trace"] = {"voice": "reference_audio", "segments": segs}
-            _mark(2, "done", f"Preserved {len(segs)} reference audio tracks")
-        else:
-            _mark(2, "running", f"Synthesizing Edge-TTS ({req_data['voice']})...", f"TTS Engine: edge-tts ({req_data['voice']}) + Spoken-Only Pronunciation Lexicon")
-            _sync("voiceover", "running")
-            vo = module5_voiceover(
-                VoiceReq(slug=slug, voice=req_data["voice"], scenes=plan.get("scenes") or []),
-                x_user_token=token,
+        if start_idx <= 2:
+            segs = []
+            audio_dir = os.path.join(PROJECTS_DIR, slug, "audio")
+            all_preserved = bool(
+                req_data.get("preserve_existing_audio")
+                and all(os.path.exists(os.path.join(audio_dir, f"seg_{i}.mp3")) for i in range(len((plan or {}).get("scenes") or [])))
             )
-            segs = vo.get("segments") or []
-            for s in segs[:12]:
-                sync_flag = "fits window" if s.get("fits_window") else "will atempo-fit"
-                _log(2, f"{s.get('clip')}: {s.get('audio_duration')}s audio vs {s.get('clip_duration')}s clip ({sync_flag}) -> {s.get('audio_url')}")
-            steps[2]["trace"] = {
-                "voice": req_data["voice"],
-                "segments": segs,
-            }
-            _mark(2, "done", f"Saved {len(segs)} synced voice tracks")
+            if all_preserved:
+                _mark(2, "running", "Using extracted reference audio tracks...", "Preserving reference audio segments matched to each scene")
+                _sync("voiceover", "running")
+                for idx, sc in enumerate((plan or {}).get("scenes") or []):
+                    mp3_p = os.path.join(audio_dir, f"seg_{idx}.mp3")
+                    adur = round(ffprobe_duration(mp3_p), 2)
+                    segs.append({"clip": sc.get("clip", f"{idx + 1}.mp3"), "audio_duration": adur, "clip_duration": adur + 0.5, "fits_window": True, "audio_url": f"/projects/{slug}/audio/seg_{idx}.mp3"})
+                steps[2]["trace"] = {"voice": "reference_audio", "segments": segs}
+                _mark(2, "done", f"Preserved {len(segs)} reference audio tracks")
+            else:
+                _mark(2, "running", f"Synthesizing Edge-TTS ({req_data['voice']})...", f"TTS Engine: edge-tts ({req_data['voice']}) + Spoken-Only Pronunciation Lexicon")
+                _sync("voiceover", "running")
+                vo = module5_voiceover(
+                    VoiceReq(slug=slug, voice=req_data["voice"], scenes=(plan or {}).get("scenes") or []),
+                    x_user_token=token,
+                )
+                segs = vo.get("segments") or []
+                for s in segs[:12]:
+                    sync_flag = "fits window" if s.get("fits_window") else "will atempo-fit"
+                    _log(2, f"{s.get('clip')}: {s.get('audio_duration')}s audio vs {s.get('clip_duration')}s clip ({sync_flag}) -> {s.get('audio_url')}")
+                steps[2]["trace"] = {
+                    "voice": req_data["voice"],
+                    "segments": segs,
+                }
+                _mark(2, "done", f"Saved {len(segs)} synced voice tracks")
 
         # STEP 4: Render 16:9 / 9:16
-        enc_info = detect_video_encoder()
-        render_audio_desc = "ByteByteGo 2D vector HyperFrames (#212121) • audio-first timing.json • -16 LUFS loudnorm" if eng_mode == "hyperframes" else f"Engine: {eng_mode} ({target_ar}) • Audio: -14 LUFS loudnorm + BGM ducking"
-        _mark(3, "running", f"Rendering {target_ar} MP4 ({eng_mode})...", render_audio_desc)
-        _sync("render", "running")
-        ren = module6_render(RenderReq(slug=slug, renderEngine=eng_mode, aspectRatio=target_ar, master_audio=True, use_bgm=True), x_user_token=token)
-        result["video_16x9"] = ren.get("video_16x9", "")
-        result["video_9x16"] = ren.get("video_9x16", "")
-        result["video_review"] = ren.get("video_review") or {}
-        _log(3, f"Saved 16:9 YouTube -> {result['video_16x9']} (duration: {ren.get('duration')}s)")
-        _log(3, f"Saved 9:16 Reels -> {result['video_9x16']}")
-        vr = result["video_review"]
-        if vr:
-            _log(3, f"Visual Review: score={vr.get('score')}/100, avg_scene={vr.get('avg_seconds_per_scene')}s, diversity={vr.get('visual_diversity_pct')}%")
-            for iss in (vr.get("issues") or []):
-                _log(3, f"  ⚠ Review flag: {iss}")
-        steps[3]["trace"] = {
-            "encoder": enc_info,
-            "audio_mastered": ren.get("audio_mastered"),
-            "bgm_ducked": ren.get("bgm_ducked"),
-            "video_16x9": result["video_16x9"],
-            "video_9x16": result["video_9x16"],
-        }
-        _mark(3, "done", f"Saved {target_ar} ({ren.get('duration', '')}s)")
+        if start_idx <= 3:
+            enc_info = detect_video_encoder()
+            render_audio_desc = "ByteByteGo 2D vector HyperFrames (#212121) • audio-first timing.json • -16 LUFS loudnorm" if eng_mode == "hyperframes" else f"Engine: {eng_mode} ({target_ar}) • Audio: -14 LUFS loudnorm + BGM ducking"
+            _mark(3, "running", f"Rendering {target_ar} MP4 ({eng_mode})...", render_audio_desc)
+            _sync("render", "running")
+            ren = module6_render(RenderReq(slug=slug, renderEngine=eng_mode, aspectRatio=target_ar, master_audio=True, use_bgm=True), x_user_token=token)
+            result["video_16x9"] = ren.get("video_16x9", "")
+            result["video_9x16"] = ren.get("video_9x16", "")
+            result["video_review"] = ren.get("video_review") or {}
+            _log(3, f"Saved 16:9 YouTube -> {result['video_16x9']} (duration: {ren.get('duration')}s)")
+            _log(3, f"Saved 9:16 Reels -> {result['video_9x16']}")
+            vr = result["video_review"]
+            if vr:
+                _log(3, f"Visual Review: score={vr.get('score')}/100, avg_scene={vr.get('avg_seconds_per_scene')}s, diversity={vr.get('visual_diversity_pct')}%")
+                for iss in (vr.get("issues") or []):
+                    _log(3, f"  ⚠ Review flag: {iss}")
+            steps[3]["trace"] = {
+                "encoder": enc_info,
+                "audio_mastered": ren.get("audio_mastered"),
+                "bgm_ducked": ren.get("bgm_ducked"),
+                "video_16x9": result["video_16x9"],
+                "video_9x16": result["video_9x16"],
+            }
+            _mark(3, "done", f"Saved {target_ar} ({ren.get('duration', '')}s)")
 
         # STEP 5: Critic QA (list out all issues)
-        _mark(4, "running", "Running 4-level Critic inspection...", "Running FFmpeg blackdetect + silencedetect (-35dB >2.2s) + Terminology LLM audit + Motion vs Voice check")
-        _sync("critic", "running")
-        crit = module7_critic(RenderReq(slug=slug), x_user_token=token)
-        c_issues = crit.get("issues") or []
-        c_fixes = crit.get("planned_fixes") or []
-        result["critic"] = {
-            "passed": bool(crit.get("passed")),
-            "issues": c_issues,
-            "planned_fixes": c_fixes,
-            "levels": crit.get("levels") or [],
-        }
-        for lv in crit.get("levels") or []:
-            lv_status = "PASS" if lv.get("passed") else f"{len(lv.get('issues') or [])} issue(s)"
-            _log(4, f"{lv.get('name')}: {lv_status}")
-            for iss in lv.get("issues") or []:
-                _log(4, f"  • [{iss.get('type')}] {iss.get('detail')}")
-        steps[4]["trace"] = result["critic"]
-        _mark(4, "done", "Passed all 4 Critic levels" if crit.get("passed") else f"Listed {len(c_issues)} issue(s) for Fixer")
+        if start_idx <= 4:
+            _mark(4, "running", "Running 4-level Critic inspection...", "Running FFmpeg blackdetect + silencedetect (-35dB >2.2s) + Terminology LLM audit + Motion vs Voice check")
+            _sync("critic", "running")
+            crit = module7_critic(RenderReq(slug=slug), x_user_token=token)
+            c_issues = crit.get("issues") or []
+            c_fixes = crit.get("planned_fixes") or []
+            result["critic"] = {
+                "passed": bool(crit.get("passed")),
+                "issues": c_issues,
+                "planned_fixes": c_fixes,
+                "levels": crit.get("levels") or [],
+            }
+            for lv in crit.get("levels") or []:
+                lv_status = "PASS" if lv.get("passed") else f"{len(lv.get('issues') or [])} issue(s)"
+                _log(4, f"{lv.get('name')}: {lv_status}")
+                for iss in lv.get("issues") or []:
+                    _log(4, f"  • [{iss.get('type')}] {iss.get('detail')}")
+            steps[4]["trace"] = result["critic"]
+            _mark(4, "done", "Passed all 4 Critic levels" if crit.get("passed") else f"Listed {len(c_issues)} issue(s) for Fixer")
 
         # STEP 6: Auto Fixer
-        if c_issues:
-            _mark(5, "running", f"Applying {len(c_fixes)} QA fix(es)...", f"Executing LLM/FFmpeg Fixer patch on {len(c_issues)} issue(s): {'; '.join(c_fixes[:3])}")
-            _sync("fixer", "running")
-            fx = module7_fixer(FixerReq(slug=slug, issues=c_issues, add_branding=True), x_user_token=token)
-            result["video_fixed"] = fx.get("video_url", "")
-            fx_ren = fx.get("rendered") or {}
-            if fx_ren.get("video_16x9"):
-                result["video_16x9"] = fx_ren["video_16x9"]
-            if fx_ren.get("video_9x16"):
-                result["video_9x16"] = fx_ren["video_9x16"]
-            _log(5, f"Patched & saved updated video -> {result['video_fixed'] or result['video_16x9']}")
-            steps[5]["trace"] = {"planned_fixes": c_fixes, "video_fixed": result["video_fixed"]}
-            _mark(5, "done", f"Applied {len(c_fixes)} fix(es) & updated render")
-        else:
-            steps[5]["trace"] = {"skipped_reason": "Critic passed all 4 levels with 0 issues"}
-            _mark(5, "done", "Clean QA — no fixes needed", "Critic passed all 4 levels; skipped redundant re-encode")
+        if start_idx <= 5:
+            critic_data = result.get("critic") or steps[4].get("trace") or {}
+            c_issues = critic_data.get("issues") or []
+            c_fixes = critic_data.get("planned_fixes") or []
+            if c_issues:
+                _mark(5, "running", f"Applying {len(c_fixes)} QA fix(es)...", f"Executing LLM/FFmpeg Fixer patch on {len(c_issues)} issue(s): {'; '.join(c_fixes[:3])}")
+                _sync("fixer", "running")
+                fx = module7_fixer(FixerReq(slug=slug, issues=c_issues, add_branding=True), x_user_token=token)
+                result["video_fixed"] = fx.get("video_url", "")
+                fx_ren = fx.get("rendered") or {}
+                if fx_ren.get("video_16x9"):
+                    result["video_16x9"] = fx_ren["video_16x9"]
+                if fx_ren.get("video_9x16"):
+                    result["video_9x16"] = fx_ren["video_9x16"]
+                _log(5, f"Patched & saved updated video -> {result['video_fixed'] or result['video_16x9']}")
+                steps[5]["trace"] = {"planned_fixes": c_fixes, "video_fixed": result["video_fixed"]}
+                _mark(5, "done", f"Applied {len(c_fixes)} fix(es) & updated render")
+            else:
+                steps[5]["trace"] = {"skipped_reason": "Critic passed all 4 levels with 0 issues"}
+                _mark(5, "done", "Clean QA — no fixes needed", "Critic passed all 4 levels; skipped redundant re-encode")
 
         # STEP 7: Title & SEO Suggester
-        _mark(6, "running", "Generating YouTube titles, description & tags...", f"Extracting narration from plan.json & prompting {llm_route} for High-CTR/Search/Deep-Dive SEO")
-        _sync("seo", "running")
-        seo = suggest_video_metadata(VideoSuggestReq(slug=slug, hint_topic=req_data["topic"]), x_user_token=token)
-        result["seo"] = {
-            "detected_topic": seo.get("detected_topic") or req_data["topic"],
-            "titles": seo.get("titles") or [],
-            "youtube_description": seo.get("youtube_description") or "",
-            "youtube_tags": seo.get("youtube_tags") or "",
-            "instagram_caption": seo.get("instagram_caption") or "",
-        }
-        top_title = (result["seo"]["titles"][0].get("title") if result["seo"]["titles"] else req_data["topic"])
-        _log(6, f"Detected topic: {result['seo']['detected_topic']}")
-        _log(6, f"Top suggested title: {top_title}")
-        steps[6]["trace"] = result["seo"]
-        _mark(6, "done", f"Saved {len(result['seo']['titles'])} titles, description & tags")
+        if start_idx <= 6:
+            _mark(6, "running", "Generating YouTube titles, description & tags...", f"Extracting narration from plan.json & prompting {llm_route} for High-CTR/Search/Deep-Dive SEO")
+            _sync("seo", "running")
+            seo = suggest_video_metadata(VideoSuggestReq(slug=slug, hint_topic=req_data["topic"]), x_user_token=token)
+            result["seo"] = {
+                "detected_topic": seo.get("detected_topic") or req_data["topic"],
+                "titles": seo.get("titles") or [],
+                "youtube_description": seo.get("youtube_description") or "",
+                "youtube_tags": seo.get("youtube_tags") or "",
+                "instagram_caption": seo.get("instagram_caption") or "",
+            }
+            top_title = (result["seo"]["titles"][0].get("title") if result["seo"]["titles"] else req_data["topic"])
+            _log(6, f"Detected topic: {result['seo']['detected_topic']}")
+            _log(6, f"Top suggested title: {top_title}")
+            steps[6]["trace"] = result["seo"]
+            _mark(6, "done", f"Saved {len(result['seo']['titles'])} titles, description & tags")
 
         # STEP 8: Thumbnail Studio (3x)
-        _mark(7, "running", "Generating 3 AI YouTube thumbnails (1280×720)...", "Engine cascade: Gemini Image → Pollinations → Stock → Video Frames → Pillow 1280×720 compositor")
-        _sync("thumbnails", "running")
-        th = generate_3_thumbnails(
-            ThumbnailGenReq(slug=slug, headline=result["seo"]["detected_topic"], subtext="SYSTEM DESIGN", source="auto"),
-            x_user_token=token,
-        )
-        thumbs = th.get("thumbnails") or []
-        result["thumbnails"] = thumbs
-        for item in thumbs:
-            _log(7, f"Saved {item.get('name')} ({item.get('engine')}) -> {item.get('url')}")
-        steps[7]["trace"] = {"seed": th.get("seed"), "headline": th.get("headline"), "thumbnails": thumbs}
-        _mark(7, "done", f"Saved {len(thumbs)} thumbnail options")
+        if start_idx <= 7:
+            seo_data = result.get("seo") or steps[6].get("trace") or {}
+            headline = seo_data.get("detected_topic") or req_data["topic"]
+            _mark(7, "running", "Generating 3 AI YouTube thumbnails (1280×720)...", "Engine cascade: Gemini Image → Pollinations → Stock → Video Frames → Pillow 1280×720 compositor")
+            _sync("thumbnails", "running")
+            th = generate_3_thumbnails(
+                ThumbnailGenReq(slug=slug, headline=headline, subtext="SYSTEM DESIGN", source="auto"),
+                x_user_token=token,
+            )
+            thumbs = th.get("thumbnails") or []
+            result["thumbnails"] = thumbs
+            for item in thumbs:
+                _log(7, f"Saved {item.get('name')} ({item.get('engine')}) -> {item.get('url')}")
+            steps[7]["trace"] = {"seed": th.get("seed"), "headline": th.get("headline"), "thumbnails": thumbs}
+            _mark(7, "done", f"Saved {len(thumbs)} thumbnail options")
 
         update_automation_job(
             job_id,
             slug=slug,
             status="completed",
             current_step="completed",
+            failed_step="",
+            error_message="",
             steps=steps,
             result=result,
         )
@@ -530,52 +616,72 @@ def get_single_job(job_id: int, x_user_token: Optional[str] = Header(default="de
 
 
 @router.post("/api/jobs/{job_id}/retry")
-def retry_job(job_id: int, x_user_token: Optional[str] = Header(default="default")):
-    old = get_automation_job(x_user_token or "default", job_id)
+def retry_job(job_id: int, req: Optional[RetryJobReq] = None, x_user_token: Optional[str] = Header(default="default")):
+    tok = (x_user_token or "default").strip() or "default"
+    old = get_automation_job(tok, job_id)
     if not old:
         raise HTTPException(404, "Job not found")
-    job = start_background_job(
-        x_user_token or "default",
-        AutomateJobReq(
-            topic=old["topic"],
-            angle=old.get("angle") or "Visual architecture walkthrough",
-            target_minutes=old.get("target_minutes") or 2,
-            platform=old.get("platform") or "both",
-            visual_mode=old.get("visual_mode") or "hyperframes",
-            voice=old.get("voice") or "en-US-AndrewNeural",
-        ),
-    )
-    return {"ok": True, "job": job}
+    if old.get("status") in ("running", "queued"):
+        raise HTTPException(409, "Job is already running or queued.")
 
-
-@router.post("/api/jobs/{job_id}/cancel")
-def cancel_job(job_id: int, x_user_token: Optional[str] = Header(default="default")):
-    """Stop a queued or running background automation job immediately."""
-    tok = x_user_token or "default"
-    job = get_automation_job(tok, job_id)
-    if not job:
-        raise HTTPException(404, "Job not found")
-    cancel_task(f"job:{job_id}")
-    if job.get("status") in ("queued", "running"):
-        steps = list(job.get("steps") or [])
-        cur_step = job.get("current_step") or "script"
-        for st in steps:
-            if st.get("status") == "running":
-                st["status"] = "skipped"
-                st["detail"] = "Stopped by user"
-                st["finished_at"] = _now_iso()
-            elif st.get("status") == "pending":
-                st["status"] = "skipped"
-                st["detail"] = "Cancelled"
-        update_automation_job(
-            job_id,
-            slug=job.get("slug") or "",
-            status="cancelled",
-            current_step=cur_step,
-            failed_step=cur_step,
-            error_message="Stopped by user",
-            steps=steps,
-            result=job.get("result") or {},
+    resume = True if req is None else bool(req.resume)
+    if not resume:
+        job = start_background_job(
+            tok,
+            AutomateJobReq(
+                topic=old["topic"],
+                angle=old.get("angle") or "Visual architecture walkthrough",
+                target_minutes=old.get("target_minutes") or 2,
+                platform=old.get("platform") or "both",
+                visual_mode=old.get("visual_mode") or "hyperframes",
+                voice=old.get("voice") or "en-US-AndrewNeural",
+            ),
         )
-    log_activity(tok, "module_jobs", "automate_cancelled", topic_or_context=job.get("topic") or "", slug=job.get("slug") or "", payload={"job_id": job_id})
-    return {"ok": True, "job_id": job_id, "status": "cancelled"}
+        return {"ok": True, "resumed_from": "script", "in_place": False, "job": job}
+
+    explicit_step = (req.from_step or "").strip().lower() if req else ""
+    if explicit_step:
+        start_idx = _stage_index(explicit_step)
+        target_step = _STAGE_KEYS[start_idx]
+    elif (old.get("failed_step") or "").strip().lower() in _STAGE_KEYS:
+        target_step = old["failed_step"].strip().lower()
+        start_idx = _STAGE_KEYS.index(target_step)
+    else:
+        first_incomplete = next((s.get("key") for s in (old.get("steps") or []) if s.get("status") != "done" and s.get("key") in _STAGE_KEYS), None)
+        target_step = first_incomplete or "script"
+        start_idx = _STAGE_KEYS.index(target_step)
+
+    reset_steps = _merge_resume_steps(old.get("steps") or [], start_idx)
+    chosen_engine = normalize_render_engine(old.get("visual_mode") or "hyperframes")
+    updated = update_automation_job(
+        job_id,
+        slug=old.get("slug") or "",
+        status="queued",
+        current_step=target_step,
+        failed_step="",
+        error_message="",
+        steps=reset_steps,
+        result=old.get("result") or {},
+    )
+    req_data = {
+        "topic": old["topic"],
+        "angle": old.get("angle") or "Visual architecture walkthrough",
+        "target_minutes": old.get("target_minutes") or 2,
+        "platform": old.get("platform") or "both",
+        "render_engine": chosen_engine,
+        "visual_mode": chosen_engine,
+        "voice": old.get("voice") or "en-US-AndrewNeural",
+        "preseeded_slug": None,
+        "preserve_existing_audio": False,
+        "template_id": None,
+    }
+    resume_state = {
+        "start_idx": start_idx,
+        "slug": old.get("slug") or "",
+        "steps": old.get("steps") or [],
+        "result": old.get("result") or {},
+    }
+    t = threading.Thread(target=_run_pipeline_job, args=(job_id, tok, req_data, resume_state), daemon=True)
+    t.start()
+    log_activity(tok, "module_jobs", "automate_retried", topic_or_context=old["topic"], slug=old.get("slug") or "", payload={"job_id": job_id, "resumed_from": target_step})
+    return {"ok": True, "resumed_from": target_step, "in_place": True, "job": updated or get_automation_job(tok, job_id)}
