@@ -29,7 +29,7 @@ def _write_stereo_wav(path: str, samples_l: array.array, samples_r: array.array)
         wf.writeframes(interleaved.tobytes())
 
 
-def generate_ambient_bgm(out_wav: str, duration_sec: float, bgm_db: float = -23.5, fade_out_sec: float = 3.0) -> str:
+def generate_ambient_bgm(out_wav: str, duration_sec: float, bgm_db: float = -24.0, fade_out_sec: float = 3.0) -> str:
     """Synthesize a warm, low-passed ambient dark-tech synth bed with smooth fade-out at the end."""
     chords = (
         (110.00, 164.81, 220.00, 261.63),  # Am7
@@ -97,8 +97,15 @@ def generate_ambient_bgm(out_wav: str, duration_sec: float, bgm_db: float = -23.
     return out_wav
 
 
-def build_sfx_track(cut_times: list[float], duration_sec: float, out_wav: str) -> Optional[str]:
-    """Render soft slide transition whooshes positioned cleanly at scene change timestamps."""
+def build_sfx_track(
+    cut_times: list[float],
+    duration_sec: float,
+    out_wav: str,
+    *,
+    reveal_times: Optional[list[float]] = None,
+    enable_reveal_sfx: bool = True,
+) -> Optional[str]:
+    """Render soft slide transition whooshes and optional subtle card-reveal pops synced to timestamps."""
     import random
 
     dur = max(1.0, float(duration_sec))
@@ -107,7 +114,14 @@ def build_sfx_track(cut_times: list[float], duration_sec: float, out_wav: str) -
     for t in sorted(set(round(float(x), 2) for x in cut_times)):
         if 0.25 <= t <= dur - 0.6 and (not clean_cues or t - clean_cues[-1] >= 1.5):
             clean_cues.append(t)
-    if not clean_cues:
+
+    clean_reveals: list[float] = []
+    if enable_reveal_sfx and reveal_times:
+        for t in sorted(set(round(float(x), 2) for x in reveal_times)):
+            if 0.15 <= t <= dur - 1.0 and all(abs(t - c) >= 0.22 for c in clean_cues) and (not clean_reveals or t - clean_reveals[-1] >= 0.28):
+                clean_reveals.append(t)
+
+    if not clean_cues and not clean_reveals:
         return None
 
     rng = random.Random(42)
@@ -116,19 +130,32 @@ def build_sfx_track(cut_times: list[float], duration_sec: float, out_wav: str) -
     lp_prev = 0.0
     for k in range(whoosh_len):
         u = k / max(1, whoosh_len - 1)
-        # Smooth bell envelope peaking gently at 35% of the transition
         env = math.sin(math.pi * u) ** 1.6
-        # Soft low-passed air noise + subtle 180Hz->320Hz harmonic sweep
-        noise = (rng.random() * 2.0 - 1.0) * 0.45
+        noise = (rng.random() * 2.0 - 1.0) * 0.42
         lp_prev = lp_prev * 0.88 + noise * 0.12
-        tone = math.sin(2.0 * math.pi * (180.0 + 140.0 * u) * (k / SAMPLE_RATE)) * 0.25
-        sample = (lp_prev + tone) * env * 0.085
+        tone = math.sin(2.0 * math.pi * (180.0 + 140.0 * u) * (k / SAMPLE_RATE)) * 0.22
+        sample = (lp_prev + tone) * env * 0.075
         whoosh_wave.append(max(-32767, min(32767, int(sample * 32767.0))))
+
+    pop_len = int(0.055 * SAMPLE_RATE)
+    pop_wave: list[int] = []
+    for k in range(pop_len):
+        t_s = k / SAMPLE_RATE
+        env = math.exp(-t_s * 72.0) * min(1.0, k / (0.004 * SAMPLE_RATE))
+        sig = (math.sin(2.0 * math.pi * 620.0 * t_s) * 0.65 + math.sin(2.0 * math.pi * 930.0 * t_s) * 0.35) * env * 0.036
+        pop_wave.append(max(-32767, min(32767, int(sig * 32767.0))))
 
     buf = array.array("h", [0] * n_total)
     for t in clean_cues[:80]:
         s0 = max(0, int((t - 0.10) * SAMPLE_RATE))
         for k, v in enumerate(whoosh_wave):
+            idx = s0 + k
+            if idx < n_total:
+                buf[idx] = max(-32767, min(32767, buf[idx] + v))
+
+    for t in clean_reveals[:120]:
+        s0 = max(0, int(t * SAMPLE_RATE))
+        for k, v in enumerate(pop_wave):
             idx = s0 + k
             if idx < n_total:
                 buf[idx] = max(-32767, min(32767, buf[idx] + v))

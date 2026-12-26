@@ -234,14 +234,44 @@ function useCaseIconSvg(label, stroke = "#66fcf1") {
 
 function techBadgeSvg(label, color = "#66fcf1") {
   const low = String(label || "").toLowerCase();
-  const mono = low.includes("python") ? "PY"
-    : low.includes("java") ? "JV"
-    : low.includes("node") ? "JS"
-    : low === "go" || low.includes("golang") ? "GO"
-    : low.includes("ruby") ? "RB"
-    : low.includes("redis") ? "RD"
-    : label.slice(0, 2).toUpperCase();
-  return `<div style="width:66px;height:66px;border-radius:18px;background:rgba(7,8,12,0.88);border:2.5px solid ${color};display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;color:${color};letter-spacing:0.04em;">${esc(mono)}</div>`;
+  const box = (inner) => `<div style="width:66px;height:66px;border-radius:18px;background:rgba(7,8,12,0.88);border:2.5px solid ${color};display:flex;align-items:center;justify-content:center;flex-shrink:0;">${inner}</div>`;
+  if (low.includes("python")) {
+    return box(`<svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+      <path d="M18 5c-5.5 0-5 2.4-5 2.4v3h5.2v1.2H10.5S6 11.1 6 16.8s3.8 5.4 3.8 5.4H12v-2.7s-.2-3.8 3.7-3.8h5.8s3.4.1 3.4-3.3V8.2S25.4 5 18 5Z" stroke="${color}" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M18 31c5.5 0 5-2.4 5-2.4v-3h-5.2v-1.2h7.7s4.5.5 4.5-5.2-3.8-5.4-3.8-5.4H24v2.7s.2 3.8-3.7 3.8h-5.8s-3.4-.1-3.4 3.3v4.2S10.6 31 18 31Z" stroke="#10b981" stroke-width="2.2" stroke-linejoin="round"/>
+      <circle cx="15" cy="8.5" r="1.3" fill="${color}"/>
+      <circle cx="21" cy="27.5" r="1.3" fill="#10b981"/>
+    </svg>`);
+  }
+  if (low.includes("java")) {
+    return box(`<svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+      <path d="M10 17h13v6.5a6.5 6.5 0 0 1-13 0V17Z" stroke="${color}" stroke-width="2.3" stroke-linejoin="round"/>
+      <path d="M23 18.5h2.4a2.6 2.6 0 0 1 0 5.2H23" stroke="${color}" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M9 30.5h16" stroke="#10b981" stroke-width="2.3" stroke-linecap="round"/>
+      <path d="M14 13c0-2 2-2.2 2-4.2M19 13c0-2 2-2.2 2-4.2" stroke="${color}" stroke-width="2" stroke-linecap="round"/>
+    </svg>`);
+  }
+  if (low.includes("node")) {
+    return box(`<svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+      <polygon points="18,4 30,11 30,25 18,32 6,25 6,11" stroke="${color}" stroke-width="2.3" stroke-linejoin="round" fill="rgba(16,185,129,0.08)"/>
+      <text x="18" y="22.5" text-anchor="middle" fill="${color}" font-size="11.5" font-weight="900" font-family="sans-serif">JS</text>
+    </svg>`);
+  }
+  if (low === "go" || low.includes("golang")) {
+    return box(`<svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+      <rect x="4" y="10" width="28" height="16" rx="8" stroke="${color}" stroke-width="2.2" fill="rgba(102,252,241,0.08)"/>
+      <text x="18" y="22" text-anchor="middle" fill="${color}" font-size="12" font-weight="900" font-family="sans-serif">GO</text>
+    </svg>`);
+  }
+  if (low.includes("ruby")) {
+    return box(`<svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+      <polygon points="11,7 25,7 31,15 18,30 5,15" stroke="${color}" stroke-width="2.3" stroke-linejoin="round" fill="rgba(102,252,241,0.08)"/>
+      <polyline points="5,15 31,15" stroke="${color}" stroke-width="1.9"/>
+      <polyline points="11,7 14,15 18,30 22,15 25,7" stroke="#10b981" stroke-width="1.8" stroke-linejoin="round"/>
+    </svg>`);
+  }
+  const mono = low.includes("redis") ? "RD" : label.slice(0, 2).toUpperCase();
+  return box(`<span style="font-size:22px;font-weight:900;color:${color};letter-spacing:0.04em;">${esc(mono)}</span>`);
 }
 
 /* ── Data-Driven Obsidian Frosted-Glass Slide Layouts ── */
@@ -343,15 +373,17 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
           </div>`).join("")}`;
     }
     const keyX = 200;
-    const keyY = 445;
+    const keyY = sc.callout ? 405 : 445;
     const keyW = 340;
     const keyH = 190;
     const slotW = 760;
-    const slotH = slots.length <= 4 ? 132 : 110;
-    const gap = slots.length <= 4 ? 28 : 20;
+    const slotH = slots.length <= 4 ? (sc.callout ? 118 : 132) : 110;
+    const gap = slots.length <= 4 ? 24 : 20;
     const totalH = slots.length * slotH + (slots.length - 1) * gap;
-    const startY = Math.round(540 - totalH / 2 + 25);
+    const startY = Math.round((sc.callout ? 495 : 540) - totalH / 2 + 20);
     const slotX = 860;
+    const calloutY = startY + totalH + 38;
+    const calloutReveal = reveals.length ? `data-reveal-at="${Number(reveals[reveals.length - 1]).toFixed(3)}"` : "";
     return `
       ${heading(title, 84, "#66fcf1")}
       <svg class="abs" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="inset:0;pointer-events:none;">
@@ -376,7 +408,13 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
             </div>
             <div style="font-size:18px;font-weight:700;color:${col};letter-spacing:0.06em;text-transform:uppercase;">IN-RAM</div>
           </div>`;
-      }).join("")}`;
+      }).join("")}
+      ${sc.callout ? `
+        <div id="${pfx}_callout" ${calloutReveal} class="abs anim-el" style="left:0;right:0;top:${calloutY}px;display:flex;justify-content:center;">
+          <div style="padding:14px 34px;border-radius:999px;background:rgba(14,22,34,0.92);border:2px solid #10b981;box-shadow:0 0 24px rgba(16,185,129,0.18);font-family:'JetBrains Mono','DejaVu Sans Mono',monospace;font-size:26px;font-weight:700;color:#66fcf1;letter-spacing:0.02em;">
+            ${esc(sc.callout)}
+          </div>
+        </div>` : ""}`;
   }
 
   // 4. USE CASE CARDS GRID (e.g. Caching, Sessions, Leaderboards, Pub/Sub)
@@ -616,7 +654,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
           <img src="assets/distributed_craft_logo.png" alt="Distributed Craft" style="width:100%;height:100%;border-radius:50%;object-fit:cover;background:#07080c;" onerror="this.style.display='none'" />
         </div>
         <div style="font-size:${isVertical ? 56 : 64}px;font-weight:900;letter-spacing:0.06em;color:#f8fafc;text-align:center;">${esc(title)}</div>
-        <div style="padding:${isVertical ? "20px 34px" : "22px 46px"};border-radius:999px;background:rgba(15,24,36,0.9);border:2.5px solid #66fcf1;box-shadow:0 16px 40px rgba(0,0,0,0.45);font-size:${isVertical ? 26 : 30}px;font-weight:700;color:#66fcf1;text-align:center;">
+        <div id="${pfx}_cta_pill" style="padding:${isVertical ? "20px 34px" : "22px 46px"};border-radius:999px;background:rgba(15,24,36,0.94);border:2.5px solid #66fcf1;box-shadow:0 0 24px rgba(102,252,241,0.22);font-size:${isVertical ? 26 : 30}px;font-weight:700;color:#66fcf1;text-align:center;">
           ${esc(ctaText)}
         </div>
       </div>`;
@@ -694,9 +732,7 @@ function buildHtml(spec, hasAudio, hasLogo) {
   const showCaptions = Boolean(spec.showCaptions);
   const lastIsOutro = scenes.length > 0 && scenes[scenes.length - 1]?.archetype === "outro_summary";
   const showWatermark = spec.showWatermark !== false && hasLogo && !(scenes.length === 1 && lastIsOutro);
-  const watermarkDur = lastIsOutro && scenes.length > 1
-    ? Math.max(0.5, Number(scenes[scenes.length - 1].startSec || totalDur) - 0.15)
-    : totalDur;
+  const watermarkDur = totalDur;
 
   let sceneMarkup = "";
   let sceneAnimJs = "";
@@ -708,8 +744,8 @@ function buildHtml(spec, hasAudio, hasLogo) {
     const spEnd = Number(sc.speechEndSec || start + dur - 0.5);
     const isLast = sIdx === scenes.length - 1;
     const innerId = `scene_${sIdx}_inner`;
-    const endFadeAt = isLast ? Math.max(spEnd + 0.6, start + dur - 0.9) : Math.max(start + 0.4, start + dur - 0.25);
-    const fadeDur = isLast ? 0.85 : 0.22;
+    const endFadeAt = isLast ? Math.max(spEnd + 0.6, totalDur - 0.85) : Math.max(start + 0.4, start + dur - 0.25);
+    const fadeDur = isLast ? 0.8 : 0.22;
 
     sceneMarkup += `
       <div id="scene_${sIdx}" class="clip scene-layer" data-start="${start.toFixed(3)}" data-duration="${dur.toFixed(3)}" data-track-index="1">
@@ -718,9 +754,14 @@ function buildHtml(spec, hasAudio, hasLogo) {
         </div>
       </div>`;
 
+    const outroPulseJs = isLast && sc.archetype === "outro_summary"
+      ? `tl.to("#s${sIdx}_cta_pill", { boxShadow: "0 0 42px rgba(102,252,241,0.58), 0 0 18px rgba(16,185,129,0.45)", scale: 1.03, duration: 0.72, yoyo: true, repeat: 2, ease: "sine.inOut" }, ${(start + 0.55).toFixed(3)});`
+      : "";
+
     sceneAnimJs += `
       tl.fromTo("#${innerId}", { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, ${start.toFixed(3)});
       scheduleSceneEls("#${innerId}", ${start.toFixed(3)}, ${spStart.toFixed(3)}, ${spEnd.toFixed(3)});
+      ${outroPulseJs}
       tl.to("#${innerId}", { opacity: 0, duration: ${fadeDur.toFixed(2)}, ease: "power2.in" }, ${endFadeAt.toFixed(3)});
     `;
   });
@@ -759,9 +800,11 @@ function buildHtml(spec, hasAudio, hasLogo) {
        </div>`
     : "";
 
-  const logoFadeJs = showWatermark && lastIsOutro && scenes.length > 1
-    ? `tl.to("#dc_corner_logo", { opacity: 0, duration: 0.25, ease: "power2.in" }, ${Math.max(0, watermarkDur - 0.25).toFixed(3)});`
+  const fadeOutStart = Math.max(0.5, totalDur - 0.8);
+  const logoFadeJs = showWatermark
+    ? `tl.to("#dc_corner_logo", { opacity: 0, duration: 0.8, ease: "power2.in" }, ${fadeOutStart.toFixed(3)});`
     : "";
+  const endBlackoutJs = `tl.fromTo("#end_blackout", { opacity: 0 }, { opacity: 1, duration: 0.8, ease: "power2.inOut" }, ${fadeOutStart.toFixed(3)});`;
 
   return `<!doctype html>
 <html lang="en">
@@ -891,6 +934,7 @@ function buildHtml(spec, hasAudio, hasLogo) {
       </div>
       ${showCaptions ? `<div id="captions_host" class="caption-host" data-track-kind="captions">${captionMarkup}</div>` : ""}
       ${logoMarkup}
+      <div id="end_blackout" style="position:absolute;inset:0;background:#000000;opacity:0;pointer-events:none;z-index:95;"></div>
       ${audioMarkup}
     </div>
     <script>
@@ -928,6 +972,7 @@ function buildHtml(spec, hasAudio, hasLogo) {
       ${sceneAnimJs}
       ${captionAnimJs}
       ${logoFadeJs}
+      ${endBlackoutJs}
       window.__timelines["main"] = tl;
       tl.seek(0);
     </script>

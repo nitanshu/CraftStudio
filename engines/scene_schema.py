@@ -411,6 +411,7 @@ def build_scene_payload(
                 "nodes": nodes,
                 "edges": edges,
                 "takeaway": tk,
+                "callout": str(sc.get("callout") or "").strip()[:72],
                 "caption": narration,
             })
             t_cur = end_sec
@@ -524,6 +525,7 @@ def plan_to_engine_scene(
                     "key_points": pts,
                     "nodes": sc.get("nodes"),
                     "edges": sc.get("edges"),
+                    "callout": str(sc.get("callout") or "").strip()[:72],
                     "narration": str(sc.get("narration") or ""),
                     "caption": str(sc.get("narration") or ""),
                 }],
@@ -553,6 +555,7 @@ def plan_to_engine_scene(
                 "key_points": pts,
                 "nodes": sc.get("nodes"),
                 "edges": sc.get("edges"),
+                "callout": str(sc.get("callout") or "").strip()[:72],
                 "narration": str(sc.get("narration") or ""),
                 "caption": str(sc.get("narration") or ""),
             }
@@ -567,6 +570,7 @@ def plan_to_engine_scene(
                 "key_points": pts,
                 "nodes": sc.get("nodes"),
                 "edges": sc.get("edges"),
+                "callout": str(sc.get("callout") or "").strip()[:72],
                 "narration": str(sc.get("narration") or ""),
                 "caption": str(sc.get("narration") or ""),
             }

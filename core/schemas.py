@@ -84,6 +84,7 @@ class RenderReq(BaseModel):
     punch_in_zoom: bool = True
     motion_cards: bool = True
     magic_shorts: bool = True
+    reveal_sfx: bool = True
 
 
 class FixerReq(BaseModel):

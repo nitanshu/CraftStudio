@@ -204,13 +204,26 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         elif req.master_audio and (req.use_bgm or plan.get("ambient_sfx", True)):
             from core.qa_fixer_fx import build_sfx_track, generate_ambient_bgm
 
-            emit_step_log("Mixing -23.5 dB ambient BGM (1.2s fade-in, 3.0s fade-out) & slide transition whooshes...")
+            emit_step_log("Mixing -24 dB ambient BGM (1.2s fade-in, 3.0s fade-out), transition whooshes & soft card-reveal SFX...")
             amb_wav = os.path.join(pdir, "audio", "_ambient_bgm.wav")
             sfx_wav = os.path.join(pdir, "audio", "_ui_sfx.wav")
             mixed_wav = os.path.join(pdir, "_mastered_narration.wav")
             try:
-                generate_ambient_bgm(amb_wav, total_dur, bgm_db=-23.5, fade_out_sec=3.0)
-                sfx_made = build_sfx_track(starts[1:], total_dur, sfx_wav)
+                generate_ambient_bgm(amb_wav, total_dur, bgm_db=-24.0, fade_out_sec=3.0)
+                spec_for_sfx = plan_to_engine_scene(plan, aspect_ratio="16:9" if want_16 else "9:16", durations=durs, fps=30, timing=timing_data)
+                card_reveals = [
+                    float(rt)
+                    for sc_s in (spec_for_sfx.get("scenes") or [])
+                    for rt in (sc_s.get("revealTimes") or [])
+                ]
+                sfx_enabled = bool(getattr(req, "reveal_sfx", True) and plan.get("reveal_sfx", True))
+                sfx_made = build_sfx_track(
+                    starts[1:],
+                    total_dur,
+                    sfx_wav,
+                    reveal_times=card_reveals,
+                    enable_reveal_sfx=sfx_enabled,
+                )
                 if sfx_made and os.path.exists(sfx_made):
                     fc = "[0:a]loudnorm=I=-15:TP=-1.5:LRA=11[vo];[vo][1:a][2:a]amix=inputs=3:duration=first:normalize=0[aout]"
                     subprocess.run(["ffmpeg", "-y", "-i", audio_track, "-i", amb_wav, "-i", sfx_wav, "-filter_complex", fc, "-map", "[aout]", mixed_wav], check=True, capture_output=True)
