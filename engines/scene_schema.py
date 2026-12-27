@@ -25,6 +25,10 @@ BYTEBYTEGO_ARCHETYPES = (
     "offset_timeline",
     "comparison_split",
     "outro_summary",
+    "kids_math_add",
+    "kids_alphabet_cards",
+    "kids_counting_grid",
+    "kids_english_speak",
 )
 
 _ACCENTS = ("#66fcf1", "#10b981", "#38bdf8", "#f59e0b")
@@ -396,7 +400,7 @@ def build_scene_payload(
                 )
 
             tk = cap_label_words(sc.get("takeaway") or "", max_words=10)
-            norm_scenes.append({
+            sc_obj = {
                 "id": str(sc.get("id") or f"scene_{idx + 1}"),
                 "title": norm_title,
                 "subtitle": cap_label_words(sc.get("subtitle") or "", max_words=6),
@@ -413,7 +417,12 @@ def build_scene_payload(
                 "takeaway": tk,
                 "callout": str(sc.get("callout") or "").strip()[:72],
                 "caption": narration,
-            })
+            }
+            if isinstance(sc.get("math"), dict):
+                sc_obj["math"] = sc["math"]
+            if isinstance(sc.get("cards"), list):
+                sc_obj["cards"] = sc["cards"]
+            norm_scenes.append(sc_obj)
             t_cur = end_sec
         total_dur = max(1.5, round(float(raw_scene.get("durationSec") or t_cur), 3))
     else:
@@ -496,6 +505,7 @@ def plan_to_engine_scene(
 
     logo_path = str(plan.get("brand_watermark") or _DISTRIBUTED_CRAFT_LOGO or "")
     outro_cta = str(plan.get("outro_cta") or "Subscribe to Distributed Craft for more backend deep dives.").strip()
+    visual_style = str(plan.get("visual_style") or ("kids_learning_2d" if plan.get("template_id") == "kids_learning_math_abc" else "obsidian_2d_glass"))
 
     if scene_index is not None:
         sc = all_scenes[scene_index] if 0 <= scene_index < len(all_scenes) else {}
@@ -505,30 +515,35 @@ def plan_to_engine_scene(
             else max(4.0, round(len(str(sc.get("narration") or "").split()) / 2.3 + 1.0, 1))
         )
         pts = sc.get("key_points") or []
+        sc_single = {
+            "id": f"scene_{scene_index + 1}",
+            "title": str(sc.get("scene_title") or topic).upper(),
+            "subtitle": cap_label_words(sc.get("subtitle") or "", max_words=6),
+            "archetype": sc.get("archetype"),
+            "durationSec": dur,
+            "key_points": pts,
+            "nodes": sc.get("nodes"),
+            "edges": sc.get("edges"),
+            "callout": str(sc.get("callout") or "").strip()[:72],
+            "narration": str(sc.get("narration") or ""),
+            "caption": str(sc.get("narration") or ""),
+        }
+        if isinstance(sc.get("math"), dict):
+            sc_single["math"] = sc["math"]
+        if isinstance(sc.get("cards"), list):
+            sc_single["cards"] = sc["cards"]
         return build_scene_payload(
             {
                 "title": str(sc.get("scene_title") or topic).upper(),
                 "badge": badge,
-                "style": "obsidian_2d_glass",
+                "style": visual_style,
                 "showHud": ar == "9:16",
                 "showCaptions": False,
                 "showWatermark": True,
                 "logoPath": logo_path,
                 "outroCta": outro_cta,
                 "durationSec": dur,
-                "scenes": [{
-                    "id": f"scene_{scene_index + 1}",
-                    "title": str(sc.get("scene_title") or topic).upper(),
-                    "subtitle": cap_label_words(sc.get("subtitle") or "", max_words=6),
-                    "archetype": sc.get("archetype"),
-                    "durationSec": dur,
-                    "key_points": pts,
-                    "nodes": sc.get("nodes"),
-                    "edges": sc.get("edges"),
-                    "callout": str(sc.get("callout") or "").strip()[:72],
-                    "narration": str(sc.get("narration") or ""),
-                    "caption": str(sc.get("narration") or ""),
-                }],
+                "scenes": [sc_single],
             },
             aspect_ratio=ar,
             fps=fps,
@@ -574,12 +589,16 @@ def plan_to_engine_scene(
                 "narration": str(sc.get("narration") or ""),
                 "caption": str(sc.get("narration") or ""),
             }
+        if isinstance(sc.get("math"), dict):
+            entry["math"] = sc["math"]
+        if isinstance(sc.get("cards"), list):
+            entry["cards"] = sc["cards"]
         compiled_scenes.append(entry)
 
     payload_in: dict[str, Any] = {
         "title": topic,
         "badge": badge,
-        "style": "obsidian_2d_glass",
+        "style": visual_style,
         "showHud": ar == "9:16",
         "showCaptions": False,
         "showWatermark": True,

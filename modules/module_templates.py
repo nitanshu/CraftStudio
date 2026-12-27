@@ -193,6 +193,32 @@ BUILTIN_TEMPLATES: list[dict] = [
         "demo_url": "/static/templates/isometric_mesh_demo.mp4",
         "is_builtin": True,
     },
+    {
+        "id": "kids_learning_math_abc",
+        "name": "Kids Study Studio: Visual Math (1+2=3), ABCD & English",
+        "category": "Kids & Learning",
+        "source_label": "Kids Learning Preset • Interactive Storybook Vector Diagrams",
+        "youtube_url": "",
+        "engine": "hyperframes",
+        "voice": "en-US-AriaNeural",
+        "aspect_ratio": "16:9",
+        "dimension": "2D Warm Storybook Vector",
+        "camera_angle": "Steady Wide Classroom Board + Bouncy Reveals",
+        "diagrams": "Visual Math equations (1+2=3 apples/stars), ABCD phonics cards, 123 counting grids, Listen & Repeat English speaking bubbles",
+        "background": "#fffdf7 Warm Storybook Cream + #0284c7 Sky & #16a34a Emerald",
+        "audio_profile": "en-US-AriaNeural • Friendly clear pace + -24 dB gentle BGM & bouncy SFX",
+        "visual_prompt_style": (
+            "Playful Kids Learning Studio: interactive visual math equations (1 + 2 = 3), ABC phonics flashcards, "
+            "counting dots, and Listen & Repeat English speaking practice on a warm bright storybook board."
+        ),
+        "description": (
+            "Built for children's study videos: crisp large letters (ABCD), animated addition (1 + 2 = 3 with apples & stars), "
+            "1-2-3 counting boards, and English speaking practice dialogues rendered cleanly via HyperFrames."
+        ),
+        "demo_url": "/static/templates/kids_learning_demo.mp4",
+        "blueprint_slides": 6,
+        "is_builtin": True,
+    },
 ]
 
 

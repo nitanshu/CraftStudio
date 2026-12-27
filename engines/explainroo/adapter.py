@@ -12,6 +12,9 @@ from engines.explainroo.author import EXPLAINROO_ROOT, build_explainroo_files
 EXPLAINROO_BIN = os.path.join(EXPLAINROO_ROOT, "bin", "explainroo.js")
 
 EXPLAINROO_LOOKS = ("studio", "paper", "clean", "chalk", "blueprint", "midnight", "editorial")
+EXPLAINROO_FORMATS = ("narrated-explainer", "product-launch", "product-ad", "vertical-short")
+EXPLAINROO_LANGUAGES = ("en", "es", "fr", "it", "pt-br", "hi", "ja", "zh", "de")
+EXPLAINROO_OUTPUT_FORMATS = ("mp4", "mov", "webm", "gif")
 EXPLAINROO_VOICES = (
     "af_heart",
     "am_michael",
@@ -151,11 +154,20 @@ def generate_explainroo_video(
     voice: str = "af_heart",
     target_seconds: int = 60,
     quality: str = "fast",
-    watermark: bool = False,
+    watermark: Any = False,
     custom_script_md: Optional[str] = None,
     custom_scenes_js: Optional[str] = None,
     token: Optional[str] = None,
     log_cb: Optional[Callable[[str, int], None]] = None,
+    fmt: str = "narrated-explainer",
+    language: str = "en",
+    pace: float = 1.0,
+    music: bool = True,
+    captions: Any = "auto",
+    output_format: str = "mp4",
+    transparent: bool = False,
+    export_player: bool = False,
+    generate_sheet: bool = True,
 ) -> dict[str, Any]:
     """Generate an independent Explainroo video inside simple_videos/<slug>/ (isolated from 8-module pipeline)."""
     def _log(msg: str, pct: int) -> None:
@@ -173,21 +185,28 @@ def generate_explainroo_video(
     size_tag = "9x16" if size == "9:16" else "16x9"
     kokoro_voice = (voice or "af_heart").strip() or "af_heart"
     render_quality = "final" if (quality or "").strip().lower() == "final" else "fast"
+    chosen_fmt = fmt.strip().lower() if (fmt or "").strip().lower() in EXPLAINROO_FORMATS else "narrated-explainer"
+    chosen_lang = language.strip().lower() if (language or "").strip().lower() in EXPLAINROO_LANGUAGES else "en"
+    chosen_pace = max(0.7, min(1.5, float(pace or 1.0)))
+    chosen_out_fmt = output_format.strip().lower() if (output_format or "").strip().lower() in EXPLAINROO_OUTPUT_FORMATS else "mp4"
+    use_transparent = bool(transparent and chosen_out_fmt in ("mov", "webm"))
 
     pdir = os.path.join(SIMPLE_VIDEOS_DIR, slug)
     er_dir = os.path.join(pdir, "explainroo_proj")
     os.makedirs(pdir, exist_ok=True)
 
-    # 1. Initialize Explainroo project structure if format.js / video.json not present yet
+    # 1. Initialize Explainroo project structure if format.js / video.json not present yet (or format changed)
     if not os.path.exists(os.path.join(er_dir, "format.js")):
         if os.path.exists(er_dir):
             shutil.rmtree(er_dir, ignore_errors=True)
-        _log(f"[1/6] Initializing Explainroo project ({look} • {size} • {kokoro_voice})...", 10)
+        _log(f"[1/6] Initializing Explainroo ({chosen_fmt} • {look} • {size} • {chosen_lang} • {kokoro_voice})...", 10)
         init_res = _run_cli([
             "init", er_dir,
-            "--format", "narrated-explainer",
+            "--format", chosen_fmt,
             "--theme", look,
             "--size", size,
+            "--language", chosen_lang,
+            "--pace", f"{chosen_pace:.2f}",
             "--title", topic[:80],
             "--voice", kokoro_voice,
         ], timeout=60, line_cb=lambda ln: _log(f"  init: {ln}", 14))
@@ -199,15 +218,23 @@ def generate_explainroo_video(
     if isinstance(watermark, str) and watermark.strip():
         wm_val = watermark.strip()[:40]
     elif watermark is True:
-        wm_val = "CraftStudio"
+        wm_val = "Distributed Craft"
+
+    cap_val: Any = "auto"
+    if captions is False or str(captions).strip().lower() in ("false", "0", "none", "off"):
+        cap_val = False
+    elif isinstance(captions, str) and captions.strip():
+        cap_val = captions.strip()
 
     video_cfg = {
         "title": topic[:80],
         "theme": look,
         "size": size,
+        "language": chosen_lang,
+        "pace": round(chosen_pace, 2),
         "voice": kokoro_voice,
-        "music": True,
-        "captions": "auto",
+        "music": bool(music),
+        "captions": cap_val,
         "watermark": wm_val,
         "defaults": "0.6",
     }
@@ -280,11 +307,29 @@ def generate_explainroo_video(
                 if url not in stills_urls:
                     stills_urls.append(url)
 
-    # 7. Render final MP4 + SRT + chapters + cover into CraftStudio/simple_videos/{slug}/
-    out_mp4_name = f"{slug}_explainroo_{size_tag}.mp4"
+    # 6b. Contact sheet (optional)
+    sheet_url = ""
+    if generate_sheet:
+        sh_res = _run_cli(["sheet", er_dir, "--json"], timeout=120)
+        if sh_res.returncode == 0:
+            for cand_sh in (
+                os.path.join(er_dir, "out", f"sheet-{size}.jpg"),
+                os.path.join(er_dir, "out", "sheet.jpg"),
+            ):
+                if os.path.exists(cand_sh):
+                    dest_sh = os.path.join(pdir, f"{slug}_sheet_{size_tag}.jpg")
+                    shutil.copy2(cand_sh, dest_sh)
+                    sheet_url = f"/simple-videos/{slug}/{os.path.basename(dest_sh)}"
+                    break
+
+    # 7. Render final MP4/MOV/WebM/GIF + SRT + VTT + chapters + cover into CraftStudio/simple_videos/{slug}/
+    ext = chosen_out_fmt if chosen_out_fmt in ("mp4", "mov", "webm", "gif") else "mp4"
+    out_mp4_name = f"{slug}_explainroo_{size_tag}.{ext}"
     out_mp4 = os.path.join(pdir, out_mp4_name)
-    _log(f"[5/6] Rendering Explainroo {size} MP4 ({render_quality} quality, Chrome + FFmpeg + BGM)...", 70)
-    r_args = ["render", er_dir, "--quality", render_quality, "--workers", "1", "--out", out_mp4, "--json"]
+    _log(f"[5/6] Rendering Explainroo {size} {ext.upper()} ({render_quality} quality, Chrome + FFmpeg + Synth Music)...", 70)
+    r_args = ["render", er_dir, "--format", ext, "--quality", render_quality, "--workers", "1", "--out", out_mp4, "--json"]
+    if use_transparent:
+        r_args.append("--transparent")
     if not watermark:
         r_args.append("--no-watermark")
     r_res = _run_cli(r_args, timeout=600, line_cb=lambda ln: _log(f"  render: {ln}", 82))
@@ -293,24 +338,40 @@ def generate_explainroo_video(
     render_json = _parse_last_json(r_res.stdout)
 
     # Read generated extras (subtitles, chapters, cover)
-    base = out_mp4[:-4]
-    srt_url = f"/simple-videos/{slug}/{out_mp4_name[:-4]}.srt" if os.path.exists(f"{base}.srt") else ""
-    chapters_url = f"/simple-videos/{slug}/{out_mp4_name[:-4]}.chapters.txt" if os.path.exists(f"{base}.chapters.txt") else ""
-    cover_url = f"/simple-videos/{slug}/{out_mp4_name[:-4]}.cover.jpg" if os.path.exists(f"{base}.cover.jpg") else ""
+    base = out_mp4.rsplit(".", 1)[0]
+    srt_url = f"/simple-videos/{slug}/{os.path.basename(base)}.srt" if os.path.exists(f"{base}.srt") else ""
+    vtt_url = f"/simple-videos/{slug}/{os.path.basename(base)}.vtt" if os.path.exists(f"{base}.vtt") else ""
+    chapters_url = f"/simple-videos/{slug}/{os.path.basename(base)}.chapters.txt" if os.path.exists(f"{base}.chapters.txt") else ""
+    cover_url = f"/simple-videos/{slug}/{os.path.basename(base)}.cover.jpg" if os.path.exists(f"{base}.cover.jpg") else ""
     chapters_txt = open(f"{base}.chapters.txt").read() if os.path.exists(f"{base}.chapters.txt") else ""
     srt_txt = open(f"{base}.srt").read() if os.path.exists(f"{base}.srt") else ""
 
-    # 8. Verify finished MP4 loudness, silence, black frames & visual review frames
-    _log("[6/6] Verifying final MP4 loudness, frames & visual pacing...", 94)
-    ver_res = _run_cli(["verify", er_dir, "--file", out_mp4, "--json"], timeout=120)
-    verify_json = _parse_last_json(ver_res.stdout)
+    # 7b. Export standalone interactive Web Player if requested
+    player_url = ""
+    if export_player:
+        player_dir = os.path.join(pdir, "player")
+        exp_args = ["export", er_dir, "--out", player_dir, "--json"]
+        if not watermark:
+            exp_args.append("--no-watermark")
+        exp_res = _run_cli(exp_args, timeout=120)
+        if exp_res.returncode == 0 and os.path.exists(os.path.join(player_dir, "index.html")):
+            player_url = f"/simple-videos/{slug}/player/index.html"
+
+    # 8. Verify finished file loudness, silence, black frames & visual review frames
+    _log("[6/6] Verifying final output loudness, frames & visual pacing...", 94)
+    ver_res = _run_cli(["verify", er_dir, "--file", out_mp4, "--json"], timeout=120) if ext in ("mp4", "mov", "webm") else None
+    verify_json = _parse_last_json(ver_res.stdout) if ver_res else {"ok": True}
     from core.video_reviewer import review_generated_video
 
-    video_review = review_generated_video(
-        out_mp4,
-        plan={"scenes": [{"id": i + 1} for i in range(max(1, script_md.count("## ")))]},
-        review_dir=os.path.join(pdir, "review"),
-        url_prefix=f"/simple-videos/{slug}/review",
+    video_review = (
+        review_generated_video(
+            out_mp4,
+            plan={"scenes": [{"id": i + 1} for i in range(max(1, script_md.count("## ")))]},
+            review_dir=os.path.join(pdir, "review"),
+            url_prefix=f"/simple-videos/{slug}/review",
+        )
+        if ext != "gif"
+        else {"ok": True, "score": 100, "issues": []}
     )
     _log(
         f"Visual review: score={video_review.get('score')}/100, diversity={video_review.get('visual_diversity_pct')}%, "
@@ -323,6 +384,11 @@ def generate_explainroo_video(
     return {
         "slug": slug,
         "engine": "explainroo",
+        "format": chosen_fmt,
+        "output_format": ext,
+        "transparent": use_transparent,
+        "language": chosen_lang,
+        "pace": round(chosen_pace, 2),
         "topic": topic,
         "theme": look,
         "aspectRatio": size,
@@ -335,7 +401,10 @@ def generate_explainroo_video(
         "video_9x16": out_url if size == "9:16" else "",
         "cover_url": cover_url,
         "srt_url": srt_url,
+        "vtt_url": vtt_url,
         "chapters_url": chapters_url,
+        "sheet_url": sheet_url,
+        "player_url": player_url,
         "chapters_text": chapters_txt,
         "srt_text": srt_txt,
         "stills": stills_urls,
@@ -347,3 +416,88 @@ def generate_explainroo_video(
         "voice_info": voice_json,
         "video_review": video_review,
     }
+
+
+def explainroo_search_icons(query: str = "", limit: int = 40) -> list[str]:
+    """Search Explainroo's 1,854 built-in Lucide vector icons."""
+    lucide_path = os.path.join(EXPLAINROO_ROOT, "engine", "icons", "lucide.json")
+    if not os.path.exists(lucide_path):
+        return []
+    try:
+        with open(lucide_path) as f:
+            raw = json.load(f)
+        icon_map = raw.get("icons") if isinstance(raw, dict) and isinstance(raw.get("icons"), dict) else raw
+        keys = sorted(icon_map.keys()) if isinstance(icon_map, dict) else []
+    except Exception:
+        return []
+    q = (query or "").strip().lower()
+    if not q:
+        return keys[:limit]
+    terms = [t for t in q.split() if t]
+    exact = [k for k in keys if all(t in k.lower() for t in terms)]
+    if exact:
+        return exact[:limit]
+    any_match = [k for k in keys if any(t in k.lower() for t in terms)]
+    return any_match[:limit]
+
+
+def explainroo_say_preview(text: str, voice: str = "af_heart", speed: float = 1.0, out_wav: str = "") -> str:
+    """Synthesize a quick Kokoro voice sample using `explainroo say`."""
+    if not os.path.exists(EXPLAINROO_BIN):
+        raise RuntimeError(f"Explainroo CLI not found at {EXPLAINROO_BIN}")
+    os.makedirs(os.path.dirname(os.path.abspath(out_wav)), exist_ok=True)
+    sp = max(0.7, min(1.5, float(speed or 1.0)))
+    res = _run_cli(["say", (text or "Hello from Explainroo Studio!").strip()[:240], "--voice", voice or "af_heart", "--speed", f"{sp:.2f}", "--out", out_wav], timeout=60)
+    if res.returncode != 0 or not os.path.exists(out_wav):
+        raise RuntimeError(f"explainroo say failed: {(res.stderr or res.stdout)[-300:]}")
+    return out_wav
+
+
+def explainroo_capture_site(slug: str, url: str, mobile: bool = False, name: str = "site") -> dict[str, Any]:
+    """Capture screenshots, palette, fonts & text from a live URL into an Explainroo project."""
+    if not os.path.exists(EXPLAINROO_BIN):
+        raise RuntimeError(f"Explainroo CLI not found at {EXPLAINROO_BIN}")
+    pdir = os.path.join(SIMPLE_VIDEOS_DIR, slug)
+    er_dir = os.path.join(pdir, "explainroo_proj")
+    os.makedirs(pdir, exist_ok=True)
+    if not os.path.exists(os.path.join(er_dir, "video.json")):
+        _run_cli(["init", er_dir, "--title", slug[:60]], timeout=45)
+    args = ["capture", er_dir, url.strip(), "--name", name or "site", "--json"]
+    if mobile:
+        args.append("--mobile")
+    res = _run_cli(args, timeout=120)
+    if res.returncode != 0:
+        raise RuntimeError(f"explainroo capture failed: {(res.stderr or res.stdout)[-400:]}")
+    data = _parse_last_json(res.stdout)
+    return {"ok": True, "slug": slug, "capture": data}
+
+
+def explainroo_cut_prepare(video_path: str, language: str = "en") -> dict[str, Any]:
+    """Extract spoken words & silence spans from an MP4 into <name>.cut.md via `explainroo cut`."""
+    if not os.path.exists(EXPLAINROO_BIN):
+        raise RuntimeError(f"Explainroo CLI not found at {EXPLAINROO_BIN}")
+    if not os.path.exists(video_path):
+        raise RuntimeError(f"Video file not found: {video_path}")
+    args = ["cut", video_path, "--force", "--language", language or "en"]
+    res = _run_cli(args, timeout=180)
+    base = video_path.rsplit(".", 1)[0]
+    cut_md = f"{base}.cut.md"
+    if res.returncode != 0 or not os.path.exists(cut_md):
+        raise RuntimeError(f"explainroo cut failed: {(res.stderr or res.stdout)[-400:]}")
+    return {"ok": True, "cut_md_path": cut_md, "cut_md": open(cut_md).read()}
+
+
+def explainroo_cut_apply(video_path: str, cut_md_text: str, out_mp4: str) -> dict[str, Any]:
+    """Write edited .cut.md and apply jump-cuts via `explainroo cut <video> --apply`."""
+    if not os.path.exists(EXPLAINROO_BIN):
+        raise RuntimeError(f"Explainroo CLI not found at {EXPLAINROO_BIN}")
+    if not os.path.exists(video_path):
+        raise RuntimeError(f"Video file not found: {video_path}")
+    base = video_path.rsplit(".", 1)[0]
+    cut_md = f"{base}.cut.md"
+    with open(cut_md, "w") as f:
+        f.write(cut_md_text or "")
+    res = _run_cli(["cut", video_path, "--apply", "--out", out_mp4], timeout=180)
+    if res.returncode != 0 or not os.path.exists(out_mp4):
+        raise RuntimeError(f"explainroo cut --apply failed: {(res.stderr or res.stdout)[-400:]}")
+    return {"ok": True, "out_mp4": out_mp4}

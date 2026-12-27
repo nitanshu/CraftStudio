@@ -135,6 +135,256 @@ def _subject_from_topic(topic: str) -> str:
     return s or str(topic or "System").strip()
 
 
+def _is_kids_learning_topic(topic: str, context: str = "") -> bool:
+    blob = f"{topic} {context}".lower()
+    if re.search(r"\b\d+\s*\+\s*\d+\b", blob):
+        return True
+    kids_terms = (
+        "kids", "child", "children", "preschool", "kindergarten", "abcd", "alphabet",
+        "phonics", "123", "learn to count", "counting", "addition", "english speaking",
+        "spoken english", "study content", "kids learning", "max the glow train",
+    )
+    return any(t in blob for t in kids_terms)
+
+
+def _kids_learning_fallback(topic: str, context: str, mins: int) -> dict:
+    """Build an interactive Kids Study / Learning storyboard (Math, ABCD, 123, English Speaking)."""
+    low = f"{topic} {context}".lower()
+    m_add = re.search(r"(\d{1,2})\s*(?:\+|plus|add(?:s|ed)?\s*(?:to|with)?)\s*(\d{1,2})", low)
+    is_english = any(k in low for k in ("english", "speaking", "sentence", "conversation", "grammar", "hello"))
+    is_abc = any(k in low for k in ("abc", "alphabet", "phonics", "letter"))
+    is_math = bool(m_add or any(k in low for k in ("add", "plus", "sum", "math", "count", "123", "number")))
+
+    if is_english and not m_add:
+        scenes = [
+            {
+                "id": 1, "clip": "1.mp4",
+                "scene_title": "ENGLISH SPEAKING CLUB",
+                "archetype": "intro_hero",
+                "subtitle": "Listen, Smile & Speak Clearly",
+                "key_points": ["Daily Greetings", "Polite Words", "Easy Sentences"],
+                "narration": f"Welcome to {topic}! Today we will practice friendly everyday English phrases together—listen closely and repeat each line out loud.",
+                "visual_prompt": "Bright storybook welcome card for kids English speaking practice.",
+            },
+            {
+                "id": 2, "clip": "2.mp4",
+                "scene_title": "GREETING A FRIEND",
+                "archetype": "kids_english_speak",
+                "key_points": ["Hello! How are you?", "I am happy, thank you!"],
+                "cards": [
+                    {"role": "ASK", "text": "Hello! How are you?", "color": "#0284c7"},
+                    {"role": "REPLY", "text": "I am happy, thank you!", "color": "#16a34a"},
+                    {"role": "PRACTICE", "text": "Say it out loud now!", "color": "#f59e0b"},
+                ],
+                "narration": "When you meet a friend, smile and ask: Hello! How are you? And you can answer warmly: I am happy, thank you!",
+                "visual_prompt": "Interactive speech bubbles for greeting practice.",
+            },
+            {
+                "id": 3, "clip": "3.mp4",
+                "scene_title": "MAGIC POLITE WORDS",
+                "archetype": "kids_alphabet_cards",
+                "key_points": ["Please", "Thank You", "Sorry", "Excuse Me"],
+                "cards": [
+                    {"badge": "1", "word": "Please", "sub": "ASK KINDLY", "icon": "star", "color": "#0284c7"},
+                    {"badge": "2", "word": "Thank You", "sub": "SHOW GRATITUDE", "icon": "heart", "color": "#ec4899"},
+                    {"badge": "3", "word": "Excuse Me", "sub": "GET ATTENTION", "icon": "sun", "color": "#f59e0b"},
+                    {"badge": "4", "word": "You're Welcome", "sub": "KIND REPLY", "icon": "book", "color": "#16a34a"},
+                ],
+                "narration": "Polite magic words make every conversation shine: Please when you ask, Thank You when someone helps, and Excuse Me to be kind.",
+                "visual_prompt": "Colorful flashcards for polite English phrases.",
+            },
+            {
+                "id": 4, "clip": "4.mp4",
+                "scene_title": "INTRODUCING YOURSELF",
+                "archetype": "kids_english_speak",
+                "key_points": ["What is your name?", "My name is Max!"],
+                "cards": [
+                    {"role": "ASK", "text": "What is your name?", "color": "#0284c7"},
+                    {"role": "REPLY", "text": "My name is Max!", "color": "#16a34a"},
+                    {"role": "PRACTICE", "text": "Now say your name!", "color": "#f59e0b"},
+                ],
+                "narration": "Practice introducing yourself clearly: What is your name? Say it with confidence: My name is Max!",
+                "visual_prompt": "Speech practice bubbles for introducing yourself.",
+            },
+            {
+                "id": 5, "clip": "5.mp4",
+                "scene_title": "SAYING GOODBYE",
+                "archetype": "kids_english_speak",
+                "key_points": ["See you soon!", "Have a great day!"],
+                "cards": [
+                    {"role": "ASK", "text": "Goodbye! See you tomorrow!", "color": "#0284c7"},
+                    {"role": "REPLY", "text": "Have a great day!", "color": "#16a34a"},
+                    {"role": "PRACTICE", "text": "Wave and repeat!", "color": "#f59e0b"},
+                ],
+                "narration": "Before you head home, wave kindly and say: See you tomorrow! Have a great day!",
+                "visual_prompt": "Friendly goodbye speaking dialogue cards.",
+            },
+            {
+                "id": 6, "clip": "6.mp4",
+                "scene_title": "DISTRIBUTED CRAFT",
+                "archetype": "outro_summary",
+                "key_points": ["Great Job Speaking!"],
+                "narration": "Awesome speaking practice today! Keep repeating your English sentences every day, and subscribe to Distributed Craft for more fun lessons.",
+                "visual_prompt": "Bright kids celebration end screen.",
+            },
+        ]
+    elif is_abc and not m_add:
+        scenes = [
+            {
+                "id": 1, "clip": "1.mp4",
+                "scene_title": "LEARN YOUR A B C D",
+                "archetype": "intro_hero",
+                "subtitle": "Letters, Sounds & Fun Words",
+                "key_points": ["Letter A & B", "Letter C & D", "Sound It Out"],
+                "narration": f"Welcome to {topic}! Let us explore letters, phonics sounds, and fun picture words step by step.",
+                "visual_prompt": "Playful storybook welcome card for learning ABCD.",
+            },
+            {
+                "id": 2, "clip": "2.mp4",
+                "scene_title": "A IS FOR APPLE",
+                "archetype": "kids_alphabet_cards",
+                "key_points": ["Aa — Apple", "Bb — Ball"],
+                "cards": [
+                    {"badge": "Aa", "word": "Apple", "sub": "AH SOUND", "icon": "apple", "color": "#ef4444"},
+                    {"badge": "Bb", "word": "Ball", "sub": "BUH SOUND", "icon": "ball", "color": "#0284c7"},
+                ],
+                "narration": "A makes the ah sound—A is for crisp red Apple! B makes the buh sound—B is for bouncy blue Ball!",
+                "visual_prompt": "Large bright flashcards for Aa Apple and Bb Ball.",
+            },
+            {
+                "id": 3, "clip": "3.mp4",
+                "scene_title": "C IS FOR CAT",
+                "archetype": "kids_alphabet_cards",
+                "key_points": ["Cc — Cat", "Dd — Dog"],
+                "cards": [
+                    {"badge": "Cc", "word": "Cat", "sub": "KUH SOUND", "icon": "cat", "color": "#f59e0b"},
+                    {"badge": "Dd", "word": "Dog", "sub": "DUH SOUND", "icon": "star", "color": "#16a34a"},
+                ],
+                "narration": "C makes the kuh sound—C is for cute Cat! D makes the duh sound—D is for friendly Dog!",
+                "visual_prompt": "Bright phonics cards for Cc Cat and Dd Dog.",
+            },
+            {
+                "id": 4, "clip": "4.mp4",
+                "scene_title": "SAY A B C D TOGETHER",
+                "archetype": "kids_alphabet_cards",
+                "key_points": ["A — Apple", "B — Ball", "C — Cat", "D — Dog"],
+                "cards": [
+                    {"badge": "A", "word": "Apple", "sub": "1ST LETTER", "icon": "apple", "color": "#ef4444"},
+                    {"badge": "B", "word": "Ball", "sub": "2ND LETTER", "icon": "ball", "color": "#0284c7"},
+                    {"badge": "C", "word": "Cat", "sub": "3RD LETTER", "icon": "cat", "color": "#f59e0b"},
+                    {"badge": "D", "word": "Dog", "sub": "4TH LETTER", "icon": "star", "color": "#16a34a"},
+                ],
+                "narration": "Now say all four letters out loud together: A for Apple, B for Ball, C for Cat, and D for Dog!",
+                "visual_prompt": "4-card A B C D recap grid.",
+            },
+            {
+                "id": 5, "clip": "5.mp4",
+                "scene_title": "COUNT ONE TWO THREE",
+                "archetype": "kids_counting_grid",
+                "key_points": ["1 Star", "2 Stars", "3 Stars"],
+                "cards": [
+                    {"num": 1, "label": "One", "icon": "star", "color": "#ef4444"},
+                    {"num": 2, "label": "Two", "icon": "star", "color": "#0284c7"},
+                    {"num": 3, "label": "Three", "icon": "star", "color": "#16a34a"},
+                ],
+                "narration": "Bonus counting round! Count the glowing stars with me: one star, two stars, and three bright stars!",
+                "visual_prompt": "Interactive 1 2 3 counting stars board.",
+            },
+            {
+                "id": 6, "clip": "6.mp4",
+                "scene_title": "DISTRIBUTED CRAFT",
+                "archetype": "outro_summary",
+                "key_points": ["Alphabet Superstar!"],
+                "narration": "You learned A, B, C, and D like a superstar! Keep practicing every day and subscribe to Distributed Craft for more learning adventures.",
+                "visual_prompt": "Bright kids end screen with Distributed Craft logo.",
+            },
+        ]
+    else:
+        a = int(m_add.group(1)) if m_add else 1
+        b = int(m_add.group(2)) if m_add else 2
+        a = max(1, min(6, a))
+        b = max(1, min(6, b))
+        res = a + b
+        a2 = min(5, a + 1)
+        b2 = min(4, b)
+        res2 = a2 + b2
+        scenes = [
+            {
+                "id": 1, "clip": "1.mp4",
+                "scene_title": f"HOW {a} + {b} MAKES {res}",
+                "archetype": "intro_hero",
+                "subtitle": "Interactive Visual Math for Kids",
+                "key_points": [f"Count {a}", f"Add {b} More", f"Make {res}!"],
+                "narration": f"Hi friends! Today we are learning how {a} plus {b} adds together to make {res} using fun interactive pictures.",
+                "visual_prompt": f"Bright storybook intro for learning {a} + {b} = {res}.",
+            },
+            {
+                "id": 2, "clip": "2.mp4",
+                "scene_title": "STEP 1 COUNT NUMBERS",
+                "archetype": "kids_counting_grid",
+                "key_points": ["1 Apple", "2 Apples", "3 Apples"],
+                "cards": [
+                    {"num": 1, "label": "One", "icon": "apple", "color": "#ef4444"},
+                    {"num": 2, "label": "Two", "icon": "apple", "color": "#0284c7"},
+                    {"num": 3, "label": "Three", "icon": "apple", "color": "#16a34a"},
+                ],
+                "narration": "First, let us count out loud together: one shiny apple, two shiny apples, and three shiny apples!",
+                "visual_prompt": "Interactive 1 2 3 counting board with apples.",
+            },
+            {
+                "id": 3, "clip": "3.mp4",
+                "scene_title": f"VISUAL ADDITION {a} + {b}",
+                "archetype": "kids_math_add",
+                "key_points": [f"{a} Red Apples", f"Plus {b} More", f"Equals {res} Apples"],
+                "math": {"a": a, "b": b, "op": "+", "result": res, "item": "apple"},
+                "narration": f"Imagine you have {a} sweet apple on the left, and your friend gives you {b} more apples on the right. Count them all together: one, two, three—that equals {res}!",
+                "visual_prompt": f"Visual addition tray showing {a} apples plus {b} apples equals {res} apples.",
+            },
+            {
+                "id": 4, "clip": "4.mp4",
+                "scene_title": "PRACTICE WITH STARS",
+                "archetype": "kids_math_add",
+                "key_points": [f"{a2} Gold Stars", f"Plus {b2} More", f"Equals {res2} Stars"],
+                "math": {"a": a2, "b": b2, "op": "+", "result": res2, "item": "star"},
+                "narration": f"Now let us try one more with golden stars! Put {a2} bright stars together with {b2} more stars, and together you get {res2} shining stars!",
+                "visual_prompt": f"Visual addition board showing {a2} stars plus {b2} stars equals {res2} stars.",
+            },
+            {
+                "id": 5, "clip": "5.mp4",
+                "scene_title": "SAY THE EQUATION",
+                "archetype": "kids_english_speak",
+                "key_points": [f"{a} plus {b} equals {res}", "Great counting!"],
+                "cards": [
+                    {"role": "ASK", "text": f"What is {a} plus {b}?", "color": "#0284c7"},
+                    {"role": "REPLY", "text": f"{a} plus {b} equals {res}!", "color": "#16a34a"},
+                    {"role": "PRACTICE", "text": "Say it out loud!", "color": "#f59e0b"},
+                ],
+                "narration": f"Let us say the math sentence out loud together: What is {a} plus {b}? {a} plus {b} equals {res}!",
+                "visual_prompt": "Interactive call-and-response math sentence cards.",
+            },
+            {
+                "id": 6, "clip": "6.mp4",
+                "scene_title": "DISTRIBUTED CRAFT",
+                "archetype": "outro_summary",
+                "key_points": ["Math Superstar!"],
+                "narration": f"You did amazing today learning how {a} plus {b} equals {res}! Subscribe to Distributed Craft for more fun kids study videos.",
+                "visual_prompt": "Warm bright kids learning celebration end screen.",
+            },
+        ]
+
+    return {
+        "header_title": topic.upper()[:28],
+        "header_badge": "KIDS STUDY STUDIO",
+        "visual_style": "kids_learning_2d",
+        "outro_cta": "Great Job! Subscribe to Distributed Craft for More Lessons!",
+        "youtube_title": f"{topic} | Fun Interactive Kids Learning Video",
+        "youtube_description": f"Interactive visual lesson for kids: {topic}.\n\n#KidsLearning #EarlyEducation #DistributedCraft",
+        "youtube_tags": f"{topic.lower()}, kids learning, early education, visual math, abcd, 123, english speaking",
+        "instagram_caption": f"Fun visual learning for kids: {topic}! Subscribe to Distributed Craft!",
+        "scenes": scenes,
+    }
+
+
 def _obsidian_blueprint_fallback(topic: str, context: str, mins: int) -> dict:
     """Build a crisp 8-slide Obsidian Glass technical explainer blueprint for any backend topic."""
     subj = _subject_from_topic(topic)
@@ -315,9 +565,13 @@ def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
     os.makedirs(os.path.join(pdir, "clips"), exist_ok=True)
 
     mins = max(1, min(10, req.target_minutes))
-    active_tpl_id = (req.template_id or "").strip() or get_default_template_id()
+    raw_tpl = (req.template_id or "").strip()
+    is_kids_mode = raw_tpl == "kids_learning_math_abc" or (
+        not raw_tpl and _is_kids_learning_topic(req.topic, req.context)
+    )
+    active_tpl_id = "kids_learning_math_abc" if is_kids_mode else (raw_tpl or get_default_template_id())
     use_blueprint = (active_tpl_id == DEFAULT_GO_TO_TEMPLATE_ID) and (req.template_id is not None or mins >= 2)
-    est_scenes = 8 if use_blueprint else max(5, mins * 6)
+    est_scenes = 6 if is_kids_mode else (8 if use_blueprint else max(5, mins * 6))
 
     grounded_notes = (req.source_notes or "").strip()
     if not grounded_notes and (req.source_url or "").strip():
@@ -329,7 +583,18 @@ def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
     source_block = f"\n\nGrounded Source Material (use exact facts, components, and numbers from this):\n{grounded_notes[:3000]}\n" if grounded_notes else ""
 
     blueprint_instructions = ""
-    if use_blueprint:
+    if is_kids_mode:
+        blueprint_instructions = """
+Follow the 6-Slide Interactive Kids Learning Studio format:
+- Use cheerful, crystal-clear child-friendly narration (14-24 words per slide).
+- Choose archetypes from: intro_hero | kids_counting_grid | kids_math_add | kids_alphabet_cards | kids_english_speak | outro_summary.
+- For kids_math_add slides include: "math": {"a": 1, "b": 2, "op": "+", "result": 3, "item": "apple"} (or "star").
+- For kids_alphabet_cards slides include: "cards": [{"badge": "Aa", "word": "Apple", "sub": "AH SOUND", "icon": "apple", "color": "#ef4444"}].
+- For kids_counting_grid slides include: "cards": [{"num": 1, "label": "One", "icon": "star", "color": "#ef4444"}, ...].
+- For kids_english_speak slides include: "cards": [{"role": "ASK", "text": "...", "color": "#0284c7"}, {"role": "REPLY", "text": "...", "color": "#16a34a"}, {"role": "PRACTICE", "text": "Say it out loud!", "color": "#f59e0b"}].
+- Slide 6 MUST be "DISTRIBUTED CRAFT" with archetype "outro_summary".
+"""
+    elif use_blueprint:
         blueprint_instructions = """
 Follow the 8-Slide Obsidian Glass Tech Blueprint strictly:
 - Slide 1: "WHAT IS <TOPIC>?" | archetype "comparison_split" | 2 nodes comparing Legacy/Slow path vs <Topic>/Fast path.
@@ -384,7 +649,10 @@ Return strict JSON:
             plan = None
 
     if not plan or "scenes" not in plan:
-        if use_blueprint:
+        if is_kids_mode:
+            emit_step_log("Using verified 6-Slide Kids Learning Studio storyboard")
+            plan = _kids_learning_fallback(req.topic, req.context, mins)
+        elif use_blueprint:
             emit_step_log("Using verified 8-Slide Obsidian Glass Blueprint storyboard fallback")
             plan = _obsidian_blueprint_fallback(req.topic, req.context, mins)
         else:
@@ -461,15 +729,25 @@ Return strict JSON:
         narr = str(last_sc.get("narration") or "").strip()
         if "subscribe to distributed craft" not in narr.lower():
             narr_clean = re.sub(r"\s*(?:stay tuned[^.!]*|subscribe[^.!]*)[.!🚀]*$", "", narr, flags=re.IGNORECASE).rstrip(" .!🚀")
-            last_sc["narration"] = (narr_clean + ". Subscribe to Distributed Craft for more backend deep dives.").lstrip(". ")
+            cta_tail = (
+                "Subscribe to Distributed Craft for more fun kids study videos."
+                if is_kids_mode
+                else "Subscribe to Distributed Craft for more backend deep dives."
+            )
+            last_sc["narration"] = (narr_clean + ". " + cta_tail).lstrip(". ")
         last_sc["archetype"] = "outro_summary"
         last_sc["scene_title"] = "DISTRIBUTED CRAFT"
 
     plan["template_id"] = active_tpl_id
+    plan["visual_style"] = "kids_learning_2d" if is_kids_mode else (plan.get("visual_style") or "obsidian_2d_glass")
     plan["brand_watermark"] = ""
     plan["ambient_sfx"] = True
     plan["reveal_sfx"] = True
-    plan["outro_cta"] = "Subscribe to Distributed Craft for more backend deep dives."
+    plan["outro_cta"] = (
+        "Great Job! Subscribe to Distributed Craft for More Lessons!"
+        if is_kids_mode
+        else "Subscribe to Distributed Craft for more backend deep dives."
+    )
     plan["slug"] = slug
     plan["topic"] = req.topic
     plan["context"] = req.context

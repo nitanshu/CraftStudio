@@ -5,16 +5,24 @@ import time
 import uuid
 from typing import Any, Optional
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from core.cancel_registry import TaskCancelledError, cancel_task, clear_task, is_cancelled, register_task, set_current_task
 from core.config import SIMPLE_VIDEOS_DIR, slugify
 from core.db import get_activities, log_activity
 from engines.explainroo import (
+    EXPLAINROO_FORMATS,
+    EXPLAINROO_LANGUAGES,
     EXPLAINROO_LOOKS,
+    EXPLAINROO_OUTPUT_FORMATS,
     EXPLAINROO_VOICES,
     build_explainroo_files,
+    explainroo_capture_site,
+    explainroo_cut_apply,
+    explainroo_cut_prepare,
+    explainroo_say_preview,
+    explainroo_search_icons,
     generate_explainroo_video,
 )
 from engines.explainroo.adapter import EXPLAINROO_BIN, list_explainroo_samples
@@ -37,15 +45,42 @@ class SimpleGenerateReq(BaseModel):
     content: str = ""
     angle: str = ""
     engine: str = "explainroo"
+    fmt: str = "narrated-explainer"
     theme: str = "studio"
     aspectRatio: str = "16:9"
+    language: str = "en"
+    pace: float = 1.0
     voice: str = "af_heart"
     target_seconds: int = 60
     quality: str = "fast"
+    music: bool = True
+    captions: bool = True
+    output_format: str = "mp4"
+    transparent: bool = False
+    export_player: bool = False
     watermark: bool = False
     slug: str = ""
     custom_script_md: Optional[str] = None
     custom_scenes_js: Optional[str] = None
+
+
+class SimpleSayReq(BaseModel):
+    text: str = "Hello! Welcome to Explainroo inside CraftStudio."
+    voice: str = "af_heart"
+    speed: float = 1.0
+
+
+class SimpleCaptureReq(BaseModel):
+    url: str
+    slug: str = "site_capture"
+    mobile: bool = False
+    name: str = "site"
+
+
+class SimpleCutApplyReq(BaseModel):
+    video_path: str
+    cut_md_text: str
+    slug: str = "trimmed_video"
 
 
 _KOKORO_TO_EDGE_VOICE = {
@@ -140,13 +175,77 @@ def get_simple_video_options():
     return {
         "ready": os.path.exists(EXPLAINROO_BIN),
         "engines": ["explainroo", "comfyui_wan22", "hyperframes", "revideo", "inhouse_animated"],
+        "formats": list(EXPLAINROO_FORMATS),
         "looks": list(EXPLAINROO_LOOKS),
+        "languages": list(EXPLAINROO_LANGUAGES),
+        "output_formats": list(EXPLAINROO_OUTPUT_FORMATS),
         "voices": list(EXPLAINROO_VOICES),
+        "icon_count": len(explainroo_search_icons("", limit=2500)),
         "default_engine": "explainroo",
+        "default_format": "narrated-explainer",
         "default_theme": "studio",
         "default_aspect": "16:9",
+        "default_language": "en",
         "default_voice": "af_heart",
     }
+
+
+@router.get("/api/simple-video/icons")
+def search_simple_video_icons(q: str = "", limit: int = 48):
+    icons = explainroo_search_icons(q, limit=max(1, min(120, int(limit or 48))))
+    return {"query": q, "count": len(icons), "icons": icons}
+
+
+@router.post("/api/simple-video/say")
+def say_simple_video_voice(req: SimpleSayReq):
+    sdir = os.path.join(SIMPLE_VIDEOS_DIR, "_voice_samples")
+    os.makedirs(sdir, exist_ok=True)
+    fname = f"{slugify(req.voice or 'af_heart')}_{uuid.uuid4().hex[:6]}.wav"
+    out_wav = os.path.join(sdir, fname)
+    try:
+        explainroo_say_preview(req.text, voice=req.voice, speed=req.speed, out_wav=out_wav)
+    except Exception as exc:
+        raise HTTPException(500, f"Voice preview failed: {exc}")
+    return {"ok": True, "audio_url": f"/simple-videos/_voice_samples/{fname}", "voice": req.voice}
+
+
+@router.post("/api/simple-video/capture")
+def capture_simple_video_site(req: SimpleCaptureReq):
+    if not (req.url or "").strip().startswith(("http://", "https://")):
+        raise HTTPException(400, "Valid http:// or https:// URL is required.")
+    slug = slugify(req.slug or "site_capture")
+    try:
+        return explainroo_capture_site(slug=slug, url=req.url, mobile=req.mobile, name=req.name)
+    except Exception as exc:
+        raise HTTPException(500, f"Site capture failed: {exc}")
+
+
+@router.post("/api/simple-video/cut/prepare")
+async def prepare_simple_video_cut(file: UploadFile = File(...), language: str = Form(default="en")):
+    cdir = os.path.join(SIMPLE_VIDEOS_DIR, "_cuts")
+    os.makedirs(cdir, exist_ok=True)
+    safe_name = f"{uuid.uuid4().hex[:8]}_{os.path.basename(file.filename or 'clip.mp4')}"
+    vid_path = os.path.join(cdir, safe_name)
+    with open(vid_path, "wb") as f:
+        f.write(await file.read())
+    try:
+        res = explainroo_cut_prepare(vid_path, language=language)
+        return {"video_path": vid_path, "video_url": f"/simple-videos/_cuts/{safe_name}", **res}
+    except Exception as exc:
+        raise HTTPException(500, f"Transcript extraction failed: {exc}")
+
+
+@router.post("/api/simple-video/cut/apply")
+def apply_simple_video_cut(req: SimpleCutApplyReq):
+    cdir = os.path.join(SIMPLE_VIDEOS_DIR, "_cuts")
+    os.makedirs(cdir, exist_ok=True)
+    out_name = f"{slugify(req.slug or 'trimmed')}_{uuid.uuid4().hex[:6]}.mp4"
+    out_mp4 = os.path.join(cdir, out_name)
+    try:
+        explainroo_cut_apply(req.video_path, req.cut_md_text, out_mp4=out_mp4)
+    except Exception as exc:
+        raise HTTPException(500, f"Jump-cut render failed: {exc}")
+    return {"ok": True, "video_url": f"/simple-videos/_cuts/{out_name}", "out_mp4": out_mp4}
 
 
 @router.post("/api/simple-video/preview-script")
@@ -194,6 +293,14 @@ def generate_simple_video(req: SimpleGenerateReq, x_user_token: Optional[str] = 
                 custom_script_md=req.custom_script_md,
                 custom_scenes_js=req.custom_scenes_js,
                 token=x_user_token,
+                fmt=req.fmt,
+                language=req.language,
+                pace=req.pace,
+                music=req.music,
+                captions="auto" if req.captions else False,
+                output_format=req.output_format,
+                transparent=req.transparent,
+                export_player=req.export_player,
             )
             res["engine"] = "explainroo"
     except Exception as exc:
@@ -270,6 +377,14 @@ def start_simple_video_run(req: SimpleGenerateReq, x_user_token: Optional[str] =
                     custom_scenes_js=req.custom_scenes_js,
                     token=tok,
                     log_cb=_on_log,
+                    fmt=req.fmt,
+                    language=req.language,
+                    pace=req.pace,
+                    music=req.music,
+                    captions="auto" if req.captions else False,
+                    output_format=req.output_format,
+                    transparent=req.transparent,
+                    export_player=req.export_player,
                 )
                 res["engine"] = "explainroo"
             if is_cancelled(tkey):

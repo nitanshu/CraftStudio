@@ -274,9 +274,82 @@ function techBadgeSvg(label, color = "#66fcf1") {
   return box(`<span style="font-size:22px;font-weight:900;color:${color};letter-spacing:0.04em;">${esc(mono)}</span>`);
 }
 
+/* ── Kids Study Studio SVGs & Storybook Background ── */
+
+function kidsBgSvg(W, H) {
+  return `<svg class="bg-wave" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none">
+    <defs>
+      <radialGradient id="kidsSunGlow" cx="50%" cy="38%" r="65%">
+        <stop offset="0%" stop-color="#fef9c3" stop-opacity="0.72"/>
+        <stop offset="55%" stop-color="#fffdf7" stop-opacity="0.92"/>
+        <stop offset="100%" stop-color="#f0f9ff" stop-opacity="1"/>
+      </radialGradient>
+    </defs>
+    <rect width="${W}" height="${H}" fill="#fffdf7"/>
+    <rect width="${W}" height="${H}" fill="url(#kidsSunGlow)"/>
+    <circle cx="140" cy="140" r="95" fill="#fde68a" fill-opacity="0.28"/>
+    <circle cx="${W - 140}" cy="150" r="110" fill="#bae6fd" fill-opacity="0.30"/>
+    <circle cx="180" cy="${H - 130}" r="120" fill="#bbf7d0" fill-opacity="0.28"/>
+    <circle cx="${W - 190}" cy="${H - 140}" r="90" fill="#fbcfe8" fill-opacity="0.25"/>
+  </svg>`;
+}
+
+function kidsObjectSvg(kind = "apple", size = 56, color = "#ef4444") {
+  const k = String(kind || "apple").toLowerCase();
+  if (k === "star") {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
+      <polygon points="32,6 39.5,22.5 58,24.8 44.2,37.4 47.8,55.5 32,46.4 16.2,55.5 19.8,37.4 6,24.8 24.5,22.5" fill="#fbbf24" stroke="#d97706" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="27" cy="29" r="2.2" fill="#78350f"/><circle cx="37" cy="29" r="2.2" fill="#78350f"/>
+      <path d="M27,36 Q32,40 37,36" stroke="#78350f" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (k === "ball") {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
+      <circle cx="32" cy="32" r="24" fill="#38bdf8" stroke="#0369a1" stroke-width="3"/>
+      <path d="M12,24 Q32,36 52,24" stroke="#fef08a" stroke-width="4" stroke-linecap="round"/>
+      <path d="M14,42 Q32,30 50,42" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (k === "cat") {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
+      <polygon points="14,24 18,8 29,18" fill="#fb923c" stroke="#9a3412" stroke-width="2.5" stroke-linejoin="round"/>
+      <polygon points="50,24 46,8 35,18" fill="#fb923c" stroke="#9a3412" stroke-width="2.5" stroke-linejoin="round"/>
+      <circle cx="32" cy="35" r="20" fill="#fdba74" stroke="#9a3412" stroke-width="2.8"/>
+      <circle cx="25" cy="32" r="2.6" fill="#431407"/><circle cx="39" cy="32" r="2.6" fill="#431407"/>
+      <polygon points="32,37 29,40 35,40" fill="#ec4899"/>
+      <path d="M26,43 Q32,47 38,43" stroke="#431407" stroke-width="2.3" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (k === "heart") {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
+      <path d="M32,54 C14,41 8,30 8,21 C8,13 14.5,8 22,8 C27,8 30.5,11 32,14.5 C33.5,11 37,8 42,8 C49.5,8 56,13 56,21 C56,30 50,41 32,54 Z" fill="#f472b6" stroke="#be185d" stroke-width="3"/>
+    </svg>`;
+  }
+  if (k === "sun") {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
+      <circle cx="32" cy="32" r="15" fill="#fde047" stroke="#ca8a04" stroke-width="3"/>
+      <path d="M32,6 V13 M32,51 V58 M6,32 H13 M51,32 H58 M14,14 L19,19 M45,45 L50,50 M50,14 L45,19 M19,45 L14,50" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (k === "book") {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
+      <path d="M10,16 C18,13 26,14 32,19 C38,14 46,13 54,16 V49 C46,46 38,47 32,52 C26,47 18,46 10,49 Z" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="3" stroke-linejoin="round"/>
+      <line x1="32" y1="19" x2="32" y2="52" stroke="#1d4ed8" stroke-width="2.6"/>
+    </svg>`;
+  }
+  // Default: friendly shiny apple
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
+    <path d="M32,16 C32,10 38,7 43,9 C42,14 37,17 32,16 Z" fill="#22c55e" stroke="#15803d" stroke-width="2.2"/>
+    <path d="M32,16 V11" stroke="#78350f" stroke-width="3" stroke-linecap="round"/>
+    <path d="M32,19 C22,16 12,23 12,35 C12,48 21,57 29,57 C31,57 32,55.5 32,55.5 C32,55.5 33,57 35,57 C43,57 52,48 52,35 C52,23 42,16 32,19 Z" fill="${color === "#ef4444" ? "#ef4444" : "#f97316"}" stroke="#991b1b" stroke-width="2.8"/>
+    <ellipse cx="22" cy="29" rx="3.5" ry="6" transform="rotate(-20 22 29)" fill="#ffffff" fill-opacity="0.45"/>
+  </svg>`;
+}
+
 /* ── Data-Driven Obsidian Frosted-Glass Slide Layouts ── */
 
 function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
+  const isKids = spec.style === "kids_learning_2d";
   const arch = sc.archetype || "concept_pill_flow";
   const title = capWords(sc.title || spec.title || "OVERVIEW", 6).toUpperCase();
   const kps = explicitItemsFor(sc, 6);
@@ -290,14 +363,212 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
   const pfx = `s${sIdx}`;
 
   const heading = (txt, y, accent = "#66fcf1") =>
-    `<div id="${pfx}_hdr" class="abs anim-el" style="left:0;right:0;top:${y}px;display:flex;justify-content:center;">
-      <div class="scene-pill-title" style="border-color:${accent};max-width:${Math.round(W * 0.86)}px;">${esc(txt)}</div>
-    </div>`;
+    isKids
+      ? `<div id="${pfx}_hdr" class="abs anim-el" style="left:0;right:0;top:${y}px;display:flex;justify-content:center;">
+           <div class="kids-pill-title" style="border-color:${accent};max-width:${Math.round(W * 0.88)}px;">${esc(txt)}</div>
+         </div>`
+      : `<div id="${pfx}_hdr" class="abs anim-el" style="left:0;right:0;top:${y}px;display:flex;justify-content:center;">
+           <div class="scene-pill-title" style="border-color:${accent};max-width:${Math.round(W * 0.86)}px;">${esc(txt)}</div>
+         </div>`;
+
+  // KIDS ARCHETYPE A: VISUAL MATH ADDITION (e.g. 1 + 2 = 3)
+  if (arch === "kids_math_add") {
+    const m = sc.math || {};
+    const a = Math.max(1, Math.min(8, Number(m.a) || 1));
+    const b = Math.max(1, Math.min(8, Number(m.b) || 2));
+    const res = Number(m.result) || (a + b);
+    const itemKind = m.item || "apple";
+    const renderItems = (count, sz) =>
+      `<div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:14px;max-width:340px;">
+        ${Array.from({ length: count }).map(() => kidsObjectSvg(itemKind, sz, "#ef4444")).join("")}
+      </div>`;
+    if (isVertical) {
+      return `
+        ${heading(title, stageTop + 55, "#0284c7")}
+        <div id="${pfx}_eq" ${revealAttr(0)} class="abs anim-el kids-card" style="left:110px;right:110px;top:${stageTop + 175}px;height:130px;border-color:#f59e0b;flex-direction:row;gap:24px;">
+          <span style="font-size:62px;font-weight:900;color:#0284c7;">${a}</span>
+          <span style="font-size:56px;font-weight:900;color:#f59e0b;">+</span>
+          <span style="font-size:62px;font-weight:900;color:#ec4899;">${b}</span>
+          <span style="font-size:56px;font-weight:900;color:#64748b;">=</span>
+          <span style="font-size:68px;font-weight:900;color:#16a34a;">${res}</span>
+        </div>
+        <div id="${pfx}_g1" ${revealAttr(0)} class="abs anim-el kids-card" style="left:110px;right:110px;top:${stageTop + 340}px;height:240px;border-color:#0284c7;gap:14px;">
+          ${renderItems(a, 62)}
+          <div style="font-size:32px;font-weight:900;color:#0284c7;">${a}</div>
+        </div>
+        <div id="${pfx}_g2" ${revealAttr(1)} class="abs anim-el kids-card" style="left:110px;right:110px;top:${stageTop + 615}px;height:240px;border-color:#ec4899;gap:14px;">
+          ${renderItems(b, 62)}
+          <div style="font-size:32px;font-weight:900;color:#ec4899;">+ ${b}</div>
+        </div>
+        <div id="${pfx}_res" ${revealAttr(2)} class="abs anim-el kids-card" style="left:110px;right:110px;top:${stageTop + 890}px;height:270px;border-color:#16a34a;background:#f0fdf4;gap:14px;">
+          ${renderItems(res, 56)}
+          <div style="font-size:38px;font-weight:900;color:#15803d;">= ${res} Total!</div>
+        </div>`;
+    }
+    return `
+      ${heading(title, 72, "#0284c7")}
+      <div id="${pfx}_g1" ${revealAttr(0)} class="abs anim-el kids-card" style="left:120px;top:245px;width:420px;height:420px;border-color:#0284c7;gap:24px;">
+        <div style="font-size:24px;font-weight:800;color:#0284c7;text-transform:uppercase;">First Group</div>
+        ${renderItems(a, a > 4 ? 58 : 78)}
+        <div style="font-size:64px;font-weight:900;color:#0284c7;">${a}</div>
+      </div>
+      <div id="${pfx}_plus" ${revealAttr(1)} class="abs anim-el" style="left:555px;top:405px;width:90px;height:90px;border-radius:50%;background:#fef3c7;border:4px solid #f59e0b;display:flex;align-items:center;justify-content:center;font-size:56px;font-weight:900;color:#d97706;">+</div>
+      <div id="${pfx}_g2" ${revealAttr(1)} class="abs anim-el kids-card" style="left:660px;top:245px;width:420px;height:420px;border-color:#ec4899;gap:24px;">
+        <div style="font-size:24px;font-weight:800;color:#db2777;text-transform:uppercase;">Add More</div>
+        ${renderItems(b, b > 4 ? 58 : 78)}
+        <div style="font-size:64px;font-weight:900;color:#db2777;">${b}</div>
+      </div>
+      <div id="${pfx}_eqsym" ${revealAttr(2)} class="abs anim-el" style="left:1095px;top:405px;width:90px;height:90px;border-radius:50%;background:#dcfce7;border:4px solid #16a34a;display:flex;align-items:center;justify-content:center;font-size:56px;font-weight:900;color:#15803d;">=</div>
+      <div id="${pfx}_res" ${revealAttr(2)} class="abs anim-el kids-card" style="left:1200px;top:220px;width:590px;height:470px;border-width:5px;border-color:#16a34a;background:#f0fdf4;gap:22px;">
+        <div style="font-size:26px;font-weight:900;color:#15803d;text-transform:uppercase;">All Together!</div>
+        ${renderItems(res, res > 6 ? 54 : 68)}
+        <div style="font-size:74px;font-weight:900;color:#15803d;">${res}</div>
+      </div>
+      <div id="${pfx}_eqbar" ${revealAttr(2)} class="abs anim-el" style="left:0;right:0;top:760px;display:flex;justify-content:center;">
+        <div style="padding:20px 64px;border-radius:999px;background:#ffffff;border:4px solid #f59e0b;box-shadow:0 12px 30px rgba(245,158,11,0.18);font-size:56px;font-weight:900;color:#0f172a;letter-spacing:0.06em;">
+          ${a}  +  ${b}  =  <span style="color:#16a34a;">${res}</span>
+        </div>
+      </div>`;
+  }
+
+  // KIDS ARCHETYPE B: ALPHABET / PHONICS / POLITE WORD FLASHCARDS
+  if (arch === "kids_alphabet_cards") {
+    const cards = Array.isArray(sc.cards) && sc.cards.length
+      ? sc.cards.slice(0, 4)
+      : kps.slice(0, 4).map((kp, i) => ({ badge: String(i + 1), word: kp, sub: "", icon: "star", color: ["#ef4444", "#0284c7", "#f59e0b", "#16a34a"][i % 4] }));
+    const count = cards.length;
+    if (isVertical) {
+      return `
+        ${heading(title, stageTop + 55, "#ef4444")}
+        ${cards.map((cd, i) => {
+          const col = cd.color || "#0284c7";
+          return `
+            <div id="${pfx}_ac${i}" ${revealAttr(i)} class="abs anim-el kids-card" style="left:110px;right:110px;top:${stageTop + 190 + i * 235}px;height:205px;border-color:${col};flex-direction:row;justify-content:flex-start;padding:0 36px;gap:28px;">
+              <div style="width:120px;height:120px;border-radius:26px;background:${col}1a;border:3px solid ${col};display:flex;align-items:center;justify-content:center;font-size:54px;font-weight:900;color:${col};flex-shrink:0;">${esc(cd.badge || "")}</div>
+              <div style="flex:1;">
+                <div style="font-size:44px;font-weight:900;color:#0f172a;">${esc(cd.word || "")}</div>
+                ${cd.sub ? `<div style="font-size:22px;font-weight:800;color:${col};margin-top:4px;">${esc(cd.sub)}</div>` : ""}
+              </div>
+              ${kidsObjectSvg(cd.icon || "star", 86, col)}
+            </div>`;
+        }).join("")}`;
+    }
+    const cols = count <= 2 ? 2 : (count === 3 ? 3 : 2);
+    const rows = Math.ceil(count / cols);
+    const cardW = cols === 2 ? 710 : 500;
+    const cardH = rows === 1 ? 520 : 285;
+    const gapX = 56;
+    const gapY = 44;
+    const startX = Math.round((W - (cols * cardW + (cols - 1) * gapX)) / 2);
+    const startY = rows === 1 ? 280 : 235;
+    return `
+      ${heading(title, 76, "#ef4444")}
+      ${cards.map((cd, i) => {
+        const col = cd.color || "#0284c7";
+        const c = i % cols;
+        const r = Math.floor(i / cols);
+        const x = startX + c * (cardW + gapX);
+        const y = startY + r * (cardH + gapY);
+        return `
+          <div id="${pfx}_ac${i}" ${revealAttr(i)} class="abs anim-el kids-card" style="left:${x}px;top:${y}px;width:${cardW}px;height:${cardH}px;border-width:4px;border-color:${col};flex-direction:${rows === 1 ? "column" : "row"};justify-content:${rows === 1 ? "center" : "flex-start"};padding:${rows === 1 ? "32px" : "0 38px"};gap:${rows === 1 ? "24px" : "28px"};">
+            <div style="width:${rows === 1 ? 150 : 124}px;height:${rows === 1 ? 150 : 124}px;border-radius:30px;background:${col}1a;border:3.5px solid ${col};display:flex;align-items:center;justify-content:center;font-size:${rows === 1 ? 66 : 54}px;font-weight:900;color:${col};flex-shrink:0;">${esc(cd.badge || "")}</div>
+            <div style="text-align:${rows === 1 ? "center" : "left"};flex:${rows === 1 ? "0" : "1"};">
+              <div style="font-size:${rows === 1 ? 52 : 42}px;font-weight:900;color:#0f172a;">${esc(cd.word || "")}</div>
+              ${cd.sub ? `<div style="font-size:22px;font-weight:800;color:${col};margin-top:6px;">${esc(cd.sub)}</div>` : ""}
+            </div>
+            ${kidsObjectSvg(cd.icon || "star", rows === 1 ? 112 : 94, col)}
+          </div>`;
+      }).join("")}`;
+  }
+
+  // KIDS ARCHETYPE C: COUNTING DOTS / OBJECTS GRID (1, 2, 3...)
+  if (arch === "kids_counting_grid") {
+    const tiles = Array.isArray(sc.cards) && sc.cards.length
+      ? sc.cards.slice(0, 6)
+      : kps.slice(0, 4).map((kp, i) => ({ num: i + 1, label: kp, icon: "star", color: ["#ef4444", "#0284c7", "#16a34a", "#f59e0b"][i % 4] }));
+    const count = tiles.length;
+    if (isVertical) {
+      return `
+        ${heading(title, stageTop + 55, "#16a34a")}
+        ${tiles.map((tl, i) => {
+          const n = Math.max(1, Math.min(8, Number(tl.num) || (i + 1)));
+          const col = tl.color || "#0284c7";
+          return `
+            <div id="${pfx}_ct${i}" ${revealAttr(i)} class="abs anim-el kids-card" style="left:110px;right:110px;top:${stageTop + 195 + i * 265}px;height:230px;border-color:${col};flex-direction:row;padding:0 36px;gap:28px;">
+              <div style="font-size:88px;font-weight:900;color:${col};min-width:90px;text-align:center;">${n}</div>
+              <div style="flex:1;display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+                ${Array.from({ length: n }).map(() => kidsObjectSvg(tl.icon || "apple", 60, col)).join("")}
+              </div>
+              <div style="font-size:32px;font-weight:800;color:#0f172a;">${esc(tl.label || "")}</div>
+            </div>`;
+        }).join("")}`;
+    }
+    const cardW = Math.min(460, Math.floor((1580 - Math.max(0, count - 1) * 48) / count));
+    const gap = 48;
+    const startX = Math.round((W - (count * cardW + (count - 1) * gap)) / 2);
+    return `
+      ${heading(title, 78, "#16a34a")}
+      ${tiles.map((tl, i) => {
+        const n = Math.max(1, Math.min(8, Number(tl.num) || (i + 1)));
+        const col = tl.color || "#0284c7";
+        const x = startX + i * (cardW + gap);
+        return `
+          <div id="${pfx}_ct${i}" ${revealAttr(i)} class="abs anim-el kids-card" style="left:${x}px;top:250px;width:${cardW}px;height:560px;border-width:4px;border-color:${col};gap:26px;padding:30px;">
+            <div style="width:128px;height:128px;border-radius:50%;background:${col}1a;border:4px solid ${col};display:flex;align-items:center;justify-content:center;font-size:74px;font-weight:900;color:${col};">${n}</div>
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:14px;min-height:140px;align-items:center;">
+              ${Array.from({ length: n }).map(() => kidsObjectSvg(tl.icon || "apple", n > 3 ? 62 : 76, col)).join("")}
+            </div>
+            <div style="font-size:40px;font-weight:900;color:#0f172a;">${esc(tl.label || "")}</div>
+          </div>`;
+      }).join("")}`;
+  }
+
+  // KIDS ARCHETYPE D: ENGLISH SPEAKING DIALOGUE & REPEAT PRACTICE
+  if (arch === "kids_english_speak") {
+    const bubbles = Array.isArray(sc.cards) && sc.cards.length
+      ? sc.cards.slice(0, 3)
+      : kps.slice(0, 3).map((kp, i) => ({ role: i === 0 ? "ASK" : "REPLY", text: kp, color: i === 0 ? "#0284c7" : "#16a34a" }));
+    return `
+      ${heading(title, isVertical ? stageTop + 60 : 78, "#0284c7")}
+      ${bubbles.map((bb, i) => {
+        const col = bb.color || "#0284c7";
+        const isRight = i === 1;
+        const boxW = isVertical ? 840 : 1060;
+        const boxX = isVertical ? Math.round((W - boxW) / 2) : (isRight ? 660 : 200);
+        const boxY = (isVertical ? stageTop + 210 : 240) + i * (isVertical ? 260 : 210);
+        if (String(bb.role || "").toUpperCase() === "PRACTICE") {
+          return `
+            <div id="${pfx}_sp${i}" ${revealAttr(i)} class="abs anim-el" style="left:0;right:0;top:${boxY + 18}px;display:flex;justify-content:center;">
+              <div style="padding:22px 54px;border-radius:999px;background:#fef3c7;border:4px solid #f59e0b;box-shadow:0 10px 26px rgba(245,158,11,0.2);font-size:${isVertical ? 34 : 38}px;font-weight:900;color:#92400e;">
+                🎤 ${esc(bb.text || "Say it out loud!")}
+              </div>
+            </div>`;
+        }
+        return `
+          <div id="${pfx}_sp${i}" ${revealAttr(i)} class="abs anim-el kids-card" style="left:${boxX}px;top:${boxY}px;width:${boxW}px;height:165px;border-width:4px;border-color:${col};flex-direction:row;justify-content:flex-start;padding:0 42px;gap:28px;">
+            <div style="padding:10px 22px;border-radius:16px;background:${col};color:#ffffff;font-size:22px;font-weight:900;letter-spacing:0.06em;">${esc(bb.role || "SAY")}</div>
+            <div style="font-size:${isVertical ? 36 : 42}px;font-weight:900;color:#0f172a;">"${esc(bb.text || "")}"</div>
+          </div>`;
+      }).join("")}`;
+  }
 
   // 1. INTRO HERO
   if (arch === "intro_hero") {
     const pills = kps.slice(0, 3);
     const pillTop = isVertical ? cy + 160 : 730;
+    if (isKids) {
+      return `
+        <div class="abs anim-el" id="${pfx}_hub" style="left:${cx - 95}px;top:${isVertical ? cy - 300 : 175}px;width:190px;display:flex;justify-content:center;gap:14px;">
+          ${kidsObjectSvg("star", 120, "#fbbf24")}
+        </div>
+        <div class="abs anim-el" id="${pfx}_main" style="left:${Math.round(W * 0.08)}px;right:${Math.round(W * 0.08)}px;top:${isVertical ? cy - 45 : 370}px;text-align:center;">
+          <div style="font-size:${isVertical ? 66 : 82}px;font-weight:900;letter-spacing:-0.01em;color:#0f172a;line-height:1.12;">${esc(title)}</div>
+          ${sc.subtitle ? `<div style="font-size:${isVertical ? 30 : 34}px;font-weight:800;color:#0284c7;margin-top:20px;">${esc(sc.subtitle)}</div>` : ""}
+        </div>
+        ${pills.length ? `<div class="abs" style="left:${Math.round(W * 0.08)}px;right:${Math.round(W * 0.08)}px;top:${pillTop - 30}px;display:flex;justify-content:center;flex-wrap:wrap;gap:22px;">
+          ${pills.map((p, i) => `<div id="${pfx}_p${i}" ${revealAttr(i)} class="anim-el pill" style="background:#ffffff;border:3.5px solid ${["#ef4444", "#0284c7", "#16a34a"][i % 3]};color:#0f172a;padding:16px 36px;font-size:${isVertical ? 26 : 28}px;box-shadow:0 10px 24px rgba(15,23,42,0.08);">${esc(p)}</div>`).join("")}
+        </div>` : ""}`;
+    }
     return `
       <div class="abs anim-el" id="${pfx}_hub" style="left:${cx - 110}px;top:${isVertical ? cy - 280 : 185}px;width:220px;display:flex;justify-content:center;">
         ${networkHubSvg(isVertical ? 176 : 190, "#66fcf1")}
@@ -648,6 +919,18 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
   // 8. SINGLE CLEAN END SCREEN (Channel Logo + Subscribe CTA)
   if (arch === "outro_summary") {
     const ctaText = String(spec.outroCta || "Subscribe to Distributed Craft for more backend deep dives.").trim();
+    if (isKids) {
+      return `
+        <div id="${pfx}_endcard" class="abs anim-el" style="left:0;right:0;top:${isVertical ? stageTop + 280 : 235}px;display:flex;flex-direction:column;align-items:center;gap:30px;padding:0 80px;">
+          <div style="width:${isVertical ? 168 : 188}px;height:${isVertical ? 168 : 188}px;border-radius:50%;padding:6px;background:linear-gradient(135deg,#0284c7 0%,#16a34a 100%);box-shadow:0 12px 36px rgba(2,132,199,0.28);">
+            <img src="assets/distributed_craft_logo.png" alt="Distributed Craft" style="width:100%;height:100%;border-radius:50%;object-fit:cover;background:#ffffff;" onerror="this.style.display='none'" />
+          </div>
+          <div style="font-size:${isVertical ? 54 : 64}px;font-weight:900;letter-spacing:0.04em;color:#0f172a;text-align:center;">${esc(title)}</div>
+          <div id="${pfx}_cta_pill" style="padding:${isVertical ? "20px 34px" : "22px 46px"};border-radius:999px;background:#fef3c7;border:4px solid #f59e0b;box-shadow:0 10px 28px rgba(245,158,11,0.22);font-size:${isVertical ? 26 : 30}px;font-weight:900;color:#92400e;text-align:center;">
+            ${esc(ctaText)}
+          </div>
+        </div>`;
+    }
     return `
       <div id="${pfx}_endcard" class="abs anim-el" style="left:0;right:0;top:${isVertical ? stageTop + 290 : 255}px;display:flex;flex-direction:column;align-items:center;gap:34px;padding:0 80px;">
         <div style="width:${isVertical ? 168 : 188}px;height:${isVertical ? 168 : 188}px;border-radius:50%;padding:6px;background:linear-gradient(135deg,#66fcf1 0%,#10b981 100%);box-shadow:0 0 56px rgba(102,252,241,0.32);">
@@ -724,6 +1007,7 @@ function buildHtml(spec, hasAudio, hasLogo) {
   const W = Number(spec.width) || 1920;
   const H = Number(spec.height) || 1080;
   const isVertical = H > W;
+  const isKids = spec.style === "kids_learning_2d";
   const fps = Number(spec.fps) || 30;
   const totalDur = Math.max(1.5, Number(spec.durationSec) || 6.0);
   const scenes = Array.isArray(spec.scenes) && spec.scenes.length ? spec.scenes : [];
@@ -814,11 +1098,11 @@ function buildHtml(spec, hasAudio, hasLogo) {
     <script src="assets/gsap.min.js"></script>
     <style>
       :root {
-        --bg: #07080c;
-        --cyan: #66fcf1;
-        --emerald: #10b981;
-        --ink: #f8fafc;
-        --muted: #94a3b8;
+        --bg: ${isKids ? "#fffdf7" : "#07080c"};
+        --cyan: ${isKids ? "#0284c7" : "#66fcf1"};
+        --emerald: ${isKids ? "#16a34a" : "#10b981"};
+        --ink: ${isKids ? "#0f172a" : "#f8fafc"};
+        --muted: ${isKids ? "#475569" : "#94a3b8"};
         --font-ui: "Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans", sans-serif;
       }
       * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -891,6 +1175,32 @@ function buildHtml(spec, hasAudio, hasLogo) {
         letter-spacing: 0.05em;
         white-space: nowrap;
       }
+      .kids-pill-title {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: ${isVertical ? "14px 36px" : "15px 46px"};
+        border-radius: 999px;
+        background: #ffffff;
+        border: 4px solid #0284c7;
+        box-shadow: 0 10px 26px rgba(2, 132, 199, 0.14);
+        color: #0f172a;
+        font-size: ${isVertical ? 32 : 36}px;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+      }
+      .kids-card {
+        border-radius: 30px;
+        background: #ffffff;
+        border: 4px solid #0284c7;
+        box-shadow: 0 14px 34px rgba(15, 23, 42, 0.10);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
       .glass-card {
         border-radius: 24px;
         background: rgba(14, 20, 31, 0.80);
@@ -927,7 +1237,7 @@ function buildHtml(spec, hasAudio, hasLogo) {
   </head>
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-duration="${totalDur.toFixed(3)}" data-width="${W}" data-height="${H}" data-fps="${fps}">
-      ${bgGridSvg(W, H)}
+      ${isKids ? kidsBgSvg(W, H) : bgGridSvg(W, H)}
       ${hudMarkup}
       <div id="scenes_host" data-track-kind="graphics">
         ${sceneMarkup}

@@ -6,9 +6,10 @@ from typing import Any, Optional
 
 from core.llm import call_llm
 
-EXPLAINROO_ROOT = os.path.abspath(
-    os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "..", "explainroo")
-)
+_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+_VENDOR_ROOT = os.path.join(_BASE_DIR, "vendor")
+_SIBLING_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.dirname(_BASE_DIR)), "..", "explainroo"))
+EXPLAINROO_ROOT = _VENDOR_ROOT if os.path.exists(os.path.join(_VENDOR_ROOT, "bin", "explainroo.js")) else _SIBLING_ROOT
 _LUCIDE_JSON = os.path.join(EXPLAINROO_ROOT, "engine", "icons", "lucide.json")
 _SAFE_COLORS = ("accent", "blue", "teal", "green", "orange", "purple", "red")
 _DEFAULT_ICONS = (
@@ -50,7 +51,8 @@ def _load_valid_icons() -> set[str]:
             with open(_LUCIDE_JSON) as f:
                 data = json.load(f)
             if isinstance(data, dict):
-                _ICON_CACHE = set(data.keys())
+                icon_map = data.get("icons") if isinstance(data.get("icons"), dict) else data
+                _ICON_CACHE = set(icon_map.keys())
                 return _ICON_CACHE
     except Exception:
         pass
