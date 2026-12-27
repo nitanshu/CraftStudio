@@ -13,17 +13,35 @@ EXPLAINROO_BIN = os.path.join(EXPLAINROO_ROOT, "bin", "explainroo.js")
 
 EXPLAINROO_LOOKS = ("studio", "paper", "clean", "chalk", "blueprint", "midnight", "editorial")
 EXPLAINROO_FORMATS = ("narrated-explainer", "product-launch", "product-ad", "vertical-short")
-EXPLAINROO_LANGUAGES = ("en", "es", "fr", "it", "pt-br", "hi", "ja", "zh", "de")
+EXPLAINROO_LANGUAGES = ("en", "hi", "es", "fr", "it", "pt-br", "ja", "zh")
 EXPLAINROO_OUTPUT_FORMATS = ("mp4", "mov", "webm", "gif")
-EXPLAINROO_VOICES = (
-    "af_heart",
-    "am_michael",
-    "am_fenrir",
-    "af_bella",
-    "af_nova",
-    "bf_emma",
-    "bm_george",
-)
+EXPLAINROO_VOICES_BY_LANG: dict[str, tuple[str, ...]] = {
+    "en": ("af_heart", "am_michael", "am_fenrir", "af_bella", "af_nova", "bf_emma", "bm_george"),
+    "hi": ("hf_alpha", "hf_beta", "hm_omega", "hm_psi"),
+    "es": ("ef_dora", "em_alex", "em_santa"),
+    "fr": ("ff_siwis",),
+    "it": ("if_sara", "im_nicola"),
+    "pt-br": ("pf_dora", "pm_alex", "pm_santa"),
+    "ja": ("jf_alpha", "jf_gongitsune", "jf_nezumi", "jf_tebukuro", "jm_kumo"),
+    "zh": ("zf_xiaobei", "zf_xiaoni", "zf_xiaoxiao", "zf_xiaoyi", "zm_yunjian", "zm_yunxi", "zm_yunxia", "zm_yunyang"),
+}
+EXPLAINROO_VOICES = EXPLAINROO_VOICES_BY_LANG["en"]
+
+
+def resolve_explainroo_voice(language: str, voice: str) -> str:
+    """Ensure the chosen Kokoro voice matches the target Explainroo language."""
+    lang = (language or "en").strip().lower()
+    allowed = EXPLAINROO_VOICES_BY_LANG.get(lang) or EXPLAINROO_VOICES_BY_LANG["en"]
+    v = (voice or "").strip()
+    if v in allowed:
+        return v
+    # Preserve male/female preference when falling back across languages
+    wants_male = v.startswith(("am_", "bm_", "hm_", "em_", "im_", "pm_", "jm_", "zm_"))
+    if wants_male:
+        for cand in allowed:
+            if len(cand) > 1 and cand[1] == "m":
+                return cand
+    return allowed[0]
 
 
 def _run_cli(
@@ -168,6 +186,8 @@ def generate_explainroo_video(
     transparent: bool = False,
     export_player: bool = False,
     generate_sheet: bool = True,
+    start_step: int = 1,
+    step_cb: Optional[Callable[[int, str], None]] = None,
 ) -> dict[str, Any]:
     """Generate an independent Explainroo video inside simple_videos/<slug>/ (isolated from 8-module pipeline)."""
     def _log(msg: str, pct: int) -> None:
@@ -177,16 +197,23 @@ def generate_explainroo_video(
             except Exception:
                 pass
 
+    def _step(idx: int, label: str) -> None:
+        if step_cb is not None:
+            try:
+                step_cb(idx, label)
+            except Exception:
+                pass
+
     if not os.path.exists(EXPLAINROO_BIN):
         raise RuntimeError(f"Explainroo CLI not found at {EXPLAINROO_BIN}")
 
     look = theme.strip().lower() if (theme or "").strip().lower() in EXPLAINROO_LOOKS else "studio"
     size = "9:16" if (aspect_ratio or "").strip() == "9:16" else "16:9"
     size_tag = "9x16" if size == "9:16" else "16x9"
-    kokoro_voice = (voice or "af_heart").strip() or "af_heart"
-    render_quality = "final" if (quality or "").strip().lower() == "final" else "fast"
     chosen_fmt = fmt.strip().lower() if (fmt or "").strip().lower() in EXPLAINROO_FORMATS else "narrated-explainer"
     chosen_lang = language.strip().lower() if (language or "").strip().lower() in EXPLAINROO_LANGUAGES else "en"
+    kokoro_voice = resolve_explainroo_voice(chosen_lang, voice)
+    render_quality = "final" if (quality or "").strip().lower() == "final" else "fast"
     chosen_pace = max(0.7, min(1.5, float(pace or 1.0)))
     chosen_out_fmt = output_format.strip().lower() if (output_format or "").strip().lower() in EXPLAINROO_OUTPUT_FORMATS else "mp4"
     use_transparent = bool(transparent and chosen_out_fmt in ("mov", "webm"))
@@ -195,25 +222,31 @@ def generate_explainroo_video(
     er_dir = os.path.join(pdir, "explainroo_proj")
     os.makedirs(pdir, exist_ok=True)
 
-    # 1. Initialize Explainroo project structure if format.js / video.json not present yet (or format changed)
-    if not os.path.exists(os.path.join(er_dir, "format.js")):
-        if os.path.exists(er_dir):
-            shutil.rmtree(er_dir, ignore_errors=True)
-        _log(f"[1/6] Initializing Explainroo ({chosen_fmt} • {look} • {size} • {chosen_lang} • {kokoro_voice})...", 10)
-        init_res = _run_cli([
-            "init", er_dir,
-            "--format", chosen_fmt,
-            "--theme", look,
-            "--size", size,
-            "--language", chosen_lang,
-            "--pace", f"{chosen_pace:.2f}",
-            "--title", topic[:80],
-            "--voice", kokoro_voice,
-        ], timeout=60, line_cb=lambda ln: _log(f"  init: {ln}", 14))
-        if init_res.returncode != 0:
-            raise RuntimeError(f"explainroo init failed: {(init_res.stderr or init_res.stdout)[-400:]}")
+    resume_from = max(1, int(start_step or 1))
 
-    # 2. Write config video.json cleanly
+    # 1. Initialize Explainroo project structure if format.js / video.json not present yet
+    _step(1, "Init Project")
+    if resume_from <= 1 or not os.path.exists(os.path.join(er_dir, "format.js")):
+        if not os.path.exists(os.path.join(er_dir, "format.js")):
+            if os.path.exists(er_dir):
+                shutil.rmtree(er_dir, ignore_errors=True)
+            _log(f"[1/6] Initializing Explainroo ({chosen_fmt} • {look} • {size} • {chosen_lang} • {kokoro_voice})...", 10)
+            init_res = _run_cli([
+                "init", er_dir,
+                "--format", chosen_fmt,
+                "--theme", look,
+                "--size", size,
+                "--language", chosen_lang,
+                "--pace", f"{chosen_pace:.2f}",
+                "--title", topic[:80],
+                "--voice", kokoro_voice,
+            ], timeout=60, line_cb=lambda ln: _log(f"  init: {ln}", 14))
+            if init_res.returncode != 0:
+                raise RuntimeError(f"explainroo init failed: {(init_res.stderr or init_res.stdout)[-400:]}")
+    else:
+        _log("[1/6] Reusing initialized Explainroo project...", 14)
+
+    # 2. Write config video.json cleanly (always reflect latest language/voice/look/pace)
     wm_val: Any = False
     if isinstance(watermark, str) and watermark.strip():
         wm_val = watermark.strip()[:40]
@@ -242,10 +275,21 @@ def generate_explainroo_video(
         json.dump(video_cfg, f, indent=2)
 
     # 3. Author or apply custom script.md + scenes.js
+    _step(2, "Script & Scenes")
+    script_path = os.path.join(er_dir, "script.md")
+    scenes_path = os.path.join(er_dir, "scenes.js")
     if custom_script_md and custom_scenes_js:
         script_md = custom_script_md
         scenes_js = custom_scenes_js
         _log("[2/6] Applying edited script.md & scenes.js...", 24)
+        with open(script_path, "w") as f:
+            f.write(script_md)
+        with open(scenes_path, "w") as f:
+            f.write(scenes_js)
+    elif resume_from > 2 and os.path.exists(script_path) and os.path.exists(scenes_path):
+        script_md = open(script_path).read()
+        scenes_js = open(scenes_path).read()
+        _log("[2/6] Reusing existing script.md & scenes.js from checkpoint...", 28)
     else:
         _log(f"[2/6] Authoring Explainroo script.md & scenes.js for '{topic}'...", 20)
         authored = build_explainroo_files(
@@ -254,88 +298,110 @@ def generate_explainroo_video(
             angle=angle,
             target_seconds=target_seconds,
             token=token,
+            language=chosen_lang,
         )
         script_md = authored["script_md"]
         scenes_js = authored["scenes_js"]
-
-    with open(os.path.join(er_dir, "script.md"), "w") as f:
-        f.write(script_md)
-    with open(os.path.join(er_dir, "scenes.js"), "w") as f:
-        f.write(scenes_js)
+        with open(script_path, "w") as f:
+            f.write(script_md)
+        with open(scenes_path, "w") as f:
+            f.write(scenes_js)
 
     # 4. Synthesize local Kokoro voice & Whisper word-level timing
-    _log(f"[3/6] Synthesizing Kokoro voice ({kokoro_voice}) & Whisper word timings...", 34)
-    v_res = _run_cli(["voice", er_dir, "--json"], timeout=300, line_cb=lambda ln: _log(f"  voice: {ln}", 42))
-    if v_res.returncode != 0:
-        raise RuntimeError(f"explainroo voice failed: {(v_res.stderr or v_res.stdout)[-500:]}")
-    voice_json = _parse_last_json(v_res.stdout)
+    _step(3, "Voice & Timing")
+    voice_build_dir = os.path.join(er_dir, "build", "voice")
+    if resume_from > 3 and os.path.isdir(voice_build_dir) and os.listdir(voice_build_dir):
+        _log("[3/6] Reusing synthesized Kokoro voice & Whisper timing from checkpoint...", 48)
+        voice_json = {"resumed": True}
+    else:
+        _log(f"[3/6] Synthesizing Kokoro voice ({kokoro_voice}) & Whisper word timings...", 34)
+        v_res = _run_cli(["voice", er_dir, "--json"], timeout=300, line_cb=lambda ln: _log(f"  voice: {ln}", 42))
+        if v_res.returncode != 0:
+            raise RuntimeError(f"explainroo voice failed: {(v_res.stderr or v_res.stdout)[-500:]}")
+        voice_json = _parse_last_json(v_res.stdout)
 
     # 5. Layout, font readability & speech check before rendering frames
-    _log("[4/6] Running pre-render layout, overflow & speech check...", 52)
-    c_res = _run_cli(["check", er_dir, "--json"], timeout=120, line_cb=lambda ln: _log(f"  check: {ln}", 56))
-    check_json = _parse_last_json(c_res.stdout)
-    if c_res.returncode != 0:
-        errs = check_json.get("errors") or check_json
-        raise RuntimeError(f"explainroo check reported layout/script errors: {str(errs)[:500]}")
-
-    # 6. Capture key scene stills for instant review
-    _log("[4/6] Capturing key scene stills...", 60)
+    _step(4, "Layout Check & Stills")
     stills_urls = []
-    st_res = _run_cli(["still", er_dir, "--json"], timeout=120)
-    if st_res.returncode == 0:
-        st_json = _parse_last_json(st_res.stdout)
-        cand_files = []
-        for fitem in (st_json.get("files") or st_json.get("stills") or []):
-            fpath = fitem.get("path") if isinstance(fitem, dict) else str(fitem)
-            if fpath:
-                abs_p = fpath if os.path.isabs(fpath) else os.path.join(er_dir, fpath)
-                if os.path.exists(abs_p):
-                    cand_files.append(abs_p)
-        if not cand_files:
-            for d_cand in (os.path.join(er_dir, "out", "stills"), os.path.join(er_dir, "out")):
-                if os.path.exists(d_cand):
-                    for fn in sorted(os.listdir(d_cand)):
-                        if fn.lower().endswith((".png", ".jpg", ".jpeg")):
-                            cand_files.append(os.path.join(d_cand, fn))
-        if cand_files:
-            dest_stills = os.path.join(pdir, "explainroo_stills")
-            os.makedirs(dest_stills, exist_ok=True)
-            for abs_p in cand_files[:8]:
-                fn = os.path.basename(abs_p)
-                shutil.copy2(abs_p, os.path.join(dest_stills, fn))
-                url = f"/simple-videos/{slug}/explainroo_stills/{fn}"
-                if url not in stills_urls:
-                    stills_urls.append(url)
-
-    # 6b. Contact sheet (optional)
     sheet_url = ""
-    if generate_sheet:
-        sh_res = _run_cli(["sheet", er_dir, "--json"], timeout=120)
-        if sh_res.returncode == 0:
-            for cand_sh in (
-                os.path.join(er_dir, "out", f"sheet-{size}.jpg"),
-                os.path.join(er_dir, "out", "sheet.jpg"),
-            ):
-                if os.path.exists(cand_sh):
-                    dest_sh = os.path.join(pdir, f"{slug}_sheet_{size_tag}.jpg")
-                    shutil.copy2(cand_sh, dest_sh)
-                    sheet_url = f"/simple-videos/{slug}/{os.path.basename(dest_sh)}"
-                    break
+    if resume_from > 4:
+        _log("[4/6] Reusing pre-render check & stills from checkpoint...", 64)
+        check_json = {"resumed": True}
+        dest_stills = os.path.join(pdir, "explainroo_stills")
+        if os.path.isdir(dest_stills):
+            stills_urls = [f"/simple-videos/{slug}/explainroo_stills/{fn}" for fn in sorted(os.listdir(dest_stills)) if fn.lower().endswith((".png", ".jpg", ".jpeg"))][:8]
+        cand_sh_saved = os.path.join(pdir, f"{slug}_sheet_{size_tag}.jpg")
+        if os.path.exists(cand_sh_saved):
+            sheet_url = f"/simple-videos/{slug}/{os.path.basename(cand_sh_saved)}"
+    else:
+        _log("[4/6] Running pre-render layout, overflow & speech check...", 52)
+        c_res = _run_cli(["check", er_dir, "--json"], timeout=120, line_cb=lambda ln: _log(f"  check: {ln}", 56))
+        check_json = _parse_last_json(c_res.stdout)
+        if c_res.returncode != 0:
+            errs = check_json.get("errors") or check_json
+            raise RuntimeError(f"explainroo check reported layout/script errors: {str(errs)[:500]}")
+
+        # 6. Capture key scene stills for instant review
+        _log("[4/6] Capturing key scene stills...", 60)
+        st_res = _run_cli(["still", er_dir, "--json"], timeout=120)
+        if st_res.returncode == 0:
+            st_json = _parse_last_json(st_res.stdout)
+            cand_files = []
+            for fitem in (st_json.get("files") or st_json.get("stills") or []):
+                fpath = fitem.get("path") if isinstance(fitem, dict) else str(fitem)
+                if fpath:
+                    abs_p = fpath if os.path.isabs(fpath) else os.path.join(er_dir, fpath)
+                    if os.path.exists(abs_p):
+                        cand_files.append(abs_p)
+            if not cand_files:
+                for d_cand in (os.path.join(er_dir, "out", "stills"), os.path.join(er_dir, "out")):
+                    if os.path.exists(d_cand):
+                        for fn in sorted(os.listdir(d_cand)):
+                            if fn.lower().endswith((".png", ".jpg", ".jpeg")):
+                                cand_files.append(os.path.join(d_cand, fn))
+            if cand_files:
+                dest_stills = os.path.join(pdir, "explainroo_stills")
+                os.makedirs(dest_stills, exist_ok=True)
+                for abs_p in cand_files[:8]:
+                    fn = os.path.basename(abs_p)
+                    shutil.copy2(abs_p, os.path.join(dest_stills, fn))
+                    url = f"/simple-videos/{slug}/explainroo_stills/{fn}"
+                    if url not in stills_urls:
+                        stills_urls.append(url)
+
+        # 6b. Contact sheet (optional)
+        if generate_sheet:
+            sh_res = _run_cli(["sheet", er_dir, "--json"], timeout=120)
+            if sh_res.returncode == 0:
+                for cand_sh in (
+                    os.path.join(er_dir, "out", f"sheet-{size}.jpg"),
+                    os.path.join(er_dir, "out", "sheet.jpg"),
+                ):
+                    if os.path.exists(cand_sh):
+                        dest_sh = os.path.join(pdir, f"{slug}_sheet_{size_tag}.jpg")
+                        shutil.copy2(cand_sh, dest_sh)
+                        sheet_url = f"/simple-videos/{slug}/{os.path.basename(dest_sh)}"
+                        break
 
     # 7. Render final MP4/MOV/WebM/GIF + SRT + VTT + chapters + cover into CraftStudio/simple_videos/{slug}/
+    _step(5, "Render Video")
     ext = chosen_out_fmt if chosen_out_fmt in ("mp4", "mov", "webm", "gif") else "mp4"
     out_mp4_name = f"{slug}_explainroo_{size_tag}.{ext}"
     out_mp4 = os.path.join(pdir, out_mp4_name)
-    _log(f"[5/6] Rendering Explainroo {size} {ext.upper()} ({render_quality} quality, Chrome + FFmpeg + Synth Music)...", 70)
-    r_args = ["render", er_dir, "--format", ext, "--quality", render_quality, "--workers", "1", "--out", out_mp4, "--json"]
-    if use_transparent:
-        r_args.append("--transparent")
-    if not watermark:
-        r_args.append("--no-watermark")
-    r_res = _run_cli(r_args, timeout=600, line_cb=lambda ln: _log(f"  render: {ln}", 82))
-    if r_res.returncode != 0 or not os.path.exists(out_mp4):
-        raise RuntimeError(f"explainroo render failed: {(r_res.stderr or r_res.stdout)[-500:]}")
-    render_json = _parse_last_json(r_res.stdout)
+    if resume_from > 5 and os.path.exists(out_mp4):
+        _log(f"[5/6] Reusing rendered {ext.upper()} from checkpoint...", 88)
+        render_json = {"duration": 0}
+    else:
+        _log(f"[5/6] Rendering Explainroo {size} {ext.upper()} ({render_quality} quality, Chrome + FFmpeg + Synth Music)...", 70)
+        r_args = ["render", er_dir, "--format", ext, "--quality", render_quality, "--workers", "1", "--out", out_mp4, "--json"]
+        if use_transparent:
+            r_args.append("--transparent")
+        if not watermark:
+            r_args.append("--no-watermark")
+        r_res = _run_cli(r_args, timeout=600, line_cb=lambda ln: _log(f"  render: {ln}", 82))
+        if r_res.returncode != 0 or not os.path.exists(out_mp4):
+            raise RuntimeError(f"explainroo render failed: {(r_res.stderr or r_res.stdout)[-500:]}")
+        render_json = _parse_last_json(r_res.stdout)
 
     # Read generated extras (subtitles, chapters, cover)
     base = out_mp4.rsplit(".", 1)[0]
@@ -358,6 +424,7 @@ def generate_explainroo_video(
             player_url = f"/simple-videos/{slug}/player/index.html"
 
     # 8. Verify finished file loudness, silence, black frames & visual review frames
+    _step(6, "Verify Output")
     _log("[6/6] Verifying final output loudness, frames & visual pacing...", 94)
     ver_res = _run_cli(["verify", er_dir, "--file", out_mp4, "--json"], timeout=120) if ext in ("mp4", "mov", "webm") else None
     verify_json = _parse_last_json(ver_res.stdout) if ver_res else {"ok": True}
@@ -441,13 +508,15 @@ def explainroo_search_icons(query: str = "", limit: int = 40) -> list[str]:
     return any_match[:limit]
 
 
-def explainroo_say_preview(text: str, voice: str = "af_heart", speed: float = 1.0, out_wav: str = "") -> str:
+def explainroo_say_preview(text: str, voice: str = "af_heart", speed: float = 1.0, out_wav: str = "", language: str = "en") -> str:
     """Synthesize a quick Kokoro voice sample using `explainroo say`."""
     if not os.path.exists(EXPLAINROO_BIN):
         raise RuntimeError(f"Explainroo CLI not found at {EXPLAINROO_BIN}")
     os.makedirs(os.path.dirname(os.path.abspath(out_wav)), exist_ok=True)
     sp = max(0.7, min(1.5, float(speed or 1.0)))
-    res = _run_cli(["say", (text or "Hello from Explainroo Studio!").strip()[:240], "--voice", voice or "af_heart", "--speed", f"{sp:.2f}", "--out", out_wav], timeout=60)
+    resolved_voice = resolve_explainroo_voice(language, voice)
+    default_sample = "नमस्ते! क्राफ्ट स्टूडियो के एक्सप्लेनरू मोड में आपका स्वागत है।" if language == "hi" else "Hello from Explainroo Studio!"
+    res = _run_cli(["say", (text or default_sample).strip()[:240], "--voice", resolved_voice, "--speed", f"{sp:.2f}", "--out", out_wav], timeout=90)
     if res.returncode != 0 or not os.path.exists(out_wav):
         raise RuntimeError(f"explainroo say failed: {(res.stderr or res.stdout)[-300:]}")
     return out_wav

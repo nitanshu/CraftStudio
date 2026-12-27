@@ -9,7 +9,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from core.cancel_registry import TaskCancelledError, cancel_task, clear_task, is_cancelled, register_task, set_current_task
-from core.config import SIMPLE_VIDEOS_DIR, slugify
+from core.config import DATA_DIR, SIMPLE_VIDEOS_DIR, slugify
 from core.db import get_activities, log_activity
 from engines.explainroo import (
     EXPLAINROO_FORMATS,
@@ -25,7 +25,7 @@ from engines.explainroo import (
     explainroo_search_icons,
     generate_explainroo_video,
 )
-from engines.explainroo.adapter import EXPLAINROO_BIN, list_explainroo_samples
+from engines.explainroo.adapter import EXPLAINROO_BIN, EXPLAINROO_VOICES_BY_LANG, list_explainroo_samples, resolve_explainroo_voice
 
 router = APIRouter(tags=["simple_video"])
 
@@ -37,6 +37,7 @@ class SimplePreviewReq(BaseModel):
     topic: str
     content: str = ""
     angle: str = ""
+    language: str = "en"
     target_seconds: int = 60
 
 
@@ -67,6 +68,7 @@ class SimpleGenerateReq(BaseModel):
 class SimpleSayReq(BaseModel):
     text: str = "Hello! Welcome to Explainroo inside CraftStudio."
     voice: str = "af_heart"
+    language: str = "en"
     speed: float = 1.0
 
 
@@ -81,6 +83,62 @@ class SimpleCutApplyReq(BaseModel):
     video_path: str
     cut_md_text: str
     slug: str = "trimmed_video"
+
+
+class SimpleRetryReq(BaseModel):
+    voice: Optional[str] = None
+    language: Optional[str] = None
+    quality: Optional[str] = None
+    custom_script_md: Optional[str] = None
+    custom_scenes_js: Optional[str] = None
+
+
+_SIMPLE_RUNS_FILE = os.path.join(DATA_DIR, "simple_runs.json")
+_EXPLAINROO_STEP_LABELS = (
+    "01 Init Project",
+    "02 Script & Scenes",
+    "03 Voice & Timing",
+    "04 Layout & Stills",
+    "05 Render Video",
+    "06 Verify Output",
+)
+_CRAFT_STEP_LABELS = (
+    "01 Script & Storyboard",
+    "02 Voiceover Sync",
+    "03 Scene Visuals",
+    "04 Master & Export",
+)
+
+
+def _init_steps(eng: str) -> list[dict[str, Any]]:
+    labels = _EXPLAINROO_STEP_LABELS if eng == "explainroo" else _CRAFT_STEP_LABELS
+    return [{"id": idx + 1, "label": lbl, "status": "pending"} for idx, lbl in enumerate(labels)]
+
+
+def _persist_simple_runs() -> None:
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        # Keep most recent 40 runs
+        items = list(_SIMPLE_RUNS.items())[-40:]
+        with open(_SIMPLE_RUNS_FILE, "w") as f:
+            json.dump(dict(items), f, indent=2)
+    except Exception:
+        pass
+
+
+def _load_simple_runs() -> None:
+    if not os.path.exists(_SIMPLE_RUNS_FILE):
+        return
+    try:
+        with open(_SIMPLE_RUNS_FILE) as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            _SIMPLE_RUNS.update(data)
+    except Exception:
+        pass
+
+
+_load_simple_runs()
 
 
 _KOKORO_TO_EDGE_VOICE = {
@@ -99,8 +157,11 @@ def _run_craft_engine_simple(
     slug: str,
     token: str,
     log_cb=None,
+    start_step: int = 1,
+    step_cb=None,
 ) -> dict[str, Any]:
     """Run CraftStudio 4-stage pipeline for non-Explainroo engines inside Simple YouTube Video."""
+    import json as _json
     from core.config import PROJECTS_DIR, ffprobe_duration
     from core.schemas import GenerateVisualsReq, RenderReq, ScriptReq, VoiceReq
     from engines import normalize_render_engine
@@ -109,41 +170,78 @@ def _run_craft_engine_simple(
     from modules.module5_voiceover import _run_module5_voiceover
     from modules.module6_render import _run_module6_render
 
+    def _step(idx: int, label: str) -> None:
+        if step_cb is not None:
+            try:
+                step_cb(idx, label)
+            except Exception:
+                pass
+
     eng = normalize_render_engine(req.engine)
     ar = "9:16" if (req.aspectRatio or "").strip() == "9:16" else "16:9"
     edge_voice = _KOKORO_TO_EDGE_VOICE.get(req.voice, req.voice if "Neural" in (req.voice or "") else "en-US-AndrewNeural")
     mins = max(1, min(3, round((req.target_seconds or 60) / 60)))
+    resume_from = max(1, int(start_step or 1))
+    pdir = os.path.join(PROJECTS_DIR, slug)
+    plan_path = os.path.join(pdir, "plan.json")
 
-    if log_cb:
-        log_cb(f"Generating script & storyboard via {eng}...", 15)
-    plan = _run_module3_script(
-        ScriptReq(
-            context=req.angle or "Explainer",
-            topic=req.topic,
-            gap_angle=req.angle or "",
-            target_minutes=mins,
-            source_notes=req.content or "",
-        ),
-        x_user_token=token,
-    )
+    _step(1, "Script & Storyboard")
+    if resume_from > 1 and os.path.exists(plan_path):
+        with open(plan_path) as f:
+            plan = _json.load(f)
+        if log_cb:
+            log_cb(f"Reusing saved script & storyboard ({len(plan.get('scenes') or [])} scenes)...", 20)
+    else:
+        if log_cb:
+            log_cb(f"Generating script & storyboard via {eng}...", 15)
+        plan = _run_module3_script(
+            ScriptReq(
+                context=req.angle or "Explainer",
+                topic=req.topic,
+                gap_angle=req.angle or "",
+                target_minutes=mins,
+                source_notes=req.content or "",
+            ),
+            x_user_token=token,
+        )
     actual_slug = plan.get("slug") or slug
     scenes = plan.get("scenes") or []
+    actual_pdir = os.path.join(PROJECTS_DIR, actual_slug)
 
-    if log_cb:
-        log_cb(f"Synthesizing synced voiceover ({edge_voice})...", 35)
-    _run_module5_voiceover(
-        VoiceReq(slug=actual_slug, voice=edge_voice, scenes=scenes),
-        x_user_token=token,
-    )
-
-    if eng != "hyperframes":
+    _step(2, "Voiceover Sync")
+    audio_ready = all(
+        os.path.exists(os.path.join(actual_pdir, "audio", f"seg_{i}.mp3"))
+        for i in range(len(scenes))
+    ) if scenes else False
+    if resume_from > 2 and audio_ready:
         if log_cb:
-            log_cb(f"Rendering {len(scenes)} scene visuals with {eng}...", 55)
-        _run_module4_generate(
-            GenerateVisualsReq(slug=actual_slug, renderEngine=eng, aspectRatio=ar, mode=eng),
+            log_cb("Reusing synthesized voiceover tracks from checkpoint...", 45)
+    else:
+        if log_cb:
+            log_cb(f"Synthesizing synced voiceover ({edge_voice})...", 35)
+        _run_module5_voiceover(
+            VoiceReq(slug=actual_slug, voice=edge_voice, scenes=scenes),
             x_user_token=token,
         )
 
+    _step(3, "Scene Visuals")
+    if eng != "hyperframes":
+        clips_ready = all(
+            os.path.exists(os.path.join(actual_pdir, "clips", sc.get("clip", f"{i+1}.mp4")))
+            for i, sc in enumerate(scenes)
+        ) if scenes else False
+        if resume_from > 3 and clips_ready and plan.get("clips_engine") == eng:
+            if log_cb:
+                log_cb(f"Reusing {len(scenes)} {eng} scene clips from checkpoint...", 75)
+        else:
+            if log_cb:
+                log_cb(f"Rendering {len(scenes)} scene visuals with {eng}...", 55)
+            _run_module4_generate(
+                GenerateVisualsReq(slug=actual_slug, renderEngine=eng, aspectRatio=ar, mode=eng),
+                x_user_token=token,
+            )
+
+    _step(4, "Master & Export")
     if log_cb:
         log_cb(f"Mastering final {ar} video via {eng}...", 82)
     render_res = _run_module6_render(
@@ -180,6 +278,7 @@ def get_simple_video_options():
         "languages": list(EXPLAINROO_LANGUAGES),
         "output_formats": list(EXPLAINROO_OUTPUT_FORMATS),
         "voices": list(EXPLAINROO_VOICES),
+        "voices_by_language": {k: list(v) for k, v in EXPLAINROO_VOICES_BY_LANG.items()},
         "icon_count": len(explainroo_search_icons("", limit=2500)),
         "default_engine": "explainroo",
         "default_format": "narrated-explainer",
@@ -200,13 +299,14 @@ def search_simple_video_icons(q: str = "", limit: int = 48):
 def say_simple_video_voice(req: SimpleSayReq):
     sdir = os.path.join(SIMPLE_VIDEOS_DIR, "_voice_samples")
     os.makedirs(sdir, exist_ok=True)
-    fname = f"{slugify(req.voice or 'af_heart')}_{uuid.uuid4().hex[:6]}.wav"
+    v = resolve_explainroo_voice(req.language, req.voice)
+    fname = f"{slugify(v)}_{uuid.uuid4().hex[:6]}.wav"
     out_wav = os.path.join(sdir, fname)
     try:
-        explainroo_say_preview(req.text, voice=req.voice, speed=req.speed, out_wav=out_wav)
+        explainroo_say_preview(req.text, voice=v, speed=req.speed, out_wav=out_wav, language=req.language)
     except Exception as exc:
         raise HTTPException(500, f"Voice preview failed: {exc}")
-    return {"ok": True, "audio_url": f"/simple-videos/_voice_samples/{fname}", "voice": req.voice}
+    return {"ok": True, "audio_url": f"/simple-videos/_voice_samples/{fname}", "voice": v, "language": req.language}
 
 
 @router.post("/api/simple-video/capture")
@@ -259,6 +359,7 @@ def preview_simple_video_script(req: SimplePreviewReq, x_user_token: Optional[st
         angle=req.angle,
         target_seconds=req.target_seconds,
         token=x_user_token,
+        language=req.language,
     )
     return {
         "slug": slugify(topic),
@@ -317,29 +418,9 @@ def generate_simple_video(req: SimpleGenerateReq, x_user_token: Optional[str] = 
     return res
 
 
-@router.post("/api/simple-video/start")
-def start_simple_video_run(req: SimpleGenerateReq, x_user_token: Optional[str] = Header(default="default")):
-    topic = (req.topic or "").strip()
-    if not topic:
-        raise HTTPException(400, "Topic is required.")
-    slug = (req.slug or "").strip() or slugify(topic)
-    run_id = uuid.uuid4().hex[:10]
-    tok = x_user_token or "default"
-
+def _launch_simple_worker(run_id: str, req: SimpleGenerateReq, slug: str, tok: str, start_step: int = 1) -> None:
     eng = (req.engine or "explainroo").strip().lower()
-    with _SIMPLE_LOCK:
-        _SIMPLE_RUNS[run_id] = {
-            "run_id": run_id,
-            "slug": slug,
-            "topic": topic,
-            "engine": eng,
-            "status": "running",
-            "progress_pct": 5,
-            "stage": f"Queuing {eng} render pipeline...",
-            "logs": [{"ts": time.strftime("%H:%M:%S"), "msg": f"Started Simple Video run #{run_id} for '{topic}' ({eng}, {req.theme}, {req.aspectRatio})"}],
-            "result": None,
-            "error": None,
-        }
+    topic = (req.topic or "").strip()
 
     def _on_log(msg: str, pct: int) -> None:
         if is_cancelled(f"simple:{run_id}"):
@@ -354,13 +435,28 @@ def start_simple_video_run(req: SimpleGenerateReq, x_user_token: Optional[str] =
             if len(run["logs"]) > 120:
                 run["logs"] = run["logs"][-120:]
 
+    def _on_step(step_idx: int, step_name: str) -> None:
+        with _SIMPLE_LOCK:
+            run = _SIMPLE_RUNS.get(run_id)
+            if not run or run.get("status") == "cancelled":
+                return
+            run["current_step"] = int(step_idx)
+            run["current_step_name"] = step_name
+            for st in run.get("steps") or []:
+                sid = int(st.get("id") or 0)
+                if sid < step_idx:
+                    st["status"] = "done"
+                elif sid == step_idx:
+                    st["status"] = "running"
+            _persist_simple_runs()
+
     def _worker() -> None:
         tkey = f"simple:{run_id}"
         register_task(tkey)
         set_current_task(tkey)
         try:
             if eng != "explainroo":
-                res = _run_craft_engine_simple(req, slug=slug, token=tok, log_cb=_on_log)
+                res = _run_craft_engine_simple(req, slug=slug, token=tok, log_cb=_on_log, start_step=start_step, step_cb=_on_step)
             else:
                 res = generate_explainroo_video(
                     slug=slug,
@@ -385,6 +481,8 @@ def start_simple_video_run(req: SimpleGenerateReq, x_user_token: Optional[str] =
                     output_format=req.output_format,
                     transparent=req.transparent,
                     export_player=req.export_player,
+                    start_step=start_step,
+                    step_cb=_on_step,
                 )
                 res["engine"] = "explainroo"
             if is_cancelled(tkey):
@@ -402,34 +500,142 @@ def start_simple_video_run(req: SimpleGenerateReq, x_user_token: Optional[str] =
                 if run and run.get("status") != "cancelled":
                     run["status"] = "done"
                     run["progress_pct"] = 100
-                    run["stage"] = f"Ready — {res['aspectRatio']} MP4 rendered ({res.get('duration', 0)}s)"
+                    run["failed_step"] = None
+                    run["failed_step_name"] = ""
+                    for st in run.get("steps") or []:
+                        st["status"] = "done"
+                    run["stage"] = f"Ready — {res['aspectRatio']} rendered ({res.get('duration', 0)}s)"
                     run["result"] = res
-                    run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": f"✅ Saved MP4 to {res['video_url']}"})
+                    run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": f"✅ Saved output to {res['video_url']}"})
+                    _persist_simple_runs()
         except TaskCancelledError:
             with _SIMPLE_LOCK:
                 run = _SIMPLE_RUNS.get(run_id)
                 if run:
+                    cur_step = int(run.get("current_step") or 1)
                     run["status"] = "cancelled"
-                    run["stage"] = "Stopped by user"
-                    run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": "⏹ Generation stopped by user."})
+                    run["failed_step"] = cur_step
+                    run["failed_step_name"] = run.get("current_step_name") or f"Step {cur_step}"
+                    for st in run.get("steps") or []:
+                        if int(st.get("id") or 0) == cur_step:
+                            st["status"] = "cancelled"
+                    run["stage"] = f"Stopped by user at Step {cur_step}"
+                    run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": f"⏹ Generation stopped by user at Step {cur_step}."})
+                    _persist_simple_runs()
         except Exception as exc:
             with _SIMPLE_LOCK:
                 run = _SIMPLE_RUNS.get(run_id)
                 if run:
+                    cur_step = int(run.get("current_step") or 1)
                     if run.get("status") == "cancelled" or is_cancelled(tkey):
                         run["status"] = "cancelled"
-                        run["stage"] = "Stopped by user"
+                        run["failed_step"] = cur_step
+                        run["failed_step_name"] = run.get("current_step_name") or f"Step {cur_step}"
+                        run["stage"] = f"Stopped by user at Step {cur_step}"
                     else:
                         run["status"] = "error"
-                        run["stage"] = f"Failed: {exc}"
+                        run["failed_step"] = cur_step
+                        run["failed_step_name"] = run.get("current_step_name") or f"Step {cur_step}"
+                        for st in run.get("steps") or []:
+                            if int(st.get("id") or 0) == cur_step:
+                                st["status"] = "failed"
+                        run["stage"] = f"Failed at Step {cur_step} ({run['failed_step_name']}): {exc}"
                         run["error"] = str(exc)
-                        run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": f"❌ Error: {exc}"})
+                        run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": f"❌ Error at Step {cur_step} ({run['failed_step_name']}): {exc}"})
+                    _persist_simple_runs()
         finally:
             set_current_task(None)
             clear_task(tkey)
 
     threading.Thread(target=_worker, daemon=True).start()
+
+
+@router.post("/api/simple-video/start")
+def start_simple_video_run(req: SimpleGenerateReq, x_user_token: Optional[str] = Header(default="default")):
+    topic = (req.topic or "").strip()
+    if not topic:
+        raise HTTPException(400, "Topic is required.")
+    slug = (req.slug or "").strip() or slugify(topic)
+    run_id = uuid.uuid4().hex[:10]
+    tok = x_user_token or "default"
+
+    eng = (req.engine or "explainroo").strip().lower()
+    req_dump = req.model_dump()
+    req_dump["slug"] = slug
+    with _SIMPLE_LOCK:
+        _SIMPLE_RUNS[run_id] = {
+            "run_id": run_id,
+            "slug": slug,
+            "topic": topic,
+            "engine": eng,
+            "token": tok,
+            "request": req_dump,
+            "status": "running",
+            "progress_pct": 5,
+            "current_step": 1,
+            "current_step_name": "Init Project" if eng == "explainroo" else "Script & Storyboard",
+            "failed_step": None,
+            "failed_step_name": "",
+            "steps": _init_steps(eng),
+            "stage": f"Queuing {eng} render pipeline...",
+            "logs": [{"ts": time.strftime("%H:%M:%S"), "msg": f"Started Simple Video run #{run_id} for '{topic}' ({eng}, {req.theme}, {req.aspectRatio})"}],
+            "result": None,
+            "error": None,
+        }
+        _persist_simple_runs()
+
+    _launch_simple_worker(run_id, req, slug=slug, tok=tok, start_step=1)
     return {"run_id": run_id, "slug": slug, "topic": topic, "status": "running"}
+
+
+@router.post("/api/simple-video/run/{run_id}/retry")
+def retry_simple_video_run(
+    run_id: str,
+    overrides: Optional[SimpleRetryReq] = None,
+    x_user_token: Optional[str] = Header(default="default"),
+):
+    """Resume a failed or cancelled Simple Video / Explainroo run from its failed step."""
+    with _SIMPLE_LOCK:
+        run = _SIMPLE_RUNS.get(run_id)
+        if not run:
+            raise HTTPException(404, "Simple video run not found.")
+        if run.get("status") == "running":
+            raise HTTPException(409, "Run is already active.")
+        req_dict = dict(run.get("request") or {})
+        if not req_dict.get("topic"):
+            raise HTTPException(400, "Saved request payload missing; start a fresh run instead.")
+        if overrides is not None:
+            for k, v in overrides.model_dump(exclude_none=True).items():
+                req_dict[k] = v
+        req_obj = SimpleGenerateReq(**req_dict)
+        slug = run.get("slug") or slugify(req_obj.topic)
+        tok = x_user_token or run.get("token") or "default"
+        resume_step = max(1, int(run.get("failed_step") or run.get("current_step") or 1))
+        resume_name = run.get("failed_step_name") or run.get("current_step_name") or f"Step {resume_step}"
+        run["request"] = req_obj.model_dump()
+        run["status"] = "running"
+        run["error"] = None
+        run["failed_step"] = None
+        run["failed_step_name"] = ""
+        run["current_step"] = resume_step
+        run["current_step_name"] = resume_name
+        steps = run.get("steps") or _init_steps((req_obj.engine or "explainroo").strip().lower())
+        for st in steps:
+            sid = int(st.get("id") or 0)
+            if sid < resume_step:
+                st["status"] = "done"
+            elif sid == resume_step:
+                st["status"] = "running"
+            else:
+                st["status"] = "pending"
+        run["steps"] = steps
+        run["stage"] = f"Retrying from Step {resume_step} ({resume_name})..."
+        run["progress_pct"] = max(5, min(85, int((resume_step - 1) * 15)))
+        run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": f"↻ Retrying run #{run_id} from Step {resume_step} ({resume_name})..."})
+        _persist_simple_runs()
+
+    _launch_simple_worker(run_id, req_obj, slug=slug, tok=tok, start_step=resume_step)
+    return {"ok": True, "run_id": run_id, "slug": slug, "status": "running", "resume_step": resume_step, "resume_step_name": resume_name}
 
 
 @router.get("/api/simple-video/run/{run_id}")
@@ -449,9 +655,16 @@ def cancel_simple_video_run(run_id: str):
         if not run:
             raise HTTPException(404, "Simple video run not found.")
         if run.get("status") == "running":
+            cur_step = int(run.get("current_step") or 1)
             run["status"] = "cancelled"
-            run["stage"] = "Stopped by user"
-            run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": "⏹ Generation cancelled by user."})
+            run["failed_step"] = cur_step
+            run["failed_step_name"] = run.get("current_step_name") or f"Step {cur_step}"
+            for st in run.get("steps") or []:
+                if int(st.get("id") or 0) == cur_step:
+                    st["status"] = "cancelled"
+            run["stage"] = f"Stopped by user at Step {cur_step}"
+            run["logs"].append({"ts": time.strftime("%H:%M:%S"), "msg": f"⏹ Generation cancelled by user at Step {cur_step}."})
+            _persist_simple_runs()
     c_res = cancel_task(f"simple:{run_id}")
     return {"ok": True, "run_id": run_id, "status": "cancelled", **c_res}
 

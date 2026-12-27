@@ -1409,7 +1409,7 @@
               </div>
               <div>
                 <label class="block text-[11px] font-semibold text-zinc-400 mb-1">Language</label>
-                <select id="simpleLangSelect" class="w-full px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-200">
+                <select id="simpleLangSelect" onchange="syncSimpleLanguageVoices()" class="w-full px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-200">
                   <option value="en" selected>English (en)</option>
                   <option value="hi">Hindi (hi)</option>
                   <option value="es">Spanish (es)</option>
@@ -1454,6 +1454,9 @@
               <button id="simpleRenderBtn" onclick="generateSimpleVideoNow()" class="busy-lock px-5 py-2.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold text-xs shadow-lg shadow-teal-500/20">
                 ⚡ Generate Simple Video Now
               </button>
+              <button id="simpleRetryBtn" type="button" onclick="retrySimpleVideoRun()" class="hidden px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-extrabold text-xs shadow-lg shadow-amber-500/20">
+                ↻ Retry From Failed Step
+              </button>
               <button id="simpleCancelBtn" type="button" onclick="cancelSimpleVideoRun()" class="hidden px-4 py-2.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 font-extrabold text-xs">
                 ⏹ Cancel
               </button>
@@ -1473,9 +1476,11 @@
                 </div>
                 <div class="flex items-center gap-2">
                   <span id="simpleLivePct" class="mono text-[11px] text-zinc-300 font-bold">5%</span>
+                  <button id="simpleLiveRetryBtn" type="button" onclick="retrySimpleVideoRun()" class="hidden px-3 py-1 rounded-md bg-amber-400 hover:bg-amber-300 text-zinc-950 font-extrabold text-[11px]">↻ Retry Failed Step</button>
                   <button id="simpleLiveCancelBtn" type="button" onclick="cancelSimpleVideoRun()" class="hidden px-2.5 py-1 rounded-md bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 font-bold text-[11px]">⏹ Cancel Generation</button>
                 </div>
               </div>
+              <div id="simpleLiveSteps" class="flex flex-wrap items-center gap-1.5"></div>
               <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
                 <div id="simpleLiveBar" class="h-full bg-teal-400 transition-all duration-300" style="width:5%"></div>
               </div>
@@ -6297,11 +6302,12 @@
       const content = document.getElementById("simpleContentInput").value.trim();
       const angle = document.getElementById("simpleAngleInput").value.trim();
       const target_seconds = parseInt(document.getElementById("simpleDurationSelect").value, 10) || 60;
+      const language = document.getElementById("simpleLangSelect")?.value || "en";
 
       await runWithBusyLock("simpleDraftBtn", "⏳ Drafting Explainroo scenes...", `Drafting script.md & scenes.js for "${topic}"...`, async () => {
         setSimpleStatus(true, `⏳ Drafting storyboard, narration [#cue] markers, and Rough.js/Lucide scenes.js for "${topic}"...`);
         try {
-          const data = await api("/api/simple-video/preview-script", { topic, content, angle, target_seconds });
+          const data = await api("/api/simple-video/preview-script", { topic, content, angle, language, target_seconds });
           document.getElementById("simpleScriptMd").value = data.script_md || "";
           document.getElementById("simpleScenesJs").value = data.scenes_js || "";
           document.getElementById("simpleFilesPanel").open = true;
@@ -6441,6 +6447,18 @@
     let _simpleSamplesCache = [];
 
     let _activeSimpleRunId = "";
+    let _lastFailedSimpleRunId = localStorage.getItem("craft_last_failed_simple_run") || "";
+
+    function _setSimpleRetryVisible(visible, stepLabel = "") {
+      const btnA = document.getElementById("simpleRetryBtn");
+      const btnB = document.getElementById("simpleLiveRetryBtn");
+      const txt = stepLabel ? `↻ Retry From ${stepLabel}` : "↻ Retry From Failed Step";
+      [btnA, btnB].forEach(b => {
+        if (!b) return;
+        b.classList.toggle("hidden", !visible);
+        b.textContent = txt;
+      });
+    }
 
     function _setSimpleBusy(busy, label = "⏳ Generating Simple Video...") {
       const rBtn = document.getElementById("simpleRenderBtn");
@@ -6474,12 +6492,17 @@
       _activeSimpleRunId = "";
       localStorage.removeItem("craft_active_simple_run");
       _setSimpleBusy(false);
+      let cancelledRun = null;
       if (rid) {
+        _lastFailedSimpleRunId = rid;
+        localStorage.setItem("craft_last_failed_simple_run", rid);
         try {
           await api(`/api/simple-video/run/${encodeURIComponent(rid)}/cancel`, {});
+          const r = await fetch(`/api/simple-video/run/${encodeURIComponent(rid)}`, { headers: { "X-User-Token": getToken() } });
+          if (r.ok) cancelledRun = await r.json();
         } catch {}
       }
-      _renderSimpleLiveRun({
+      _renderSimpleLiveRun(cancelledRun || {
         status: "cancelled",
         progress_pct: 0,
         stage: "Stopped by user",
@@ -6490,6 +6513,33 @@
       log("⏹ Cancelled Simple YouTube Video generation.");
     }
 
+    async function retrySimpleVideoRun() {
+      const rid = _lastFailedSimpleRunId || localStorage.getItem("craft_last_failed_simple_run") || "";
+      if (!rid) return showToast("No failed or stopped run found to retry.", "warning");
+      const voice = document.getElementById("simpleVoiceSelect")?.value || undefined;
+      const language = document.getElementById("simpleLangSelect")?.value || undefined;
+      const quality = document.getElementById("simpleQualitySelect")?.value || undefined;
+      const useEdited = document.getElementById("simpleUseEditedFiles")?.checked;
+      const payload = { voice, language, quality };
+      if (useEdited) {
+        payload.custom_script_md = document.getElementById("simpleScriptMd")?.value || "";
+        payload.custom_scenes_js = document.getElementById("simpleScenesJs")?.value || "";
+      }
+      _setSimpleRetryVisible(false);
+      _setSimpleBusy(true, "↻ Resuming from failed step...");
+      try {
+        const res = await api(`/api/simple-video/run/${encodeURIComponent(rid)}/retry`, payload);
+        _lastFailedSimpleRunId = "";
+        localStorage.removeItem("craft_last_failed_simple_run");
+        log(`Retrying Simple Video run #${rid} from Step ${res.resume_step} (${res.resume_step_name})`);
+        _pollSimpleRun(rid);
+      } catch (e) {
+        _setSimpleBusy(false);
+        _setSimpleRetryVisible(true);
+        setSimpleStatus(true, `⚠️ Retry failed: ${e.message}`);
+      }
+    }
+
     function _renderSimpleLiveRun(run) {
       const panel = document.getElementById("simpleLivePanel");
       const stageEl = document.getElementById("simpleLiveStage");
@@ -6497,13 +6547,40 @@
       const barEl = document.getElementById("simpleLiveBar");
       const logsEl = document.getElementById("simpleLiveLogs");
       const spinEl = document.getElementById("simpleLiveSpinner");
+      const stepsEl = document.getElementById("simpleLiveSteps");
       if (!panel) return;
       panel.classList.remove("hidden");
       const pct = Math.max(0, Math.min(100, Number(run.progress_pct || 0)));
       if (stageEl) stageEl.textContent = run.stage || "Running...";
       if (pctEl) pctEl.textContent = `${pct}%`;
-      if (barEl) barEl.style.width = `${pct}%`;
+      if (barEl) {
+        barEl.style.width = `${pct}%`;
+        barEl.className = `h-full transition-all duration-300 ${run.status === "error" ? "bg-rose-500" : (run.status === "cancelled" ? "bg-amber-400" : "bg-teal-400")}`;
+      }
       if (spinEl) spinEl.classList.toggle("hidden", run.status !== "running");
+      if (stepsEl && Array.isArray(run.steps)) {
+        stepsEl.innerHTML = run.steps.map(st => {
+          const s = st.status || "pending";
+          const cls = s === "done"
+            ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300"
+            : (s === "running"
+              ? "bg-teal-500/20 border-teal-400/50 text-teal-200 font-bold"
+              : (s === "failed"
+                ? "bg-rose-500/20 border-rose-400/50 text-rose-200 font-bold"
+                : (s === "cancelled"
+                  ? "bg-amber-500/20 border-amber-400/50 text-amber-200 font-bold"
+                  : "bg-white/[0.03] border-white/10 text-zinc-500")));
+          const icon = s === "done" ? "✓" : (s === "running" ? "⏳" : (s === "failed" ? "✕" : (s === "cancelled" ? "⏹" : "•")));
+          return `<span class="px-2 py-0.5 rounded-md border text-[10px] ${cls}">${icon} ${escHtml(st.label || "")}</span>`;
+        }).join("");
+      }
+      const canRetry = run.status === "error" || run.status === "cancelled";
+      if (canRetry && run.run_id) {
+        _lastFailedSimpleRunId = run.run_id;
+        localStorage.setItem("craft_last_failed_simple_run", run.run_id);
+      }
+      const stepDesc = run.failed_step ? `Step ${run.failed_step}${run.failed_step_name ? " (" + run.failed_step_name + ")" : ""}` : "";
+      _setSimpleRetryVisible(canRetry && Boolean(run.run_id || _lastFailedSimpleRunId), stepDesc);
       if (logsEl) {
         logsEl.textContent = (run.logs || []).map(l => `[${l.ts || ""}] ${l.msg || ""}`).join("\n");
         logsEl.scrollTop = logsEl.scrollHeight;
@@ -6543,8 +6620,11 @@
           _setSimpleBusy(false);
 
           if (run.status === "cancelled") {
-            setSimpleStatus(true, "⏹ Simple Video generation cancelled by user.");
+            setSimpleStatus(true, `⏹ Stopped at Step ${run.failed_step || 1}. Click Retry to continue from this step.`);
           } else if (run.status === "done" && run.result) {
+            _lastFailedSimpleRunId = "";
+            localStorage.removeItem("craft_last_failed_simple_run");
+            _setSimpleRetryVisible(false);
             const res = run.result;
             if (res.script_md) document.getElementById("simpleScriptMd").value = res.script_md;
             if (res.scenes_js) document.getElementById("simpleScenesJs").value = res.scenes_js;
@@ -6579,13 +6659,50 @@
       } catch (e) { grid.textContent = e.message; }
     }
 
+    const _EXPLAINROO_VOICES_BY_LANG = {
+      en: [
+        ["af_heart", "Heart (Warm Female)"],
+        ["am_michael", "Michael (Clear Male)"],
+        ["am_fenrir", "Fenrir (Deep Male)"],
+        ["bf_emma", "Emma (British Female)"],
+        ["bm_george", "George (British Male)"],
+        ["af_bella", "Bella (Crisp Female)"],
+        ["af_nova", "Nova (Energetic Female)"]
+      ],
+      hi: [
+        ["hf_alpha", "Alpha (Hindi Female)"],
+        ["hf_beta", "Beta (Hindi Female)"],
+        ["hm_omega", "Omega (Hindi Male)"],
+        ["hm_psi", "Psi (Hindi Male)"]
+      ],
+      es: [["ef_dora", "Dora (Spanish Female)"], ["em_alex", "Alex (Spanish Male)"], ["em_santa", "Santa (Spanish Male)"]],
+      fr: [["ff_siwis", "Siwis (French Female)"]],
+      it: [["if_sara", "Sara (Italian Female)"], ["im_nicola", "Nicola (Italian Male)"]],
+      "pt-br": [["pf_dora", "Dora (Portuguese Female)"], ["pm_alex", "Alex (Portuguese Male)"], ["pm_santa", "Santa (Portuguese Male)"]],
+      ja: [["jf_alpha", "Alpha (Japanese Female)"], ["jm_kumo", "Kumo (Japanese Male)"]],
+      zh: [["zf_xiaobei", "Xiaobei (Mandarin Female)"], ["zm_yunxi", "Yunxi (Mandarin Male)"]]
+    };
+
+    function syncSimpleLanguageVoices() {
+      const lang = document.getElementById("simpleLangSelect")?.value || "en";
+      const vSel = document.getElementById("simpleVoiceSelect");
+      if (!vSel) return;
+      const list = _EXPLAINROO_VOICES_BY_LANG[lang] || _EXPLAINROO_VOICES_BY_LANG.en;
+      const prev = vSel.value;
+      vSel.innerHTML = list.map(([id, label]) => `<option value="${escHtml(id)}">${escHtml(label)}</option>`).join("");
+      if (list.some(([id]) => id === prev)) vSel.value = prev;
+    }
+
     async function previewExplainrooVoice(btn = null) {
+      const language = document.getElementById("simpleLangSelect")?.value || "en";
       const voice = document.getElementById("simpleVoiceSelect")?.value || "af_heart";
       const speed = parseFloat(document.getElementById("simplePaceSelect")?.value || "1.0") || 1.0;
       const topic = (document.getElementById("simpleTopicInput")?.value || "").trim();
-      const text = topic ? `Welcome! Today we are exploring ${topic}.` : "Hello! This is Kokoro voice preview in Explainroo Studio.";
+      const text = language === "hi"
+        ? (topic ? `नमस्ते! आज हम ${topic} के बारे में समझेंगे।` : "नमस्ते! एक्सप्लेनरू स्टूडियो में आपका स्वागत है।")
+        : (topic ? `Welcome! Today we are exploring ${topic}.` : "Hello! This is Kokoro voice preview in Explainroo Studio.");
       return withBtnLoader(btn, "...", async () => {
-        const data = await api("/api/simple-video/say", { text, voice, speed });
+        const data = await api("/api/simple-video/say", { text, voice, language, speed });
         const audio = document.getElementById("simpleVoicePreviewAudio");
         if (audio && data.audio_url) {
           audio.src = `${data.audio_url}?t=${Date.now()}`;
@@ -6667,6 +6784,9 @@
       const custom_script_md = useEdited ? (document.getElementById("simpleScriptMd").value || "") : "";
       const custom_scenes_js = useEdited ? (document.getElementById("simpleScenesJs").value || "") : "";
 
+      _setSimpleRetryVisible(false);
+      _lastFailedSimpleRunId = "";
+      localStorage.removeItem("craft_last_failed_simple_run");
       _setSimpleBusy(true, `⏳ Starting ${engine}...`);
       setSimpleStatus(true, `⏳ Launching local ${engine} pipeline for "${topic}" (${fmt}, ${theme}, ${aspectRatio}, ${voice})...`);
       document.getElementById("simpleResultBox")?.classList.add("hidden");
@@ -6746,10 +6866,16 @@
       const samplesList = document.getElementById("simpleSamplesList");
       if (!wrap) return;
 
-      // Resume any active background Explainroo run automatically when reopening the tab
+      // Resume any active background Explainroo run, or restore last failed run's Retry banner
       const activeRunId = localStorage.getItem("craft_active_simple_run");
+      const failedRunId = localStorage.getItem("craft_last_failed_simple_run");
       if (activeRunId && !_simplePollTimer) {
         _pollSimpleRun(activeRunId);
+      } else if (failedRunId && !_simplePollTimer) {
+        fetch(`/api/simple-video/run/${encodeURIComponent(failedRunId)}`, { headers: { "X-User-Token": getToken() } })
+          .then(r => r.ok ? r.json() : null)
+          .then(run => { if (run && (run.status === "error" || run.status === "cancelled")) _renderSimpleLiveRun(run); })
+          .catch(() => {});
       }
 
       return withBtnLoader(btn, "Refreshing...", async () => {

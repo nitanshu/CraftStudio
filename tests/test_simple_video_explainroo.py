@@ -108,6 +108,83 @@ class TestSimpleVideoExplainroo(unittest.TestCase):
         self.assertEqual(st["progress_pct"], 100)
         self.assertEqual(st["result"]["video_url"], mock_res["video_url"])
 
+    def test_retry_from_failed_step_resumes_in_place(self):
+        calls = []
+        mock_res = {
+            "slug": "retry_kafka_simple",
+            "engine": "explainroo",
+            "topic": "Retry Kafka Simple",
+            "theme": "studio",
+            "aspectRatio": "16:9",
+            "voice": "hm_omega",
+            "duration": 38.0,
+            "width": 1920,
+            "height": 1080,
+            "video_url": "/simple-videos/retry_kafka_simple/retry_kafka_simple_explainroo_16x9.mp4",
+            "stills": [],
+            "verify": {"ok": True},
+        }
+
+        def _fail_on_voice(*args, **kwargs):
+            calls.append(dict(kwargs))
+            cb = kwargs.get("step_cb")
+            if cb:
+                cb(1, "Init Project")
+                cb(2, "Script & Scenes")
+                cb(3, "Voice & Timing")
+            raise RuntimeError("voice synthesis failed")
+
+        def _succeed_on_resume(*args, **kwargs):
+            calls.append(dict(kwargs))
+            cb = kwargs.get("step_cb")
+            if cb:
+                cb(4, "Layout Check & Stills")
+                cb(5, "Render Video")
+                cb(6, "Verify Output")
+            return mock_res
+
+        h = {"X-User-Token": "e2e_retry_tok"}
+        with patch("modules.module_simple_video.generate_explainroo_video", side_effect=_fail_on_voice):
+            r = client.post("/api/simple-video/start", headers=h, json={
+                "topic": "Retry Kafka Simple",
+                "language": "hi",
+                "voice": "am_michael",
+            })
+            self.assertEqual(r.status_code, 200, r.text)
+            run_id = r.json()["run_id"]
+            st = {}
+            for _ in range(25):
+                st = client.get(f"/api/simple-video/run/{run_id}").json()
+                if st["status"] in ("done", "error"):
+                    break
+                time.sleep(0.05)
+
+        self.assertEqual(st["status"], "error")
+        self.assertEqual(st["failed_step"], 3)
+        self.assertEqual(st["steps"][0]["status"], "done")
+        self.assertEqual(st["steps"][1]["status"], "done")
+        self.assertEqual(st["steps"][2]["status"], "failed")
+
+        with patch("modules.module_simple_video.generate_explainroo_video", side_effect=_succeed_on_resume):
+            r_retry = client.post(f"/api/simple-video/run/{run_id}/retry", headers=h, json={"voice": "hm_omega"})
+            self.assertEqual(r_retry.status_code, 200, r_retry.text)
+            self.assertEqual(r_retry.json()["resume_step"], 3)
+            st2 = {}
+            for _ in range(25):
+                st2 = client.get(f"/api/simple-video/run/{run_id}").json()
+                if st2["status"] in ("done", "error"):
+                    break
+                time.sleep(0.05)
+
+        self.assertEqual(st2["status"], "done")
+        self.assertEqual(st2["progress_pct"], 100)
+        self.assertEqual(calls[-1]["start_step"], 3)
+        self.assertEqual(calls[-1]["voice"], "hm_omega")
+
+        html = client.get("/").text
+        for marker in ("simpleRetryBtn", "simpleLiveRetryBtn", "simpleLiveSteps", "retrySimpleVideoRun"):
+            self.assertIn(marker, html)
+
 
 if __name__ == "__main__":
     unittest.main()

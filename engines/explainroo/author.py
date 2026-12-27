@@ -670,12 +670,20 @@ def build_explainroo_files(
     angle: str = "",
     target_seconds: int = 60,
     token: Optional[str] = None,
+    language: str = "en",
 ) -> dict[str, Any]:
     """Generate rich multi-scene (script.md, scenes.js, storyboard) matching Explainroo canvas quality."""
     dur = max(30, min(300, int(target_seconds or 60)))
     scene_count = 5 if dur <= 45 else (6 if dur <= 70 else (7 if dur <= 105 else 8))
     ctx_notes = (content or "").strip()[:3500]
     angle_line = f"Focus angle: {angle}" if angle else ""
+    lang = (language or "en").strip().lower()
+    lang_names = {"hi": "Hindi (Devanagari script)", "es": "Spanish", "fr": "French", "it": "Italian", "pt-br": "Brazilian Portuguese", "ja": "Japanese", "zh": "Mandarin Chinese"}
+    lang_instr = (
+        f"- Write every `speech` narration field in natural, conversational {lang_names[lang]} (keep short visual node labels concise and clear)."
+        if lang in lang_names
+        else ""
+    )
 
     prompt = f"""You are directing an animated Explainroo explainer video (like an engineering chalkboard breakdown).
 Design a richly detailed {scene_count}-scene storyboard for:
@@ -684,6 +692,7 @@ Topic: "{topic}"
 Target duration: ~{dur} seconds total ({scene_count} distinct scenes, one clear visual idea per scene).
 Verified user notes (stay grounded in these concepts; NEVER invent fake metrics):
 {ctx_notes or '(Explain the architecture from first principles: problem -> core hub -> internal partitioning/flow -> fault tolerance/recovery -> summary)'}
+{lang_instr}
 
 AVAILABLE SCENE KINDS (use at least 4 DIFFERENT kinds across the {scene_count} scenes so the screen constantly evolves!):
 1. `spaghetti_problem` — fields: `heading`, `left` (3 items: `label`, `icon`), `right` (3 items: `label`, `icon`), `speech`
