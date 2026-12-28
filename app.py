@@ -69,7 +69,8 @@ for domain_router in (
 
 @app.get("/", response_class=HTMLResponse)
 def home():
-    with open(os.path.join(STATIC_DIR, "index.html")) as f:
+    dist_index = os.path.join(STATIC_DIR, "dist", "index.html")
+    with open(dist_index, encoding="utf-8") as f:
         return f.read()
 
 

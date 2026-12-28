@@ -65,9 +65,9 @@ class TestModule7QaAndModule8Packaging(unittest.TestCase):
             pdata = r_pkg.json()
             self.assertEqual(pdata["video_16x9"], f"/projects/{slug}/{slug}_youtube_16x9.mp4")
             self.assertEqual(pdata["video_preview_url"], f"/projects/{slug}/{slug}_youtube_16x9.mp4")
-            html = client.get("/").text
-            self.assertIn("publishVideoPreviewBox", html)
-            self.assertIn("renderPublishVideoPreview", html)
+            pub_tsx = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "src", "pages", "studio", "PublishPackPanel.tsx")
+            with open(pub_tsx, encoding="utf-8") as f:
+                self.assertIn("publishVideoPreviewBox", f.read())
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
 

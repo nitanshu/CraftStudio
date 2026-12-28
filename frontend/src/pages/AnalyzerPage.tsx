@@ -1,0 +1,493 @@
+import React, { useEffect, useRef, useState } from "react";
+import { apiGet, apiPost, apiUpload, isCancelError } from "../api/client";
+import { useStudio } from "../context/StudioContext";
+
+export const AnalyzerPage: React.FC = () => {
+  const {
+    analysisData,
+    setAnalysisData,
+    applyProjectSnapshot,
+    setSelectedJobId,
+    loadJobs,
+    loadTemplates,
+    setSimpleHandoff,
+    showView,
+    showToast,
+    log,
+  } = useStudio();
+
+  const [urlInput, setUrlInput] = useState("");
+  const [focusInput, setFocusInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [statusMsg, setStatusMsg] = useState("");
+  const [history, setHistory] = useState<any[]>([]);
+
+  // Recreate blueprint editable states
+  const [recEngine, setRecEngine] = useState("hyperframes");
+  const [recAspect, setRecAspect] = useState("16:9");
+  const [recTranscriptMode, setRecTranscriptMode] = useState("same_transcript");
+  const [recAudioMode, setRecAudioMode] = useState("clone_tts");
+  const [recTopic, setRecTopic] = useState("");
+  const [recAngle, setRecAngle] = useState("");
+  const [recScript, setRecScript] = useState("");
+  const [initBusy, setInitBusy] = useState(false);
+
+  const fileRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const taskIdRef = useRef<string>("");
+
+  const loadHistory = async () => {
+    try {
+      const data = await apiGet<{ items?: any[] }>("/api/analyzer/history");
+      setHistory((data.items || []).slice(0, 3));
+    } catch {}
+  };
+
+  useEffect(() => {
+    void loadHistory();
+  }, []);
+
+  useEffect(() => {
+    if (!analysisData) return;
+    const rec = analysisData.analysis?.recreate_in_craftstudio || {};
+    const tel = analysisData.telemetry || {};
+    setRecEngine(rec.recommended_engine || "hyperframes");
+    setRecAspect(rec.recommended_aspect_ratio || tel.aspect_ratio || "16:9");
+    setRecAudioMode(rec.recommended_audio_mode === "music_only" ? "music_only" : "clone_tts");
+    setRecTopic(rec.suggested_topic || analysisData.meta?.title || "Recreated Video");
+    setRecAngle([rec.suggested_angle, rec.recreation_prompt].filter(Boolean).join(" — "));
+    setRecScript(rec.full_transcript_script || analysisData.transcript || "");
+    setRecTranscriptMode("same_transcript");
+  }, [analysisData]);
+
+  const cancelAnalyze = async () => {
+    abortRef.current?.abort();
+    if (taskIdRef.current) {
+      try {
+        await apiPost("/api/tasks/cancel", { task_id: taskIdRef.current }, { taskId: taskIdRef.current });
+      } catch {}
+    }
+    setBusy(false);
+    setStatusMsg("⏹ Video analysis stopped by user.");
+  };
+
+  const analyzeUrl = async () => {
+    if (!urlInput.trim()) return showToast("Paste a YouTube or Instagram video link first.", "warning");
+    const ctrl = new AbortController();
+    const tid = `analyzer_${Date.now()}`;
+    abortRef.current = ctrl;
+    taskIdRef.current = tid;
+    setBusy(true);
+    setStatusMsg("Downloading reference clip, extracting keyframes, transcribing audio & analyzing visual stack...");
+    try {
+      const data = await apiPost<any>(
+        "/api/analyzer/url",
+        { url: urlInput.trim(), focus_question: focusInput.trim() },
+        { signal: ctrl.signal, taskId: tid }
+      );
+      setAnalysisData(data);
+      setStatusMsg("");
+      void loadHistory();
+      log(`Video Analyzer completed: ${data.meta?.title || data.slug}`);
+    } catch (e: any) {
+      if (!isCancelError(e)) setStatusMsg(`⚠️ ${e?.message || "Error"}`);
+    } finally {
+      abortRef.current = null;
+      taskIdRef.current = "";
+      setBusy(false);
+    }
+  };
+
+  const uploadMp4 = async (file?: File | null) => {
+    if (!file) return;
+    const ctrl = new AbortController();
+    const tid = `analyzer_${Date.now()}`;
+    abortRef.current = ctrl;
+    taskIdRef.current = tid;
+    setBusy(true);
+    setStatusMsg(`Uploading ${file.name} and inspecting frames, pacing & 3D animation cues...`);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("focus_question", focusInput.trim());
+      const data = await apiUpload<any>("/api/analyzer/upload", fd, { signal: ctrl.signal, taskId: tid });
+      setAnalysisData(data);
+      setStatusMsg("");
+      void loadHistory();
+    } catch (e: any) {
+      if (!isCancelError(e)) setStatusMsg(`⚠️ ${e?.message || "Error"}`);
+    } finally {
+      abortRef.current = null;
+      taskIdRef.current = "";
+      setBusy(false);
+    }
+  };
+
+  const initiateSimilar = async (action: "start_automation" | "load_studio") => {
+    if (!analysisData) return;
+    const rec = analysisData.analysis?.recreate_in_craftstudio || {};
+    const voice =
+      recEngine === "explainroo"
+        ? "af_heart"
+        : rec.recommended_voice?.startsWith("en-")
+        ? rec.recommended_voice
+        : "en-US-AndrewNeural";
+    setInitBusy(true);
+    try {
+      const presetScenes = recTranscriptMode === "adapted_script" ? rec.adapted_scenes || [] : rec.scenes || [];
+      const res = await apiPost<any>("/api/analyzer/initiate", {
+        analysis_slug: analysisData.slug || "",
+        topic: recTopic.trim() || "Similar Video",
+        angle: recAngle.trim(),
+        engine: recEngine,
+        aspect_ratio: recAspect,
+        voice,
+        audio_mode: recAudioMode,
+        transcript_mode: recTranscriptMode,
+        story_mode: rec.story_mode || null,
+        character_bible: rec.character_art_bible || null,
+        script_text: recScript,
+        scenes: presetScenes,
+        action,
+      });
+
+      if (res.mode === "explainroo" && res.run_id) {
+        setSimpleHandoff({
+          topic: recTopic,
+          angle: recAngle,
+          content: recScript,
+          aspectRatio: recAspect,
+          voice,
+          runIdToPoll: res.run_id,
+        });
+        showView("simple");
+        return;
+      }
+      if (res.mode === "explainroo_load") {
+        setSimpleHandoff({
+          topic: res.topic || recTopic,
+          angle: res.angle || recAngle,
+          content: res.content || recScript,
+          aspectRatio: res.aspect_ratio || recAspect,
+          voice: res.voice || "af_heart",
+          script_md: res.script_md || "",
+          scenes_js: res.scenes_js || "",
+          useEdited: true,
+        });
+        showView("simple");
+        return;
+      }
+      if (res.mode === "studio_snapshot" && res.snapshot) {
+        applyProjectSnapshot(res.snapshot, "6");
+        return;
+      }
+      if (res.mode === "automation_job" && res.job) {
+        setSelectedJobId(res.job.id);
+        await loadJobs();
+        showView("jobs");
+      }
+    } catch (e: any) {
+      showToast(e?.message || "Failed to initiate", "error");
+    } finally {
+      setInitBusy(false);
+    }
+  };
+
+  const saveStyleAsTemplate = async () => {
+    if (!analysisData) return;
+    const meta = analysisData.meta || {};
+    const tel = analysisData.telemetry || {};
+    const an = analysisData.analysis || {};
+    const vs = an.videography_style || {};
+    const rec = an.recreate_in_craftstudio || {};
+    const res = await apiPost<any>("/api/templates/save", {
+      name: `Analyzer: ${(rec.suggested_topic || meta.title || analysisData.slug).slice(0, 44)}`,
+      slug: analysisData.slug || "",
+      engine: recEngine,
+      voice: rec.recommended_voice || "en-US-AndrewNeural",
+      aspect_ratio: recAspect || tel.aspect_ratio || "16:9",
+      dimension: an.tech_stack_estimate?.uses_threejs_or_3d ? "3D Motion Graphics" : "2D Flat Vector",
+      camera_angle: vs.camera_motion || "Cut-to-Beat Explainer",
+      background: vs.lighting_and_palette || "Reference Palette",
+      visual_prompt_style: rec.recreation_prompt || vs.lighting_and_palette || "",
+      youtube_url: meta.url?.startsWith("http") ? meta.url : "",
+    });
+    showToast(`Saved Analyzer template "${res.template.name}"!`, "success");
+    await loadTemplates();
+  };
+
+  const rec = analysisData?.analysis?.recreate_in_craftstudio || {};
+  const tel = analysisData?.telemetry || {};
+  const an = analysisData?.analysis || {};
+
+  return (
+    <div id="view-analyzer" className="view space-y-5 text-xs pb-8">
+      <div className="glass-card p-5 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/25 text-[10px] font-bold uppercase tracking-wider mb-1.5">
+              Reference Reverse-Engineering
+            </div>
+            <h3 className="text-xl font-extrabold text-white tracking-tight">
+              Video Analyzer (YouTube, Instagram Reels &amp; MP4)
+            </h3>
+            <p className="text-zinc-400 mt-0.5">
+              Extract keyframes, speech transcript, pacing/cuts, visual components, and inferred animation stack.
+            </p>
+          </div>
+          <div className="shrink-0">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="video/mp4,video/quicktime,video/webm,video/*"
+              className="hidden"
+              onChange={(e) => void uploadMp4(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => fileRef.current?.click()}
+              className="px-4 py-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-zinc-100 font-bold text-xs"
+            >
+              ⬆ Upload MP4 Directly
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
+          <div className="lg:col-span-6">
+            <label className="block text-[11px] font-semibold text-zinc-300 mb-1">YouTube or Instagram Reel URL</label>
+            <input
+              id="analyzerUrlInput"
+              type="url"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="https://www.youtube.com/watch?v=... or https://www.instagram.com/reel/..."
+              className="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400"
+            />
+          </div>
+          <div className="lg:col-span-4">
+            <label className="block text-[11px] font-semibold text-zinc-300 mb-1">Optional Focus Question</label>
+            <input
+              type="text"
+              value={focusInput}
+              onChange={(e) => setFocusInput(e.target.value)}
+              placeholder="e.g. Check vector transitions, camera motion & hook"
+              className="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400"
+            />
+          </div>
+          <div className="lg:col-span-2 flex items-center gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void analyzeUrl()}
+              className="flex-1 px-4 py-2.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold text-xs"
+            >
+              {busy ? "Analyzing..." : "Analyze Link"}
+            </button>
+            {busy && (
+              <button
+                id="analyzerCancelBtn"
+                type="button"
+                onClick={() => void cancelAnalyze()}
+                className="px-3 py-2.5 rounded-lg bg-rose-500/20 border border-rose-400/50 text-rose-200 font-extrabold text-xs shrink-0"
+              >
+                ⏹ Stop
+              </button>
+            )}
+          </div>
+        </div>
+
+        {statusMsg && (
+          <div className="p-3 rounded-lg bg-[#09090b] border border-teal-500/30 text-teal-200 mono text-[11px]">
+            {statusMsg}
+          </div>
+        )}
+
+        {history.length > 0 && (
+          <div className="pt-2 border-t border-white/10 space-y-1.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              Recent Analyzed Videos (Last 3)
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {history.map((it, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setAnalysisData(it)}
+                  className="px-3 py-1.5 rounded-lg bg-[#09090b] hover:border-teal-400/60 border border-white/10 text-zinc-200 text-[11px] max-w-xs truncate"
+                >
+                  {(it.meta && it.meta.title) || it.slug || "Analysis"}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {analysisData && (
+        <div className="glass-card p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-white/10 pb-3">
+            <div className="min-w-0">
+              <div className="text-lg font-extrabold text-white truncate">
+                {analysisData.meta?.title || analysisData.slug || "Analyzed Video"}
+              </div>
+              <div className="text-[11px] text-zinc-400">
+                {tel.width || 0}×{tel.height || 0} • {tel.aspect_ratio || "—"} • {tel.duration || 0}s •{" "}
+                {tel.speaking_wpm || 0} WPM
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={initBusy}
+              onClick={() => void initiateSimilar("start_automation")}
+              className="px-4 py-2 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold"
+            >
+              Create Similar Video Now
+            </button>
+          </div>
+
+          {!!(analysisData.keyframes || []).length && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {analysisData.keyframes.map((src: string, i: number) => (
+                <div key={i} className="rounded-xl overflow-hidden bg-[#09090b] border border-white/10">
+                  <img src={src} alt={`Keyframe ${i + 1}`} className="w-full h-36 object-contain bg-black" />
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="p-4 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
+              <div className="text-sm font-extrabold text-teal-300">Content &amp; Videography</div>
+              <p className="text-zinc-200 leading-relaxed">{an.content_summary || "—"}</p>
+              <p className="text-amber-200 leading-relaxed">{an.hook_analysis || "—"}</p>
+            </div>
+            <div className="p-4 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
+              <div className="text-sm font-extrabold text-sky-300">Inferred Animation Stack</div>
+              <p className="text-zinc-200 leading-relaxed">
+                {an.tech_stack_estimate?.threejs_animation_breakdown || "—"}
+              </p>
+            </div>
+          </div>
+
+          {/* Recreate Card */}
+          <div
+            id="analyzerRecreateCard"
+            className="p-5 rounded-xl bg-gradient-to-br from-teal-950/35 to-[#09090b] border border-teal-500/40 space-y-4"
+          >
+            <h4 className="text-base font-extrabold text-white">
+              Recommended Blueprint — Recreate With Matching Script, Diagrams &amp; Audio
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div>
+                <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">1. Engine</label>
+                <select
+                  value={recEngine}
+                  onChange={(e) => setRecEngine(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100"
+                >
+                  <option value="explainroo">explainroo — Instant Video 2D Canvas</option>
+                  <option value="hyperframes">hyperframes — HTML + GSAP</option>
+                  <option value="revideo">revideo — TS Scene2D</option>
+                  <option value="comfyui_wan22">comfyui_wan22 — Wan 2.2 I2V</option>
+                  <option value="fal_ai">fal_ai — Veo 3 / Kling</option>
+                  <option value="inhouse_animated">inhouse_animated — Fast 2.5D CPU</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">2. Aspect</label>
+                <select
+                  value={recAspect}
+                  onChange={(e) => setRecAspect(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100"
+                >
+                  <option value="16:9">16:9 YouTube Landscape</option>
+                  <option value="9:16">9:16 Reels / Shorts</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">3. Script Mode</label>
+                <select
+                  value={recTranscriptMode}
+                  onChange={(e) => {
+                    const m = e.target.value;
+                    setRecTranscriptMode(m);
+                    setRecScript(
+                      m === "adapted_script"
+                        ? rec.adapted_script || rec.full_transcript_script || ""
+                        : rec.full_transcript_script || analysisData.transcript || ""
+                    );
+                  }}
+                  className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100"
+                >
+                  <option value="same_transcript">Same Cleaned Transcript ({(rec.scenes || []).length} scenes)</option>
+                  <option value="adapted_script">Adapted Script ({(rec.adapted_scenes || []).length} scenes)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">4. Audio</label>
+                <select
+                  value={recAudioMode}
+                  onChange={(e) => setRecAudioMode(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100"
+                >
+                  <option value="clone_tts">Neural AI Voice</option>
+                  <option value="music_only">Music Only BGM</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+              <input
+                type="text"
+                value={recTopic}
+                onChange={(e) => setRecTopic(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100"
+              />
+              <input
+                type="text"
+                value={recAngle}
+                onChange={(e) => setRecAngle(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100"
+              />
+            </div>
+
+            <textarea
+              rows={4}
+              value={recScript}
+              onChange={(e) => setRecScript(e.target.value)}
+              className="w-full p-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-200 text-xs"
+            />
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                disabled={initBusy}
+                onClick={() => void initiateSimilar("start_automation")}
+                className="px-5 py-2.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold text-xs"
+              >
+                Initiate Similar Video Creation Now
+              </button>
+              <button
+                type="button"
+                disabled={initBusy}
+                onClick={() => void initiateSimilar("load_studio")}
+                className="px-4 py-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-zinc-100 font-bold text-xs"
+              >
+                Load Script, Diagrams &amp; Audio Into Studio Pro
+              </button>
+              <button
+                type="button"
+                onClick={() => void saveStyleAsTemplate()}
+                className="px-4 py-2.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-bold text-xs"
+              >
+                Save Style as Template
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

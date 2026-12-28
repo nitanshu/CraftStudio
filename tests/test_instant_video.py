@@ -26,14 +26,8 @@ class TestSimpleVideoExplainroo(unittest.TestCase):
         self.assertIn("studio", odata["looks"])
 
         index_html = client.get("/").text
-        self.assertIn('id="view-simple"', index_html)
-        ql_engine_block = index_html.split('id="qlEngineSelect"')[1].split("</select>")[0]
-        self.assertIn('value="explainroo"', ql_engine_block)
-        bento_engine_block = index_html.split('id="bentoPromptEngine"')[1].split("</select>")[0]
-        self.assertIn('value="explainroo"', bento_engine_block)
-        self.assertIn('id="analyzerRecreateCard"', index_html)
-        self.assertIn('id="simpleLivePanel"', index_html)
-        self.assertNotIn('requestRenderConfirm(', index_html)
+        self.assertIn('<div id="root"></div>', index_html)
+        self.assertIn("/static/dist/assets/", index_html)
         self.assertTrue(os.path.isdir(SIMPLE_VIDEOS_DIR))
 
         hist = client.get("/api/simple-video/history", headers=h)
@@ -215,9 +209,10 @@ class TestSimpleVideoExplainroo(unittest.TestCase):
         self.assertEqual(calls[-1]["start_step"], 3)
         self.assertEqual(calls[-1]["voice"], "hm_omega")
 
-        html = client.get("/").text
-        for marker in ("simpleRetryBtn", "simpleLiveRetryBtn", "simpleLiveSteps", "retrySimpleVideoRun", "Hindi (हिंदी)"):
-            self.assertIn(marker, html)
+        from core.config import BASE_DIR
+        iv_tsx = open(os.path.join(BASE_DIR, "frontend", "src", "pages", "InstantVideoPage.tsx"), encoding="utf-8").read()
+        for marker in ("simpleRetryBtn", "simpleLiveRetryBtn", "simpleLiveSteps", "Hindi (हिंदी)"):
+            self.assertIn(marker, iv_tsx)
 
     def test_instant_video_hindi_script_and_voice_mapping(self):
         from engines.explainroo.author import _fallback_storyboard

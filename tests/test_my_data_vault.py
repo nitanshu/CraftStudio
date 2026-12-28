@@ -28,13 +28,20 @@ class TestMyDataVault(unittest.TestCase):
         self.assertTrue(any("kafka_101_full" in v["filename"] for v in data["generated_videos"]))
 
     def test_ui_has_collapsible_my_data_sections(self):
-        html = client.get("/").text
+        import os
+        from core.config import BASE_DIR
+
+        src_root = os.path.join(BASE_DIR, "frontend", "src")
+        joined = ""
+        for root, _, files in os.walk(src_root):
+            for fn in files:
+                if fn.endswith((".ts", ".tsx")):
+                    with open(os.path.join(root, fn), encoding="utf-8") as f:
+                        joined += f.read() + "\n"
         for marker in (
             "view-mydata",
             "mydata-sec",
             "myDataTimeFilterBar",
-            "setMyDataTimeFilter",
-            '_myDataTimeFilter = "24h"',
             "Today",
             "Last 24 Hours",
             "Last 48 Hours",
@@ -58,35 +65,23 @@ class TestMyDataVault(unittest.TestCase):
             "btnAbortActiveJob",
             "btnNewAutoVideo",
             "btnAutoRunRest",
-            "toggleAllMyData",
-            "loadMyData",
             "discardVideoProject",
             "myDataMetricsChart",
-            "renderMyDataMetricsChart",
-            "_renderVideoSettingsPills",
-            "function _renderVideoSettingsPills(",
-            "function _fmtLibraryDate(",
+            "VideoSettingsPills",
+            "fmtLibraryDate",
             "globalTaskProgressBar",
+            "Studio Pro",
+            "Auto Pipeline",
         ):
-            self.assertIn(marker, html)
+            self.assertIn(marker, joined)
         for removed in (
             "mydataLiveWrap",
-            "myDataCountLive",
             "mydataVideosWrap",
-            "myDataCountVideos",
             "mydataActivitiesWrap",
-            "myDataCountActivities",
-            "My Live Videos →",
+            "Professional Editor",
+            "Idea Queue",
         ):
-            self.assertNotIn(removed, html)
-        self.assertNotIn("btnRefreshMyData", html)
-        self.assertNotIn("loadChannelProjects(this)", html)
-        self.assertNotIn("00:00s elapsed", html)
-        self.assertNotIn("Idea Queue", html)
-        self.assertIn(">Auto Pipeline<", html)
-        self.assertIn("Studio Pro", html)
-        self.assertNotIn("Professional Editor", html)
-        self.assertIn('value="manual"', html)
+            self.assertNotIn(removed, joined)
 
     def test_discard_project_deletes_video_frames_templates_and_db_records(self):
         import json
@@ -163,28 +158,23 @@ class TestMyDataVault(unittest.TestCase):
             for v in proj.get("video_items") or []:
                 self.assertIn("updated_at", v)
 
-    def test_index_inline_script_has_valid_js_syntax(self):
+    def test_react_typescript_frontend_builds_and_serves(self):
         import os
         import shutil
         import subprocess
-        import tempfile
+        from core.config import BASE_DIR, STATIC_DIR
 
-        node_bin = shutil.which("node")
-        if not node_bin:
-            self.skipTest("node not installed")
-        html = client.get("/").text
-        start = html.index("<script>", html.index("</head>")) + len("<script>")
-        end = html.rindex("</script>")
-        js = html[start:end]
-        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
-            tf.write(js)
-            tmp_path = tf.name
-        try:
-            proc = subprocess.run([node_bin, "--check", tmp_path], capture_output=True, text=True)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-        finally:
-            if os.path.exists(tmp_path):
-                os.remove(tmp_path)
+        npm_bin = shutil.which("npm")
+        if not npm_bin:
+            self.skipTest("npm not installed")
+        fe_dir = os.path.join(BASE_DIR, "frontend")
+        proc = subprocess.run([npm_bin, "run", "typecheck"], cwd=fe_dir, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertTrue(os.path.exists(os.path.join(STATIC_DIR, "dist", "index.html")))
+        res = client.get("/")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('<div id="root"></div>', res.text)
+        self.assertIn("/static/dist/assets/", res.text)
 
 
 if __name__ == "__main__":

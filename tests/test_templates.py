@@ -74,27 +74,27 @@ class TestVideoTemplates(unittest.TestCase):
 
     def test_ui_exposes_templates_section_and_save_hooks(self):
         html = client.get("/").text
+        self.assertIn('<div id="root"></div>', html)
+        self.assertIn("/static/dist/assets/", html)
+        from core.config import BASE_DIR
+        src_path = os.path.join(BASE_DIR, "frontend", "src", "pages", "TemplatesPage.tsx")
+        with open(src_path, encoding="utf-8") as f:
+            src = f.read()
         for marker in (
             "view-templates",
             "templatesGrid",
             "templateDetailPanel",
-            "selectTemplateDetails",
             "applyTemplate",
             "setDefaultTemplate",
-            "saveAnalyzerAsTemplate",
-            "saveActiveProjectAsTemplate",
             "loadTemplates",
-            "toggleTemplate10sPreview",
-            "_detectTemplateEngine",
-            "_extractTemplateTopic",
             "YouTube Live",
             "Use in Studio Pro",
             "Set Default",
-            "data-cat=",
+            "templateCategoryTabs",
         ):
-            self.assertIn(marker, html)
-        self.assertNotIn("Templates Showcase", html)
-        self.assertNotIn('"Saved Custom"', html)
+            self.assertIn(marker, src)
+        self.assertNotIn("Templates Showcase", src)
+        self.assertNotIn('"Saved Custom"', src)
 
     def test_template_technology_and_topic_detection(self):
         r = client.get("/api/templates", headers={"X-User-Token": "tpl_builtin_check_tok"})

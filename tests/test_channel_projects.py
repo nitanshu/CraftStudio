@@ -95,7 +95,15 @@ class TestChannelProjects(unittest.TestCase):
                 client.delete(f"/api/channel-projects/{pid}", headers=h)
 
     def test_ui_exposes_create_project_and_my_projects_view(self):
-        html = client.get("/").text
+        from core.config import BASE_DIR
+
+        src_root = os.path.join(BASE_DIR, "frontend", "src")
+        joined = ""
+        for root, _, files in os.walk(src_root):
+            for fn in files:
+                if fn.endswith((".ts", ".tsx")):
+                    with open(os.path.join(root, fn), encoding="utf-8") as f:
+                        joined += f.read() + "\n"
         for marker in (
             "btnCreateProjectHeader",
             "btnActiveSeriesProject",
@@ -103,16 +111,10 @@ class TestChannelProjects(unittest.TestCase):
             "view-projects",
             "projDefaultTemplate",
             "projDefaultEngine",
-            "projDefaultFov",
-            "projDefaultHook",
-            "projOrderedVideosList",
-            "submitCreateProject",
-            "saveSelectedChannelProjectDefaults",
-            "createNextVideoInProject",
+            "startFreshStudioVideo",
+            "createNextVideo",
         ):
-            self.assertIn(marker, html)
-        cnv_block = html.split("async function createNextVideoInProject()", 1)[1].split("document.getElementById(\"userTokenInput\")", 1)[0]
-        self.assertIn("startFreshStudioVideo(", cnv_block)
+            self.assertIn(marker, joined)
         fresh_block = html.split("function startFreshStudioVideo(", 1)[1].split("document.getElementById(\"userTokenInput\")", 1)[0]
         self.assertIn('_studioNavOrigin = "create"', fresh_block)
         self.assertIn('showView("1")', fresh_block)

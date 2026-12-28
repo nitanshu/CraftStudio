@@ -77,7 +77,16 @@ class TestCancelControls(unittest.TestCase):
         _ = gate
 
     def test_ui_exposes_all_stop_and_cancel_buttons(self):
-        html = client.get("/").text
+        import os
+        from core.config import BASE_DIR
+
+        src_root = os.path.join(BASE_DIR, "frontend", "src")
+        joined = ""
+        for root, _, files in os.walk(src_root):
+            for fn in files:
+                if fn.endswith((".ts", ".tsx")):
+                    with open(os.path.join(root, fn), encoding="utf-8") as f:
+                        joined += f.read() + "\n"
         for elem_id in (
             "btnStopGlobalTask",
             "btnStopScanAll",
@@ -90,7 +99,7 @@ class TestCancelControls(unittest.TestCase):
             "simpleLiveCancelBtn",
             "cancelAutomationJob",
         ):
-            self.assertIn(elem_id, html)
+            self.assertIn(elem_id, joined)
 
     def test_task_progress_endpoint(self):
         from core.cancel_registry import set_task_progress

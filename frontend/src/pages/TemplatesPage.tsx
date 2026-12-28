@@ -1,0 +1,374 @@
+import React, { useMemo, useState } from "react";
+import { apiDelete, apiPost } from "../api/client";
+import { useStudio } from "../context/StudioContext";
+import { detectTemplateEngine } from "../utils/format";
+
+const ENGINE_LABELS: Record<string, string> = {
+  hyperframes: "HyperFrames",
+  explainroo: "Instant Video",
+  inhouse_animated: "2.5D Isometric",
+  revideo: "Revideo TS",
+  comfyui_wan22: "Wan 2.2 AI",
+  fal_ai: "fal.ai AI",
+};
+
+export const TemplatesPage: React.FC = () => {
+  const {
+    templates,
+    selectedTemplate,
+    setSelectedTemplate,
+    loadTemplates,
+    applyTemplate,
+    plan,
+    qaSlug,
+    showConfirmModal,
+    showToast,
+  } = useStudio();
+
+  const [categoryFilter, setCategoryFilter] = useState("All");
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [playingId, setPlayingId] = useState<string | null>(null);
+
+  const categories = useMemo(() => {
+    const base = [
+      "All",
+      "Published YouTube",
+      "Video Analyzer",
+      "Studio Preset",
+      "Instant Video",
+      "Kids & Learning",
+      "Animated Reels",
+    ];
+    const present = new Set(templates.map((t) => t.category).filter(Boolean));
+    return base.filter(
+      (c) => c === "All" || ["Published YouTube", "Video Analyzer", "Studio Preset"].includes(c) || present.has(c)
+    );
+  }, [templates]);
+
+  const filtered = useMemo(
+    () => templates.filter((t) => categoryFilter === "All" || t.category === categoryFilter),
+    [templates, categoryFilter]
+  );
+
+  const detailTpl = useMemo(() => templates.find((t) => t.id === detailId) || null, [templates, detailId]);
+
+  const setDefaultTemplate = async (templateId: string) => {
+    try {
+      const res = await apiPost<any>(`/api/templates/set-default/${encodeURIComponent(templateId)}`, {});
+      if (res?.template) {
+        setSelectedTemplate(res.template);
+        showToast(`Set "${res.template.name}" as your Go-To Main Default template!`, "success");
+      }
+      await loadTemplates();
+    } catch (e: any) {
+      showToast(e?.message || "Failed", "error");
+    }
+  };
+
+  const deleteCustomTemplate = async (templateId: string) => {
+    const ok = await showConfirmModal({
+      title: "Delete Custom Template?",
+      message: "Remove this saved template?",
+      confirmText: "Delete",
+      tone: "error",
+    });
+    if (!ok) return;
+    await apiDelete(`/api/templates/${encodeURIComponent(templateId)}`);
+    await loadTemplates();
+  };
+
+  const saveActiveAsTemplate = async () => {
+    const slug = plan?.slug || qaSlug || "";
+    const defName = plan?.topic ? `${plan.topic} Style` : slug ? `${slug} Style` : "Custom Distributed Craft Style";
+    const modalRes = await showConfirmModal({
+      title: "Save Reusable Template",
+      message: `Save "${defName}" as a reusable template?`,
+      confirmText: "Save Template",
+      cancelText: "Cancel",
+      showPrompt: true,
+      promptLabel: "Template Name",
+      promptValue: defName,
+      returnPromptObject: true,
+    });
+    if (!modalRes || typeof modalRes !== "object" || !modalRes.confirmed) return;
+    const res = await apiPost<any>("/api/templates/save", {
+      name: String(modalRes.prompt || "").trim() || defName,
+      slug,
+      default_topic: plan?.topic || "",
+      engine: plan?.renderEngine || "hyperframes",
+      voice: plan?.voice || "en-US-AndrewNeural",
+      aspect_ratio: plan?.aspectRatio || "16:9",
+    });
+    showToast(`Saved template "${res.template.name}"!`, "success");
+    await loadTemplates();
+  };
+
+  const toggle10s = (id: string, v: HTMLVideoElement | null) => {
+    if (!v) return;
+    if (playingId === id && !v.paused) {
+      v.pause();
+      setPlayingId(null);
+      return;
+    }
+    const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 24;
+    const startAt = dur > 14 ? 3 : 0;
+    if (v.currentTime < startAt || v.currentTime >= Math.min(dur, startAt + 10) - 0.2) {
+      try {
+        v.currentTime = startAt;
+      } catch {}
+    }
+    v.play().catch(() => {
+      v.muted = true;
+      v.play().catch(() => {});
+    });
+    setPlayingId(id);
+  };
+
+  return (
+    <div id="view-templates" className="view space-y-4 text-xs pb-8">
+      <div className="glass-card p-4 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div>
+            <h3 className="text-lg font-extrabold text-white tracking-tight">Video Templates</h3>
+            <p className="text-[11px] text-zinc-400">
+              Compact one-page list — click any row to inspect full visual details &amp; voice preset, or click{" "}
+              <strong className="text-zinc-200">Use</strong> directly.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void saveActiveAsTemplate()}
+              className="px-3 py-1.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-bold text-[11px]"
+            >
+              + Save Active Project
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadTemplates()}
+              className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-[11px]"
+            >
+              ↻ Refresh
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.07]">
+          <div id="templateCategoryTabs" className="flex flex-wrap gap-1.5">
+            {categories.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCategoryFilter(c)}
+                className={`px-3 py-1 rounded-lg border text-[11px] font-semibold transition ${
+                  c === categoryFilter
+                    ? "bg-teal-400/20 border-teal-400/50 text-teal-200"
+                    : "bg-[#09090b] border-white/10 text-zinc-400 hover:text-white"
+                }`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+
+          {selectedTemplate && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-500/12 border border-teal-400/35 text-teal-200 text-[11px]">
+              <span className="text-zinc-400">Active:</span>
+              <strong className="text-white max-w-[220px] truncate">
+                {String(selectedTemplate.name).replace(/^Distributed Craft:\s*/i, "")}
+              </strong>
+              <span className="text-teal-300 mono">
+                · {selectedTemplate.engine} · {selectedTemplate.aspect_ratio}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div id="templatesGrid" className={`${detailTpl ? "lg:col-span-7" : "lg:col-span-12"} glass-card overflow-hidden`}>
+          {!filtered.length ? (
+            <div className="p-6 text-center text-zinc-400">No templates in this category yet.</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-white/10 bg-white/[0.03] text-[10px] uppercase tracking-wider text-zinc-400">
+                    <th className="py-2 px-3 w-24">Preview</th>
+                    <th className="py-2 px-3">Template</th>
+                    <th className="py-2 px-3 whitespace-nowrap">Engine · Format</th>
+                    <th className="py-2 px-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06]">
+                  {filtered.map((t) => {
+                    const isSel = selectedTemplate?.id === t.id;
+                    const isDet = detailId === t.id;
+                    const cleanName = String(t.name || "").replace(/^Distributed Craft:\s*/i, "");
+                    const detEng = detectTemplateEngine(t);
+                    const engTxt = ENGINE_LABELS[detEng] || detEng;
+                    return (
+                      <tr
+                        key={t.id}
+                        onClick={() => setDetailId(isDet ? null : t.id)}
+                        className={`cursor-pointer transition ${
+                          isDet ? "bg-teal-500/10" : isSel ? "bg-white/[0.04]" : "hover:bg-white/[0.03]"
+                        }`}
+                      >
+                        <td className="py-2 px-3" onClick={(e) => e.stopPropagation()}>
+                          <div className="relative w-20 h-11 rounded overflow-hidden bg-black border border-white/15 shrink-0">
+                            <video
+                              id={`tpl-row-vid-${t.id}`}
+                              playsInline
+                              preload="metadata"
+                              onTimeUpdate={(e) => {
+                                const v = e.currentTarget;
+                                const startAt = (v.duration || 24) > 14 ? 3 : 0;
+                                if (v.currentTime >= Math.min(v.duration || 24, startAt + 10)) v.currentTime = startAt;
+                              }}
+                              onClick={(e) => toggle10s(t.id, e.currentTarget)}
+                              className="w-full h-full object-cover cursor-pointer"
+                              src={t.demo_url}
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                toggle10s(t.id, document.getElementById(`tpl-row-vid-${t.id}`) as HTMLVideoElement)
+                              }
+                              className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/80 text-[9px] font-bold text-teal-300"
+                            >
+                              {playingId === t.id ? "⏸" : "▶"}
+                            </button>
+                          </div>
+                        </td>
+                        <td className="py-2 px-3 min-w-[200px]">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-white text-xs">{cleanName}</span>
+                            {t.is_default && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[9px] font-extrabold">
+                                ★ DEFAULT
+                              </span>
+                            )}
+                            {t.category === "Published YouTube" && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/35 text-rose-300 text-[9px] font-bold">
+                                YouTube Live
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-zinc-400 mt-0.5">{t.category || "Template"}</div>
+                        </td>
+                        <td className="py-2 px-3 whitespace-nowrap text-[11px]">
+                          <span className="text-teal-300 font-semibold">{engTxt}</span>
+                          <span className="text-zinc-500 mx-1">·</span>
+                          <span className="text-sky-300 mono">{t.aspect_ratio || "16:9"}</span>
+                        </td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setDetailId(isDet ? null : t.id)}
+                              className="px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-[10px] font-semibold"
+                            >
+                              {isDet ? "Hide" : "Details"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void applyTemplate(t.id, "studio")}
+                              className="px-2.5 py-1 rounded bg-teal-400 hover:bg-teal-300 text-zinc-950 text-[10px] font-extrabold"
+                            >
+                              Use
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void applyTemplate(t.id, "automate")}
+                              className="px-2 py-1 rounded bg-amber-400/90 hover:bg-amber-300 text-zinc-950 text-[10px] font-bold"
+                            >
+                              Auto
+                            </button>
+                            {!t.is_default && (
+                              <button
+                                type="button"
+                                onClick={() => void setDefaultTemplate(t.id)}
+                                className="px-1.5 py-1 rounded bg-white/5 hover:bg-white/10 text-amber-300 text-[10px]"
+                              >
+                                ★
+                              </button>
+                            )}
+                            {!t.is_builtin && (
+                              <button
+                                type="button"
+                                onClick={() => void deleteCustomTemplate(t.id)}
+                                className="px-1.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10px]"
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {detailTpl && (
+          <div id="templateDetailPanel" className="lg:col-span-5 lg:sticky lg:top-4 glass-card p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h4 className="text-sm font-extrabold text-white leading-snug">{detailTpl.name}</h4>
+                <div className="text-[11px] text-zinc-400 mt-0.5">{detailTpl.source_label || ""}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailId(null)}
+                className="px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-zinc-300 text-xs"
+              >
+                ✕
+              </button>
+            </div>
+            <video controls preload="metadata" className="w-full max-h-52 rounded-xl bg-black border border-white/10" src={detailTpl.demo_url} />
+            <p className="text-[11px] text-zinc-300 leading-relaxed">{detailTpl.description || ""}</p>
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div className="glass-card-inner p-2">
+                <span className="text-zinc-500 block text-[10px] uppercase">Engine</span>
+                <strong className="text-teal-300 mono">{detailTpl.engine}</strong>
+              </div>
+              <div className="glass-card-inner p-2">
+                <span className="text-zinc-500 block text-[10px] uppercase">Voiceover</span>
+                <strong className="text-sky-300 mono truncate block">{detailTpl.voice}</strong>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => void applyTemplate(detailTpl.id, "studio")}
+                className="flex-1 px-3 py-2 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold text-xs"
+              >
+                Use in Studio Pro
+              </button>
+              <button
+                type="button"
+                onClick={() => void applyTemplate(detailTpl.id, "automate")}
+                className="px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs"
+              >
+                Auto-Run
+              </button>
+              {!detailTpl.is_default && (
+                <button
+                  type="button"
+                  onClick={() => void setDefaultTemplate(detailTpl.id)}
+                  className="px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold text-[11px]"
+                >
+                  ★ Set Default
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
