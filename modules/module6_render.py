@@ -188,7 +188,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
             or (not clips_engine and not missing_clips and render_engine != "hyperframes")
         )
     )
-    if (missing_clips or engine_mismatch) and render_engine not in ("hyperframes", "revideo"):
+    if (missing_clips or engine_mismatch) and render_engine not in ("hyperframes", "revideo", "explainroo"):
         from core.schemas import GenerateVisualsReq
         from modules.module4_visuals import module4_generate
 
@@ -247,6 +247,134 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
     synced_wav = os.path.join(pdir, "_synced_narration.wav")
     timing_data = None
     audio_info = {"audio_mastered": False, "lufs_target": None, "bgm_ducked": False, "audio_mode": audio_mode}
+
+    out_16 = os.path.join(pdir, f"{req.slug}_youtube_16x9.mp4")
+    out_9 = os.path.join(pdir, f"{req.slug}_reels_9x16.mp4")
+    rendered_16 = ""
+    rendered_9 = ""
+    enc = detect_video_encoder() if req.use_gpu else {"encoder": "libx264", "backend": "cpu", "flags": ["-crf", "18", "-preset", "fast"], "hardware": False}
+    magic_shorts = []
+
+    if render_engine == "explainroo":
+        from core.config import SIMPLE_VIDEOS_DIR
+        from engines.explainroo.adapter import render_explainroo_video
+
+        er_lang = "hi" if str(plan.get("language") or "en").strip().lower().startswith("hi") else "en"
+        er_look = (
+            (req.explainroo_look or plan.get("explainroo_look") or "").strip().lower()
+            or ("paper" if str(plan.get("story_mode") or "").lower() == "paper_sketch" else "studio")
+        )
+        er_voice = (
+            (req.explainroo_voice or plan.get("explainroo_voice") or "").strip()
+            or ("hf_alpha" if er_lang == "hi" else "af_heart")
+        )
+        er_quality = (req.explainroo_quality or plan.get("explainroo_quality") or "fast").strip().lower()
+        er_pace = float(req.explainroo_pace or plan.get("explainroo_pace") or 1.0)
+        er_ar = "9:16" if (want_9 and not want_16) else "16:9"
+        content_lines = "\n\n".join(
+            f"## {sc.get('scene_title') or f'Scene {i + 1}'}\n{sc.get('narration') or ''}"
+            for i, sc in enumerate(scenes)
+        )
+        plan["renderEngine"] = "explainroo"
+        plan["explainroo_look"] = er_look
+        plan["explainroo_voice"] = er_voice
+        plan["explainroo_quality"] = er_quality
+        plan["explainroo_pace"] = er_pace
+        with open(plan_path, "w") as f:
+            json.dump(plan, f, indent=2)
+
+        def _er_log(msg: str, pct_val: int) -> None:
+            set_task_progress(pct=max(5, min(95, int(pct_val))), stage=f"Explainroo: {msg[:80]}")
+            emit_step_log(f"Explainroo: {msg}")
+
+        er_res = render_explainroo_video(
+            slug=req.slug,
+            topic=plan.get("topic") or req.slug.replace("_", " "),
+            content=content_lines,
+            angle=plan.get("gap_angle") or plan.get("voice_style") or "",
+            theme=er_look,
+            aspect_ratio=er_ar,
+            voice=er_voice,
+            target_seconds=max(45, min(300, int(round(total_dur or 60)))),
+            quality=er_quality,
+            watermark=False,
+            token=x_user_token,
+            language=er_lang,
+            pace=er_pace,
+            music=bool(req.use_bgm),
+            generate_sheet=False,
+            log_cb=_er_log,
+        )
+        src_rel = er_res.get("video_url") or ""
+        size_tag = "9x16" if er_ar == "9:16" else "16x9"
+        src_abs = os.path.join(SIMPLE_VIDEOS_DIR, req.slug, f"{req.slug}_explainroo_{size_tag}.mp4")
+        if not os.path.exists(src_abs) and src_rel.startswith("/simple-videos/"):
+            src_abs = os.path.join(SIMPLE_VIDEOS_DIR, src_rel[len("/simple-videos/"):])
+        if not os.path.exists(src_abs):
+            raise HTTPException(500, "Explainroo render did not produce an MP4 output.")
+
+        dst_abs = out_9 if er_ar == "9:16" else out_16
+        shutil.copy2(src_abs, dst_abs)
+        if er_ar == "9:16":
+            rendered_9 = f"/projects/{req.slug}/{req.slug}_reels_9x16.mp4"
+        else:
+            rendered_16 = f"/projects/{req.slug}/{req.slug}_youtube_16x9.mp4"
+        total_dur = max(total_dur, float(ffprobe_duration(dst_abs) or er_res.get("duration") or total_dur))
+        audio_info = {
+            "audio_mastered": True,
+            "lufs_target": -16,
+            "bgm_ducked": bool(req.use_bgm),
+            "audio_mode": f"kokoro:{er_voice}",
+        }
+        set_task_progress(pct=92, done=3, total=4, unit="steps", stage="Finalizing Explainroo MP4", remaining_label="1 step left")
+        engine_renders = []
+        if rendered_16 and os.path.exists(out_16):
+            shutil.copy2(out_16, os.path.join(pdir, f"{req.slug}_engine_explainroo_16x9.mp4"))
+        if rendered_9 and os.path.exists(out_9):
+            shutil.copy2(out_9, os.path.join(pdir, f"{req.slug}_engine_explainroo_9x16.mp4"))
+        for eng in ("hyperframes", "revideo", "explainroo", "comfyui_wan22", "inhouse_animated"):
+            for ar_lbl, tag in (("16:9", "16x9"), ("9:16", "9x16")):
+                ef = f"{req.slug}_engine_{eng}_{tag}.mp4"
+                if os.path.exists(os.path.join(pdir, ef)):
+                    engine_renders.append({"engine": eng, "aspectRatio": ar_lbl, "kind": "full", "url": f"/projects/{req.slug}/{ef}"})
+                pf = f"{req.slug}_preview_{eng}_{tag}.mp4"
+                if os.path.exists(os.path.join(pdir, pf)):
+                    engine_renders.append({"engine": eng, "aspectRatio": ar_lbl, "kind": "preview", "url": f"/projects/{req.slug}/{pf}"})
+        from core.video_reviewer import review_generated_video
+
+        primary_mp4 = out_16 if (rendered_16 and os.path.exists(out_16)) else (out_9 if (rendered_9 and os.path.exists(out_9)) else "")
+        video_review = review_generated_video(
+            primary_mp4,
+            plan=plan,
+            review_dir=os.path.join(pdir, "review"),
+            url_prefix=f"/projects/{req.slug}/review",
+        ) if primary_mp4 else {"ok": False, "passed": False, "issues": ["No MP4 output"], "frames": []}
+        res = {
+            "slug": req.slug,
+            "renderEngine": "explainroo",
+            "aspectRatio": target_ar,
+            "audio_mode": audio_info.get("audio_mode"),
+            "duration": round(total_dur, 2),
+            "video_16x9": rendered_16,
+            "video_9x16": rendered_9,
+            "engine_renders": engine_renders,
+            "encoder": "explainroo",
+            "hardware_accel": enc["hardware"],
+            "magic_shorts": [],
+            "video_review": video_review,
+            **audio_info,
+        }
+        log_activity(x_user_token, "module6_render", "render_video", topic_or_context=plan.get("topic", req.slug), slug=req.slug, payload=res)
+        upsert_project_state(
+            x_user_token,
+            slug=req.slug,
+            title=plan.get("topic", req.slug),
+            status="working_on",
+            last_module="module6_render",
+            last_action="rendered",
+            video_url=rendered_16 or rendered_9,
+        )
+        return res
 
     set_task_progress(pct=15, done=1, total=4, unit="steps", stage="Mixing & mastering audio track", remaining_label="3 steps left")
     if audio_mode == "music_only" and use_clip_stitch:
@@ -369,10 +497,6 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
     with open(plan_path, "w") as f:
         json.dump(plan, f, indent=2)
 
-    out_16 = os.path.join(pdir, f"{req.slug}_youtube_16x9.mp4")
-    out_9 = os.path.join(pdir, f"{req.slug}_reels_9x16.mp4")
-
-    enc = detect_video_encoder() if req.use_gpu else {"encoder": "libx264", "backend": "cpu", "flags": ["-crf", "18", "-preset", "fast"], "hardware": False}
     v_enc_args = ["-c:v", enc["encoder"], *enc["flags"]]
     bg_png = os.path.join(pdir, "_reel_bg.png")
 
@@ -394,9 +518,6 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         bd.text((385, 1300), "DistributedCraft", font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 38), fill=(240, 244, 248, 255))
         bd.text((385, 1350), "@distributedcraft", font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 30), fill=(102, 252, 241, 240))
         bg.convert("RGB").save(bg_png, "PNG")
-
-    rendered_16 = ""
-    rendered_9 = ""
 
     if render_engine in ("hyperframes", "revideo") and not use_clip_stitch:
         set_task_progress(pct=45, done=2, total=4, unit="steps", stage=f"Rendering {target_ar} timeline via {render_engine}", remaining_label="2 steps left")
@@ -556,7 +677,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         eng_f9 = f"{req.slug}_engine_{render_engine}_9x16.mp4"
         shutil.copy2(out_9, os.path.join(pdir, eng_f9))
 
-    for eng in ("hyperframes", "revideo", "comfyui_wan22", "inhouse_animated"):
+    for eng in ("hyperframes", "revideo", "explainroo", "comfyui_wan22", "inhouse_animated"):
         for ar_lbl, tag in (("16:9", "16x9"), ("9:16", "9x16")):
             ef = f"{req.slug}_engine_{eng}_{tag}.mp4"
             if os.path.exists(os.path.join(pdir, ef)):

@@ -562,17 +562,108 @@ def _compile_storyboard(sb: dict, topic: str) -> tuple[str, str]:
     return script_md, scenes_js
 
 
-def _fallback_storyboard(topic: str, content: str = "", target_seconds: int = 60) -> dict:
-    """Create a rich, grounded 7-scene multi-diagram Explainroo storyboard matching direct CLI quality."""
+def _fallback_storyboard(topic: str, content: str = "", target_seconds: int = 60, language: str = "en") -> dict:
+    """Create a rich, grounded 7-scene multi-diagram Explainroo storyboard (English or Hindi)."""
     clean_topic = (topic or "Distributed Architecture").strip()
+    is_hi = str(language or "en").strip().lower().startswith("hi")
     clauses = [
         re.sub(r"\s+", " ", s.strip())
-        for s in re.split(r"[.!?\n]+", (content or "").strip())
+        for s in re.split(r"[.!?\n।]+", (content or "").strip())
         if len(s.strip()) >= 12
     ]
-    c1 = clauses[0][:105] if len(clauses) > 0 else f"Separate clients and workers so {clean_topic} stays clean and decoupled."
-    c2 = clauses[1][:105] if len(clauses) > 1 else f"Work is partitioned into ordered lanes so machines process requests in parallel."
-    c3 = clauses[2][:105] if len(clauses) > 2 else f"Replicas preserve state safely even when a single node fails under load."
+    c1 = clauses[0][:105] if len(clauses) > 0 else (f"{clean_topic} क्लाइंट और प्रोसेस को साफ तरह से अलग रखता है।" if is_hi else f"Separate clients and workers so {clean_topic} stays clean and decoupled.")
+    c2 = clauses[1][:105] if len(clauses) > 1 else (f"काम को अलग-अलग लेन में बांटा जाता है ताकि सिस्टम समानांतर काम करे।" if is_hi else f"Work is partitioned into ordered lanes so machines process requests in parallel.")
+    c3 = clauses[2][:105] if len(clauses) > 2 else (f"लोड बढ़ने पर भी रेप्लिका और बैकअप डेटा को सुरक्षित रखते हैं।" if is_hi else f"Replicas preserve state safely even when a single node fails under load.")
+
+    if is_hi:
+        scenes = [
+            {
+                "id": "intro",
+                "kind": "spaghetti_problem",
+                "heading": f"*{clean_topic}* क्यों ज़रूरी है?",
+                "left": [
+                    {"label": "अनुरोध", "icon": "globe"},
+                    {"label": "अपडेट", "icon": "upload"},
+                    {"label": "डेटा", "icon": "zap"},
+                ],
+                "right": [
+                    {"label": "सर्विस A", "icon": "server"},
+                    {"label": "अलर्ट", "icon": "mail"},
+                    {"label": "मॉनिटर", "icon": "chart-line"},
+                ],
+                "speech": f"{clean_topic} के बिना हर सिस्टम सीधे दूसरे से जुड़ता है, जिससे पूरा ढांचा जटिल और धीमा हो जाता है।",
+            },
+            {
+                "id": "core_hub",
+                "kind": "hub_spoke",
+                "heading": f"*{clean_topic}* मुख्य ढांचा",
+                "hub_label": clean_topic[:14],
+                "hub_icon": "database",
+                "left_label": "इनपुट",
+                "right_label": "आउटपुट",
+                "left": [
+                    {"label": "यूज़र", "icon": "globe"},
+                    {"label": "इनपुट", "icon": "upload"},
+                ],
+                "right": [
+                    {"label": "प्रोसेसर", "icon": "cpu"},
+                    {"label": "स्टोरेज", "icon": "database"},
+                    {"label": "ट्रैकिंग", "icon": "chart-line"},
+                ],
+                "speech": f"{clean_topic} बीच में संतुलन बनाता है। {c1.rstrip('.।')} इससे हर हिस्सा अलग-अलग स्केल कर सकता है।",
+            },
+            {
+                "id": "partitions",
+                "kind": "split_fanout",
+                "heading": "समानांतर प्रवाह",
+                "left": [
+                    {"label": "मुख्य रास्ता", "icon": "zap"},
+                    {"label": "दूसरा रास्ता", "icon": "workflow"},
+                ],
+                "right": [
+                    {"label": "लेन 0", "icon": "server"},
+                    {"label": "लेन 1", "icon": "server"},
+                    {"label": "लेन 2", "icon": "server"},
+                ],
+                "note": "कई मशीनों पर तेज़ प्रोसेसिंग",
+                "speech": f"एक ही कतार पर दबाव डालने के बजाय {c2.rstrip('.।')}",
+            },
+            {
+                "id": "ordered_log",
+                "kind": "sequence_cells",
+                "heading": f"{clean_topic} क्रम",
+                "row_label": "क्रमबद्ध स्लॉट",
+                "cells": ["0", "1", "2", "3", "4", "5", "6"],
+                "footer": "सटीक क्रम और तेज़ रीडिंग",
+                "icon": "clock",
+                "speech": "हर डेटा तय क्रम में जुड़ता है, जिससे पढ़ना और दोबारा चलाना बेहद आसान रहता है।",
+            },
+            {
+                "id": "fault_tolerance",
+                "kind": "cluster_failover",
+                "heading": "सुरक्षा और बैकअप",
+                "nodes": [
+                    {"label": "नोड 1", "icon": "server"},
+                    {"label": "नोड 2", "icon": "server"},
+                    {"label": "नोड 3", "icon": "server"},
+                ],
+                "replicas": [["S0", "S2"], ["S0", "S1"], ["S1", "S2"]],
+                "footer": "एक नोड बंद होने पर भी डेटा सुरक्षित",
+                "speech": f"{c3.rstrip('.।')} किसी एक हिस्से में खराबी आने पर भी सिस्टम लगातार चलता रहता है।",
+            },
+            {
+                "id": "summary",
+                "kind": "trio_lifecycle",
+                "heading": f"*{clean_topic}* का सार",
+                "steps": [
+                    {"label": "संग्रह", "icon": "upload", "color": "orange"},
+                    {"label": "प्रवाह", "icon": "workflow", "color": "accent"},
+                    {"label": "भरोसेमंद", "icon": "shield-check", "color": "teal"},
+                ],
+                "speech": f"संक्षेप में, {clean_topic} काम को व्यवस्थित करता है, रफ्तार बढ़ाता है और सिस्टम को स्थिर रखता है।",
+            },
+        ]
+        return {"title": clean_topic, "scenes": scenes}
 
     scenes = [
         {
@@ -726,7 +817,7 @@ Return STRICT JSON: {{"title": "...", "scenes": [ ... {scene_count} scene object
             storyboard = None
 
     if not storyboard:
-        storyboard = _fallback_storyboard(topic, content=ctx_notes, target_seconds=dur)
+        storyboard = _fallback_storyboard(topic, content=ctx_notes, target_seconds=dur, language=lang)
 
     script_md, scenes_js = _compile_storyboard(storyboard, topic)
     return {

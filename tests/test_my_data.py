@@ -55,6 +55,8 @@ class TestMyDataVault(unittest.TestCase):
             "myDataMetricsChart",
             "renderMyDataMetricsChart",
             "_renderVideoSettingsPills",
+            "function _renderVideoSettingsPills(",
+            "function _fmtLibraryDate(",
             "globalTaskProgressBar",
         ):
             self.assertIn(marker, html)
@@ -131,6 +133,15 @@ class TestMyDataVault(unittest.TestCase):
                 demo_p = os.path.join(STATIC_DIR, "templates", f"{tid}_demo.mp4")
                 if os.path.exists(demo_p):
                     os.remove(demo_p)
+
+
+    def test_channel_projects_include_video_timestamps(self):
+        r = client.get("/api/channel-projects", headers={"X-User-Token": "default"})
+        self.assertEqual(r.status_code, 200, r.text)
+        data = r.json()
+        for proj in data.get("projects") or []:
+            for v in proj.get("video_items") or []:
+                self.assertIn("updated_at", v)
 
 
 if __name__ == "__main__":

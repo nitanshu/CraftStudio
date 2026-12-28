@@ -103,7 +103,7 @@ class VoiceReq(BaseModel):
 
 class RenderReq(BaseModel):
     slug: str
-    renderEngine: Optional[str] = None  # optional override: hyperframes | revideo | comfyui_wan22 | fal_ai
+    renderEngine: Optional[str] = None  # optional override: hyperframes | revideo | explainroo | comfyui_wan22 | fal_ai
     aspectRatio: Optional[str] = None  # single-mode: "16:9" (default) | "9:16" | "both"
     audio_mode: Optional[str] = None  # narration | music_only | native_audio
     master_audio: bool = True
@@ -114,6 +114,10 @@ class RenderReq(BaseModel):
     motion_cards: bool = True
     magic_shorts: bool = True
     reveal_sfx: bool = True
+    explainroo_look: Optional[str] = None
+    explainroo_voice: Optional[str] = None
+    explainroo_quality: Optional[str] = None
+    explainroo_pace: Optional[float] = None
 
 
 class FixerReq(BaseModel):

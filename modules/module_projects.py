@@ -57,13 +57,20 @@ def _load_plan_safe(slug: str) -> dict:
     return {}
 
 
-def _hydrate_projects(tok: str, projects: list[dict]) -> tuple[list[dict], list[dict]]:
+def _hydrate_projects(
+    tok: str,
+    projects: list[dict],
+    saved_items: Optional[list[dict]] = None,
+    gen_vids: Optional[list[dict]] = None,
+) -> tuple[list[dict], list[dict]]:
     from modules.module_templates import get_template_by_id
 
-    saved_items = list_saved_scripts(tok).get("items", [])
+    if saved_items is None:
+        saved_items = list_saved_scripts(tok).get("items", [])
     saved_map = {it["slug"]: it for it in saved_items}
     states_map = {s["slug"]: s for s in get_project_states(tok, limit=120)}
-    gen_vids = _collect_all_generated_videos()
+    if gen_vids is None:
+        gen_vids = _collect_all_generated_videos()
     gen_map: dict[str, dict] = {}
     for gv in gen_vids:
         proj_slug = gv.get("project") or ""
@@ -104,6 +111,7 @@ def _hydrate_projects(tok: str, projects: list[dict]) -> tuple[list[dict], list[
             v["scene_count"] = snap.get("scene_count") or len(plan_d.get("scenes") or [])
             v["status"] = st.get("status") or ("ready" if v["video_url"] else "draft")
             v["can_resume"] = bool(snap)
+            v["updated_at"] = st.get("updated_at") or snap.get("updated_at") or gv.get("updated_at") or v.get("added_at") or ""
             v["settings"] = {
                 "aspect_ratio": eff_aspect,
                 "engine": eff_eng,

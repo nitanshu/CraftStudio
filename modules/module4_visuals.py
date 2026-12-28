@@ -649,6 +649,44 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
         )
         return res
 
+    if mode == "explainroo":
+        storyboard = []
+        for idx, sc in enumerate(plan["scenes"]):
+            words = len(str(sc.get("narration") or "").split())
+            est_dur = max(4.0, round(words / 2.3 + 1.0, 1))
+            sc["clips_engine"] = "explainroo"
+            storyboard.append({
+                "filename": sc["clip"],
+                "url": "",
+                "duration": est_dur,
+                "engine": "explainroo",
+                "aspectRatio": ar,
+            })
+        plan["renderEngine"] = "explainroo"
+        plan["clips_engine"] = "explainroo"
+        plan["clips_aspect"] = ar
+        with open(plan_path, "w") as f:
+            json.dump(plan, f, indent=2)
+        emit_step_log(f"Prepared {len(storyboard)} Explainroo storyboard scenes ({ar}) — click Step 2 to render with Kokoro + Rough.js.")
+        res = {
+            "slug": req.slug,
+            "mode": "explainroo",
+            "renderEngine": "explainroo",
+            "clips_engine": "explainroo",
+            "aspectRatio": ar,
+            "clips": storyboard,
+        }
+        log_activity(x_user_token, "module4_visuals", "prepare_explainroo", topic_or_context=plan.get("topic", req.slug), slug=req.slug, payload=res)
+        upsert_project_state(
+            x_user_token,
+            slug=req.slug,
+            title=plan.get("topic", req.slug),
+            status="working_on",
+            last_module="module4_visuals",
+            last_action="storyboard_explainroo",
+        )
+        return res
+
     scene_durs = _compute_scene_durations(plan, adir)
 
     generated = []

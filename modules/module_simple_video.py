@@ -169,6 +169,10 @@ _KOKORO_TO_EDGE_VOICE = {
     "am_michael": "en-US-AndrewNeural",
     "am_fenrir": "en-US-ChristopherNeural",
     "bm_george": "en-GB-RyanNeural",
+    "hf_alpha": "hi-IN-SwaraNeural",
+    "hf_beta": "hi-IN-SwaraNeural",
+    "hm_omega": "hi-IN-MadhurNeural",
+    "hm_psi": "hi-IN-MadhurNeural",
 }
 
 
@@ -199,7 +203,14 @@ def _run_craft_engine_simple(
 
     eng = normalize_render_engine(req.engine)
     ar = "9:16" if (req.aspectRatio or "").strip() == "9:16" else "16:9"
-    edge_voice = _KOKORO_TO_EDGE_VOICE.get(req.voice, req.voice if "Neural" in (req.voice or "") else "en-US-AndrewNeural")
+    eff_lang = "hi" if str(getattr(req, "language", "en") or "en").strip().lower().startswith("hi") else "en"
+    raw_voice = (req.voice or "").strip()
+    mapped_voice = _KOKORO_TO_EDGE_VOICE.get(raw_voice, raw_voice if "Neural" in raw_voice else "en-US-AndrewNeural")
+    if eff_lang == "hi" and not mapped_voice.startswith("hi-"):
+        wants_male = raw_voice.startswith(("am_", "bm_", "hm_"))
+        edge_voice = "hi-IN-MadhurNeural" if wants_male else "hi-IN-SwaraNeural"
+    else:
+        edge_voice = mapped_voice
     mins = max(1, min(3, round((req.target_seconds or 60) / 60)))
     resume_from = max(1, int(start_step or 1))
     pdir = os.path.join(PROJECTS_DIR, slug)
@@ -213,7 +224,7 @@ def _run_craft_engine_simple(
             log_cb(f"Reusing saved script & storyboard ({len(plan.get('scenes') or [])} scenes)...", 20)
     else:
         if log_cb:
-            log_cb(f"Generating script & storyboard via {eng}...", 15)
+            log_cb(f"Generating script & storyboard ({eff_lang.upper()}) via {eng}...", 15)
         plan = _run_module3_script(
             ScriptReq(
                 context=req.angle or "Explainer",
@@ -221,6 +232,10 @@ def _run_craft_engine_simple(
                 gap_angle=req.angle or "",
                 target_minutes=mins,
                 source_notes=req.content or "",
+                language=eff_lang,
+                engine=eng,
+                aspect_ratio=ar,
+                voice=edge_voice,
             ),
             x_user_token=token,
         )

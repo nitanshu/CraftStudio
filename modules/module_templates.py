@@ -15,6 +15,7 @@ router = APIRouter(tags=["templates"])
 
 TEMPLATES_FILE = os.path.join(DATA_DIR, "templates.json")
 DEFAULT_TEMPLATE_FILE = os.path.join(DATA_DIR, "default_template.json")
+DISCARDED_SLUGS_FILE = os.path.join(DATA_DIR, "discarded_slugs.json")
 DEFAULT_GO_TO_TEMPLATE_ID = "obsidian_technical_blueprint"
 TEMPLATE_DEMOS_DIR = os.path.join(STATIC_DIR, "templates")
 os.makedirs(TEMPLATE_DEMOS_DIR, exist_ok=True)
@@ -506,30 +507,217 @@ def detect_template_tech(tpl: dict) -> dict:
     return item
 
 
+def _load_discarded_map() -> dict[str, list[str]]:
+    if not os.path.exists(DISCARDED_SLUGS_FILE):
+        return {}
+    try:
+        with open(DISCARDED_SLUGS_FILE) as f:
+            data = json.load(f)
+        if isinstance(data, list):
+            return {"default": [str(s).strip() for s in data if str(s).strip()]}
+        if isinstance(data, dict):
+            return {
+                str(k): [str(s).strip() for s in (v or []) if str(s).strip()]
+                for k, v in data.items()
+            }
+        return {}
+    except Exception:
+        return {}
+
+
+def _load_discarded_slugs(token: Optional[str] = None) -> set[str]:
+    tok = (token or "default").strip() or "default"
+    return set(_load_discarded_map().get(tok, []))
+
+
+def mark_slug_discarded(slug: str, token: Optional[str] = None) -> None:
+    clean = (slug or "").strip()
+    if not clean:
+        return
+    tok = (token or "default").strip() or "default"
+    dmap = _load_discarded_map()
+    cur = set(dmap.get(tok, []))
+    cur.add(clean)
+    dmap[tok] = sorted(cur)
+    os.makedirs(DATA_DIR, exist_ok=True)
+    with open(DISCARDED_SLUGS_FILE, "w") as f:
+        json.dump(dmap, f, indent=2)
+
+
+def _match_youtube_video_specs(v: dict) -> dict:
+    vid = str(v.get("id") or "").strip()
+    title = str(v.get("title") or "").strip()
+    low = title.lower()
+    src_slug = ""
+    tpl_id = f"yt_live_{vid}"
+    eng = "hyperframes"
+    voice = "en-US-AndrewNeural"
+    demo_url = "/static/templates/obsidian_glass_blueprint_demo.mp4"
+    dim = "2D Frosted Obsidian Glass"
+    cam = "Static Wide Stage + Synchronized Card Reveals"
+    bg = "#07080c Obsidian Grid + #66fcf1 Cyan & #10b981 Emerald"
+    diagrams = "Vector flow diagrams, state lanes & clean callouts"
+
+    if vid == "y9FUBooIUPM" or "kafka" in low:
+        tpl_id = "yt_latest_kafka_masterclass"
+        src_slug = "kafka_101_full"
+        demo_url = "/static/templates/yt_latest_kafka_demo.mp4"
+        dim = "2D Flat Vector"
+        cam = "Static Wide Stage + Smooth Crossfades"
+        diagrams = "Rounded cluster/broker boxes, dashed packet pulses, state & retention lanes"
+    elif vid == "ckaIw0NRGcQ" or "redis cluster" in low:
+        tpl_id = "yt_redis_cluster_isometric_25d"
+        eng = "inhouse_animated"
+        voice = "en-US-ChristopherNeural"
+        demo_url = "/static/templates/yt_isometric_25d_demo.mp4"
+        dim = "2.5D / 3D Isometric"
+        cam = "Elevated Isometric Orbit Perspective"
+        bg = "#06080d Deep Space Isometric Grid + Cyan Glow"
+        diagrams = "3D isometric server cubes, sharding rings, quorum & failover links"
+    elif vid == "v1WJfkIDV_o" or "database security" in low:
+        src_slug = "database_security_best_practices"
+        voice = "en-US-ChristopherNeural"
+        demo_url = "/static/templates/blueprint_editorial_demo.mp4"
+        dim = "2D Architectural Blueprint"
+        cam = "Steady Editorial Framing + Card Reveals"
+        bg = "#090d16 Deep Blueprint Navy + Cyan / Gold Pills"
+    elif vid == "n9E7YMHhWSU" or "redis in 90" in low or "what is redis" in low:
+        src_slug = "what_is_redis"
+        demo_url = "/static/templates/obsidian_glass_blueprint_demo.mp4"
+    elif vid == "v-VFfAYTZxc" or "type a url" in low or "dns" in low:
+        src_slug = "how_dns_finds_a_website"
+        demo_url = "/static/templates/obsidian_glass_blueprint_demo.mp4"
+        dim = "2D Request Flow"
+    elif vid == "-lZkefQ0oaM" or "chokes at scale" in low or "1 server" in low:
+        eng = "inhouse_animated"
+        demo_url = "/static/templates/isometric_mesh_demo.mp4"
+        dim = "2.5D Isometric Perspective"
+        cam = "Dynamic Perspective Grid + Packet Trace"
+
+    if src_slug and os.path.exists(os.path.join(PROJECTS_DIR, src_slug, "plan.json")):
+        try:
+            with open(os.path.join(PROJECTS_DIR, src_slug, "plan.json")) as f:
+                pl = json.load(f) or {}
+            voice = pl.get("voice") or voice
+            eng = pl.get("renderEngine") or eng
+        except Exception:
+            pass
+
+    pub_date = str(v.get("published_at") or "").strip()
+    views = v.get("views")
+    meta_parts = ["Live on YouTube"]
+    if pub_date:
+        meta_parts.append(pub_date)
+    if views is not None:
+        meta_parts.append(f"{views} views")
+
+    return {
+        "id": tpl_id,
+        "name": title,
+        "category": "Published YouTube",
+        "is_youtube_live": True,
+        "source_label": " • ".join(meta_parts),
+        "youtube_url": v.get("url") or (f"https://www.youtube.com/watch?v={vid}" if vid else ""),
+        "thumbnail_url": v.get("thumbnail") or "",
+        "published_at": pub_date,
+        "views": views,
+        "engine": eng,
+        "voice": voice,
+        "aspect_ratio": "16:9",
+        "dimension": dim,
+        "camera_angle": cam,
+        "diagrams": diagrams,
+        "background": bg,
+        "audio_profile": f"{voice} • -15 LUFS Voiceover + Ambient BGM",
+        "visual_prompt_style": (
+            f"Published YouTube video style from '{title}': dark obsidian (#07080c) canvas, "
+            f"{dim}, {diagrams}, {voice} voiceover."
+        ),
+        "description": f"Live video published on your YouTube channel ({pub_date or 'Recent'}). Select to load its voiceover, engine, and visual style.",
+        "demo_url": demo_url,
+        "source_slug": src_slug,
+        "default_topic": title,
+        "story_mode": "tech",
+        "is_builtin": True,
+    }
+
+
+def _get_live_youtube_templates(token: Optional[str], discarded: set[str]) -> list[dict]:
+    try:
+        from modules.module_social import get_formatted_social_status
+
+        st = get_formatted_social_status(token or "default")
+        yt = st.get("youtube") or {}
+        if not yt.get("connected"):
+            return []
+        recent = yt.get("recent_videos") or []
+        out = []
+        for v in recent[:6]:
+            item = _match_youtube_video_specs(v)
+            if item["id"] in discarded or (item.get("source_slug") and item["source_slug"] in discarded):
+                continue
+            out.append(item)
+        return out
+    except Exception:
+        return []
+
+
+def _is_template_discarded(raw_tpl: dict, discarded: set[str]) -> bool:
+    tid = str(raw_tpl.get("id") or "").strip()
+    slug = str(raw_tpl.get("source_slug") or raw_tpl.get("slug") or "").strip()
+    if tid and tid in discarded:
+        return True
+    if slug and slug in discarded:
+        return True
+    return False
+
+
 @router.get("/api/templates")
-def list_templates():
-    """List built-in curated templates (each with a ~24s demo MP4) plus user-saved custom templates."""
+def list_templates(x_user_token: Optional[str] = Header(default="default")):
+    """List connected YouTube Live templates, curated presets, and custom templates (excluding discarded items)."""
     default_id = get_default_template_id()
+    discarded = _load_discarded_slugs(x_user_token)
+    yt_live = _get_live_youtube_templates(x_user_token, discarded)
+    has_live_yt = len(yt_live) > 0
     out = []
+
+    for tpl in yt_live:
+        item = detect_template_tech(tpl)
+        item["demo_duration"] = _demo_duration(item.get("demo_url", ""))
+        item["is_default"] = item.get("id") == default_id
+        out.append(item)
+
     for tpl in BUILTIN_TEMPLATES:
+        if _is_template_discarded(tpl, discarded):
+            continue
+        if has_live_yt and tpl.get("category") == "Published YouTube":
+            continue
         item = detect_template_tech(tpl)
         item["demo_duration"] = _demo_duration(item.get("demo_url", ""))
         item["is_default"] = item.get("id") == default_id
         out.append(item)
 
     custom = _load_custom_templates()
+    kept_custom = 0
     for tpl in custom:
+        if _is_template_discarded(tpl, discarded):
+            continue
+        raw_src = str(tpl.get("source_slug") or tpl.get("slug") or "").strip()
+        if raw_src and not os.path.isdir(os.path.join(PROJECTS_DIR, raw_src)):
+            continue
         item = detect_template_tech(tpl)
         item["is_builtin"] = False
         item["demo_duration"] = _demo_duration(item.get("demo_url", ""))
         item["is_default"] = item.get("id") == default_id
         out.append(item)
+        kept_custom += 1
 
     return {
         "templates": out,
         "default_template_id": default_id,
         "builtin_count": len(BUILTIN_TEMPLATES),
-        "custom_count": len(custom),
+        "youtube_live_count": len(yt_live),
+        "custom_count": kept_custom,
     }
 
 
@@ -573,7 +761,7 @@ def save_custom_template(req: SaveTemplateReq, x_user_token: Optional[str] = Hea
     entry = detect_template_tech({
         "id": tid,
         "name": name,
-        "category": "Saved Custom",
+        "category": "Studio Preset",
         "source_label": f"Saved from {req.slug}" if req.slug else "Custom Studio Preset",
         "source_slug": req.slug or "",
         "default_topic": req.default_topic or "",
@@ -603,13 +791,34 @@ def save_custom_template(req: SaveTemplateReq, x_user_token: Optional[str] = Hea
 
 
 @router.delete("/api/templates/{template_id}")
-def delete_custom_template(template_id: str):
+def delete_custom_template(template_id: str, x_user_token: Optional[str] = Header(default="default")):
+    """Delete a custom saved template OR discard a built-in / YouTube template from the workspace list."""
+    clean_id = (template_id or "").strip()
     custom = _load_custom_templates()
-    remaining = [t for t in custom if t.get("id") != template_id]
-    if len(remaining) == len(custom):
-        raise HTTPException(404, "Custom template not found (built-in templates cannot be deleted).")
-    _save_custom_templates(remaining)
-    return {"ok": True, "deleted": template_id}
+    remaining = [t for t in custom if t.get("id") != clean_id]
+    removed_custom = len(remaining) < len(custom)
+    if removed_custom:
+        for t in custom:
+            if t.get("id") == clean_id:
+                d_url = str(t.get("demo_url") or "")
+                if d_url.startswith("/static/templates/"):
+                    fp = os.path.join(TEMPLATE_DEMOS_DIR, os.path.basename(d_url))
+                    if os.path.isfile(fp) and os.path.basename(fp).startswith(clean_id):
+                        try:
+                            os.remove(fp)
+                        except OSError:
+                            pass
+        _save_custom_templates(remaining)
+    else:
+        live_ids = {t["id"] for t in _get_live_youtube_templates(x_user_token, set())}
+        builtin_match = get_template_by_id(clean_id)
+        if not builtin_match and clean_id not in live_ids:
+            raise HTTPException(404, f"Template '{clean_id}' not found.")
+        mark_slug_discarded(clean_id, token=x_user_token)
+
+    if get_default_template_id() == clean_id:
+        set_default_template_id(DEFAULT_GO_TO_TEMPLATE_ID)
+    return {"ok": True, "deleted": clean_id}
 
 
 def delete_templates_for_slug(slug: str) -> list[str]:

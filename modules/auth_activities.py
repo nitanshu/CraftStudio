@@ -49,17 +49,21 @@ class DiscardProjectReq(BaseModel):
     video_url: str = ""
 
 
-def _build_project_snapshot(slug: str, fallback_plan: Optional[dict] = None) -> Optional[dict]:
+def _build_project_snapshot(
+    slug: str,
+    fallback_plan: Optional[dict] = None,
+    include_media_durations: bool = True,
+) -> Optional[dict]:
     """Hydrate saved plan, transcript, voiceover audio segments, clips, and renders from disk + DB."""
     pdir = os.path.join(PROJECTS_DIR, slug)
     plan_path = os.path.join(pdir, "plan.json")
     plan = None
-    mtime = None
+    mtime_ts = 0.0
     if os.path.exists(plan_path):
         try:
             with open(plan_path) as f:
                 plan = json.load(f)
-            mtime = datetime.fromtimestamp(os.stat(plan_path).st_mtime).isoformat(timespec="seconds")
+            mtime_ts = os.stat(plan_path).st_mtime
         except Exception:
             plan = None
     if not plan and fallback_plan:
@@ -68,6 +72,7 @@ def _build_project_snapshot(slug: str, fallback_plan: Optional[dict] = None) -> 
             os.makedirs(pdir, exist_ok=True)
             with open(plan_path, "w") as f:
                 json.dump(plan, f, indent=2)
+            mtime_ts = os.stat(plan_path).st_mtime
     if not plan:
         return None
 
@@ -90,11 +95,14 @@ def _build_project_snapshot(slug: str, fallback_plan: Optional[dict] = None) -> 
             clip_name = sc.get("clip") or f"{idx + 1}.mp4"
             clip_path = os.path.join(cdir, clip_name)
             try:
-                adur = prior.get("audio_duration") or round(ffprobe_duration(raw_mp3), 2)
+                adur = prior.get("audio_duration") or (round(ffprobe_duration(raw_mp3), 2) if include_media_durations else 0.0)
             except Exception:
                 adur = 0.0
             try:
-                cdur = round(ffprobe_duration(clip_path), 2) if os.path.exists(clip_path) else (prior.get("clip_duration") or 10.0)
+                if os.path.exists(clip_path):
+                    cdur = round(ffprobe_duration(clip_path), 2) if include_media_durations else (prior.get("clip_duration") or 10.0)
+                else:
+                    cdur = prior.get("clip_duration") or 10.0
             except Exception:
                 cdur = 10.0
             voice_segs.append({
@@ -114,10 +122,11 @@ def _build_project_snapshot(slug: str, fallback_plan: Optional[dict] = None) -> 
         if os.path.exists(cpath):
             existing_clips.append(cname)
             cdur = 0.0
-            try:
-                cdur = round(ffprobe_duration(cpath), 2)
-            except Exception:
-                cdur = 0.0
+            if include_media_durations:
+                try:
+                    cdur = round(ffprobe_duration(cpath), 2)
+                except Exception:
+                    cdur = 0.0
             sync_name = f"_preview_synced_{idx + 1}.mp4"
             sync_path = os.path.join(cdir, sync_name)
             clip_items.append({
@@ -169,6 +178,16 @@ def _build_project_snapshot(slug: str, fallback_plan: Optional[dict] = None) -> 
     else:
         inferred_lang = "hi" if inferred_lang.startswith("hi") else "en"
 
+    if os.path.isdir(pdir):
+        for fname in (f"{slug}_youtube_16x9.mp4", f"{slug}_reels_9x16.mp4", f"{slug}_youtube_16x9_fixed.mp4", f"{slug}_fixed.mp4"):
+            fp = os.path.join(pdir, fname)
+            if os.path.isfile(fp):
+                try:
+                    mtime_ts = max(mtime_ts, os.stat(fp).st_mtime)
+                except Exception:
+                    pass
+    mtime = datetime.fromtimestamp(mtime_ts).astimezone().isoformat(timespec="seconds") if mtime_ts > 0 else ""
+
     return {
         "slug": slug,
         "topic": plan.get("topic") or slug.replace("_", " ").title(),
@@ -197,17 +216,19 @@ def _build_project_snapshot(slug: str, fallback_plan: Optional[dict] = None) -> 
     }
 
 
-@router.get("/api/projects/saved")
-def list_saved_scripts(x_user_token: Optional[str] = Header(default="default")):
-    """List every saved script & voiceover workspace across projects so work is never lost."""
-    tok = (x_user_token or "default").strip() or "default"
+def _collect_saved_scripts_items(tok: str, include_media_durations: bool = False) -> list[dict]:
+    """Collect saved script snapshots across activities and project directories."""
     seen = {}
     # 1. Include projects from user's script activities first (most recent order)
     for act in get_activities(tok, limit=60, module="module3_script"):
         slug = (act.get("slug") or "").strip()
         if not slug or slug in seen:
             continue
-        snap = _build_project_snapshot(slug, fallback_plan=act.get("payload") or {})
+        snap = _build_project_snapshot(
+            slug,
+            fallback_plan=act.get("payload") or {},
+            include_media_durations=include_media_durations,
+        )
         if snap:
             if not snap["updated_at"]:
                 snap["updated_at"] = act.get("created_at") or ""
@@ -220,13 +241,20 @@ def list_saved_scripts(x_user_token: Optional[str] = Header(default="default")):
                 continue
             pfile = os.path.join(PROJECTS_DIR, entry, "plan.json")
             if os.path.exists(pfile):
-                snap = _build_project_snapshot(entry)
+                snap = _build_project_snapshot(entry, include_media_durations=include_media_durations)
                 if snap:
                     seen[entry] = snap
 
     items = list(seen.values())
     items.sort(key=lambda x: x.get("updated_at") or "", reverse=True)
-    return {"items": items}
+    return items
+
+
+@router.get("/api/projects/saved")
+def list_saved_scripts(x_user_token: Optional[str] = Header(default="default")):
+    """List every saved script & voiceover workspace across projects so work is never lost."""
+    tok = (x_user_token or "default").strip() or "default"
+    return {"items": _collect_saved_scripts_items(tok, include_media_durations=False)}
 
 
 @router.get("/api/projects/{slug}/detail")
@@ -354,9 +382,10 @@ def _discard_project_impl(tok: str, slug: str = "", video_url: str = "") -> dict
             shutil.rmtree(target_dir, ignore_errors=True)
             deleted_dirs.append(target_dir)
 
-    from modules.module_templates import delete_templates_for_slug
+    from modules.module_templates import delete_templates_for_slug, mark_slug_discarded
     from modules.module_simple_video import remove_simple_runs_for_slug
 
+    mark_slug_discarded(clean_slug, token=tok)
     deleted_templates = delete_templates_for_slug(clean_slug)
     deleted_simple_runs = remove_simple_runs_for_slug(clean_slug)
 
@@ -907,7 +936,8 @@ def get_my_data(x_user_token: Optional[str] = Header(default="default")):
 
     # 2. Used Projects & Saved Scripts (merge DB project_states + disk snapshots)
     states = get_project_states(tok, limit=100)
-    saved_map = {it["slug"]: it for it in list_saved_scripts(tok).get("items", [])}
+    saved_items = _collect_saved_scripts_items(tok, include_media_durations=False)
+    saved_map = {it["slug"]: it for it in saved_items}
     used_projects = []
     seen_slugs = set()
     for st in states:
@@ -1025,7 +1055,12 @@ def get_my_data(x_user_token: Optional[str] = Header(default="default")):
     # 5b. User-created Series / Channel Projects (System Design Series, Kids Content, etc.)
     from core.db import list_channel_projects
     from modules.module_projects import _hydrate_projects
-    my_projects, _ = _hydrate_projects(tok, list_channel_projects(tok))
+    my_projects, _ = _hydrate_projects(
+        tok,
+        list_channel_projects(tok),
+        saved_items=saved_items,
+        gen_vids=generated_videos,
+    )
 
     # 6. Full Activity Timeline ("Anything I have done")
     activities = [

@@ -265,6 +265,12 @@ class TestAnimatedReelsAndUi(unittest.TestCase):
             "storyNotesInput",
             "syncRunScriptButtonState",
             "_getScriptFormSignature",
+            "explainrooControlsBar",
+            "renderExplainrooLook",
+            "renderExplainrooVoice",
+            "renderExplainrooQuality",
+            "renderExplainrooPace",
+            'option value="explainroo"',
             "Whiteboard / Paper-Drawn Sketch",
             "Auto-Detect Format",
             "2D / 3D Animated Story",
@@ -282,6 +288,8 @@ class TestAnimatedReelsAndUi(unittest.TestCase):
             "usedGapsSelect",
             "searches.slice(0, 3)",
             "dashActiveRunsTitle",
+            "btnStartNewVideoCreate",
+            "function startFreshStudioVideo(",
         ):
             self.assertIn(marker, html)
         self.assertNotIn("VRAM (6 GB)", html)
@@ -294,6 +302,7 @@ class TestAnimatedReelsAndUi(unittest.TestCase):
         tools_block = html.split("const TOOL_MODS = [", 1)[1].split("];", 1)[0]
         self.assertIn('{ id: "1", label: "Research & Content Gaps"', tools_block)
         self.assertIn('{ id: "7", label: "Critic & Prompt Fixer"', tools_block)
+        self.assertNotIn("Publish & Pack", tools_block)
         self.assertNotIn("Character Bible + 5s Shots", html)
         self.assertNotIn("sourceUrlInput", html)
         self.assertNotIn("btnIngestUrl", html)

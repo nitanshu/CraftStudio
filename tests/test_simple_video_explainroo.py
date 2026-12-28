@@ -193,8 +193,17 @@ class TestSimpleVideoExplainroo(unittest.TestCase):
         self.assertEqual(calls[-1]["voice"], "hm_omega")
 
         html = client.get("/").text
-        for marker in ("simpleRetryBtn", "simpleLiveRetryBtn", "simpleLiveSteps", "retrySimpleVideoRun"):
+        for marker in ("simpleRetryBtn", "simpleLiveRetryBtn", "simpleLiveSteps", "retrySimpleVideoRun", "Hindi (हिंदी)"):
             self.assertIn(marker, html)
+
+    def test_instant_video_hindi_script_and_voice_mapping(self):
+        from engines.explainroo.author import _fallback_storyboard
+        from modules.module_simple_video import _KOKORO_TO_EDGE_VOICE
+
+        sb_hi = _fallback_storyboard("Battle of Buxar 1764", language="hi")
+        self.assertTrue(any("है" in s.get("speech", "") for s in sb_hi["scenes"]), sb_hi)
+        self.assertEqual(_KOKORO_TO_EDGE_VOICE.get("hf_alpha"), "hi-IN-SwaraNeural")
+        self.assertEqual(_KOKORO_TO_EDGE_VOICE.get("hm_omega"), "hi-IN-MadhurNeural")
 
 
 if __name__ == "__main__":
