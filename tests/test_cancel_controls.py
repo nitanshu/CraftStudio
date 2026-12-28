@@ -92,6 +92,26 @@ class TestCancelControls(unittest.TestCase):
         ):
             self.assertIn(elem_id, html)
 
+    def test_task_progress_endpoint(self):
+        from core.cancel_registry import set_task_progress
+
+        tkey = "task:prog_test_tok:prog_1"
+        register_task(tkey)
+        set_current_task(tkey)
+        try:
+            set_task_progress(done=3, total=6, unit="clips", stage="Rendering clip 4/6", task_key=tkey)
+            res = client.get("/api/tasks/progress", headers={"X-User-Token": "prog_test_tok"}, params={"task_id": "prog_1"})
+            self.assertEqual(res.status_code, 200, res.text)
+            data = res.json()
+            self.assertTrue(data["active"])
+            self.assertEqual(data["pct"], 50)
+            self.assertEqual(data["done"], 3)
+            self.assertEqual(data["total"], 6)
+            self.assertIn("3 clips left", data["remaining_label"])
+        finally:
+            set_current_task(None)
+            clear_task(tkey)
+
 
 if __name__ == "__main__":
     unittest.main()

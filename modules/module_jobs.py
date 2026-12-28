@@ -11,6 +11,8 @@ from core.config import PROJECTS_DIR, slugify
 from core.db import (
     create_automation_job,
     get_automation_job,
+    get_channel_project,
+    link_video_to_channel_project,
     list_automation_jobs,
     log_activity,
     set_step_logger,
@@ -55,6 +57,7 @@ class AutomateJobReq(BaseModel):
     story_mode: Optional[str] = None
     audio_mode: Optional[str] = None  # narration | music_only | native_audio
     fal_model: str = "veo3/fast"
+    channel_project_id: Optional[int] = None
 
 
 class RetryJobReq(BaseModel):
@@ -279,6 +282,12 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
                         target_minutes=req_data["target_minutes"],
                         template_id=req_data.get("template_id"),
                         story_mode=req_data.get("story_mode"),
+                        channel_project_id=req_data.get("channel_project_id"),
+                        engine=eng_mode,
+                        aspect_ratio=vis_ar,
+                        camera_fov=req_data.get("camera_fov"),
+                        voice=req_data.get("voice"),
+                        voice_style=req_data.get("angle"),
                     ),
                     x_user_token=token,
                 )
@@ -517,6 +526,25 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
             steps=steps,
             result=result,
         )
+        if req_data.get("channel_project_id") and slug:
+            fin_url = result.get("video_fixed") or result.get("video_youtube") or result.get("video_reels") or ""
+            link_video_to_channel_project(
+                token,
+                int(req_data["channel_project_id"]),
+                slug,
+                title=req_data["topic"],
+                video_url=fin_url,
+                engine=eng_mode,
+                settings={
+                    "aspect_ratio": vis_ar,
+                    "engine": eng_mode,
+                    "template_id": req_data.get("template_id"),
+                    "camera_fov": req_data.get("camera_fov") or "",
+                    "story_mode": req_data.get("story_mode") or "tech",
+                    "voice": req_data.get("voice") or "",
+                    "voice_style": req_data.get("angle") or "",
+                },
+            )
         log_activity(token, "module_jobs", "automate_completed", topic_or_context=req_data["topic"], slug=slug, payload=result)
     except TaskCancelledError:
         stopped_idx = next((i for i, s in enumerate(steps) if s["status"] == "running"), 0)
@@ -589,31 +617,44 @@ def start_background_job(token: str, req: AutomateJobReq) -> dict:
     topic = (req.topic or "").strip()
     if not topic:
         raise HTTPException(400, "Topic is required to start automation.")
-    chosen_engine = normalize_render_engine(req.renderEngine or req.visual_mode)
+    cp_defaults = {}
+    if getattr(req, "channel_project_id", None):
+        cp = get_channel_project(tok, int(req.channel_project_id))
+        cp_defaults = (cp or {}).get("defaults") or {}
+    raw_eng = req.renderEngine or req.visual_mode
+    if (not raw_eng or raw_eng == "hyperframes") and cp_defaults.get("engine") and not req.renderEngine:
+        raw_eng = cp_defaults.get("engine")
+    chosen_engine = normalize_render_engine(raw_eng)
+    eff_angle = req.angle if req.angle != "Visual architecture walkthrough" else (cp_defaults.get("default_hook") or req.angle)
+    eff_tpl = req.template_id or cp_defaults.get("template_id")
+    eff_story = req.story_mode or cp_defaults.get("story_mode")
+    eff_voice = req.voice if req.voice != "en-US-AndrewNeural" else (cp_defaults.get("voice") or req.voice)
     job = create_automation_job(
         tok,
         topic=topic,
-        angle=req.angle,
-        target_minutes=max(1, min(10, int(req.target_minutes or 2))),
+        angle=eff_angle,
+        target_minutes=max(1, min(10, int(req.target_minutes or cp_defaults.get("target_minutes") or 2))),
         platform=req.platform,
         visual_mode=chosen_engine,
-        voice=req.voice,
+        voice=eff_voice,
         steps=_initial_steps(),
     )
     req_data = {
         "topic": topic,
-        "angle": req.angle,
+        "angle": eff_angle,
         "target_minutes": job["target_minutes"],
         "platform": req.platform,
         "render_engine": chosen_engine,
         "visual_mode": chosen_engine,
-        "voice": req.voice,
+        "voice": eff_voice,
         "preseeded_slug": req.preseeded_slug,
         "preserve_existing_audio": bool(req.preserve_existing_audio),
-        "template_id": req.template_id,
-        "story_mode": req.story_mode,
+        "template_id": eff_tpl,
+        "story_mode": eff_story,
+        "camera_fov": cp_defaults.get("camera_fov") or "",
         "audio_mode": req.audio_mode,
         "fal_model": req.fal_model or "veo3/fast",
+        "channel_project_id": getattr(req, "channel_project_id", None),
     }
     t = threading.Thread(target=_run_pipeline_job, args=(job["id"], tok, req_data), daemon=True)
     t.start()

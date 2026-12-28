@@ -221,7 +221,9 @@ class TestRapidToolsAndAnalyzer(unittest.TestCase):
 
         hist = client.get("/api/analyzer/history", headers=h)
         self.assertEqual(hist.status_code, 200)
+        self.assertLessEqual(len(hist.json()["items"]), 3)
         self.assertEqual(hist.json()["items"][0]["slug"], body["slug"])
+        self.assertIn("Recent Analyzed Videos (Last 3)", client.get("/").text)
 
         # Verify recreation blueprint + one-click initiation (studio_snapshot with extracted audio & explainroo_load)
         rec = body["analysis"]["recreate_in_craftstudio"]

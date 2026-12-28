@@ -58,7 +58,38 @@ BUILTIN_TEMPLATES: list[dict] = [
             "Real-World Use Cases, Execution Flow, Ecosystem, Scalability, Reliability, and Distributed Craft Subscribe end screen."
         ),
         "demo_url": "/static/templates/obsidian_glass_blueprint_demo.mp4",
+        "source_slug": "what_is_redis",
+        "default_topic": "What is Redis",
+        "story_mode": "tech",
         "blueprint_slides": 8,
+        "is_builtin": True,
+    },
+    {
+        "id": "instant_video_sketch_studio",
+        "name": "Instant Video: Hand-Drawn 2D & Math Sketch Studio ($0)",
+        "category": "Instant Video",
+        "source_label": "Instant Video Studio • Rough.js + MathJax + Kokoro 82M",
+        "youtube_url": "",
+        "engine": "explainroo",
+        "voice": "af_heart",
+        "aspect_ratio": "16:9",
+        "dimension": "2D Hand-Drawn Diagrams & MathJax",
+        "camera_angle": "2D Sketch Canvas + Progressive Draw Reveals",
+        "diagrams": "Rough.js hand-drawn boxes, arrows, MathJax equations, 1,854 crisp tech icons",
+        "background": "#0f172a Studio Dark Slate / Paper Sketch",
+        "audio_profile": "af_heart (Kokoro 82M) • Whisper word-synced visual cues + ambient synth",
+        "visual_prompt_style": (
+            "Self-contained Instant Video 2D sketch explainer with Rough.js diagrams, MathJax formulas, "
+            "Whisper word-timed reveals, and $0 offline Kokoro voiceover."
+        ),
+        "description": (
+            "Zero-cost self-contained Instant Video template: hand-drawn Rough.js architecture sketches, "
+            "MathJax formulas, offline Kokoro voiceover, and Whisper-synced cues."
+        ),
+        "demo_url": "/static/templates/blueprint_editorial_demo.mp4",
+        "source_slug": "",
+        "default_topic": "How Consistent Hashing Works",
+        "story_mode": "tech",
         "is_builtin": True,
     },
     {
@@ -81,6 +112,9 @@ BUILTIN_TEMPLATES: list[dict] = [
         ),
         "description": "Exact template of your latest YouTube release — crisp 2D vector diagrams, zero captions clutter, ambient BGM bed, and Distributed Craft branding.",
         "demo_url": "/static/templates/yt_latest_kafka_demo.mp4",
+        "source_slug": "kafka_101_full",
+        "default_topic": "Apache Kafka Explained (Kafka 101 Full)",
+        "story_mode": "tech",
         "is_builtin": True,
     },
     {
@@ -103,6 +137,9 @@ BUILTIN_TEMPLATES: list[dict] = [
         ),
         "description": "The exact Video Analyzer template you tested yesterday — punchy 100s explainer pacing, clean vector flow arrows, and clear multi-beat visuals.",
         "demo_url": "/static/templates/analyzer_redis_100s_demo.mp4",
+        "source_slug": "redis_in_100_seconds_223356",
+        "default_topic": "Redis in 100 Seconds",
+        "story_mode": "tech",
         "is_builtin": True,
     },
     {
@@ -125,6 +162,9 @@ BUILTIN_TEMPLATES: list[dict] = [
         ),
         "description": "3D isometric server architecture style used in your published Redis Cluster breakdown — ideal for sharding, failover, and distributed consensus topics.",
         "demo_url": "/static/templates/yt_isometric_25d_demo.mp4",
+        "source_slug": "",
+        "default_topic": "Redis Cluster Explained in 60 Seconds",
+        "story_mode": "tech",
         "is_builtin": True,
     },
     {
@@ -147,6 +187,9 @@ BUILTIN_TEMPLATES: list[dict] = [
         ),
         "description": "Purpose-built 1080×1920 vertical template for YouTube Shorts and Instagram Reels with clean portrait-stacked vector diagrams.",
         "demo_url": "/static/templates/vertical_9x16_demo.mp4",
+        "source_slug": "what_is_redis",
+        "default_topic": "What is Redis",
+        "story_mode": "tech",
         "is_builtin": True,
     },
     {
@@ -169,6 +212,9 @@ BUILTIN_TEMPLATES: list[dict] = [
         ),
         "description": "Structured editorial explainer template for deep architectural walkthroughs like gateways, caching layers, and multi-region failover.",
         "demo_url": "/static/templates/blueprint_editorial_demo.mp4",
+        "source_slug": "database_security_best_practices",
+        "default_topic": "Database Security Best Practices",
+        "story_mode": "tech",
         "is_builtin": True,
     },
     {
@@ -191,6 +237,38 @@ BUILTIN_TEMPLATES: list[dict] = [
         ),
         "description": "High-contrast 3D isometric diagram engine showcasing sharding, quorum failover, and zero-trust security meshes in 1080p/720p.",
         "demo_url": "/static/templates/isometric_mesh_demo.mp4",
+        "source_slug": "",
+        "default_topic": "Zero-Trust Quorum & Failover",
+        "story_mode": "tech",
+        "is_builtin": True,
+    },
+    {
+        "id": "paper_drawn_sketch",
+        "name": "Whiteboard / Paper-Drawn Ink Sketch Explainer",
+        "category": "Studio Preset",
+        "source_label": "History, Geography & Concept Breakdown • Warm Parchment Ink Sketch",
+        "youtube_url": "",
+        "engine": "hyperframes",
+        "voice": "en-US-AndrewNeural",
+        "aspect_ratio": "16:9",
+        "story_mode": "paper_sketch",
+        "dimension": "2D Paper-Drawn Ink Sketch",
+        "camera_angle": "Overhead Sketchbook Canvas + Smooth Pan & Reveal",
+        "diagrams": "Hand-inked parchment cards, timeline markers, split forces, causal flow arrows, clean inked captions",
+        "background": "#f7f3e8 Warm Cream Sketch Paper + #1e293b Charcoal Ink & Sepia/Indigo Accents",
+        "audio_profile": "en-US-AndrewNeural / Hindi Neural • -24 dB subtle acoustic bed + crisp pen/whoosh cues",
+        "visual_prompt_style": (
+            "Warm paper-drawn charcoal & fountain-pen ink sketch on textured cream paper (#f7f3e8), "
+            "clear historical/conceptual diagrams, concise ink labels, and smooth storybook reveal transitions."
+        ),
+        "description": (
+            "Built for history breakdowns (e.g. Battle of Buxar 1764), biographies, and storytelling explainers "
+            "with a clean paper-drawn ink & parchment aesthetic in English or Hindi."
+        ),
+        "demo_url": "/static/templates/blueprint_editorial_demo.mp4",
+        "source_slug": "",
+        "default_topic": "Battle of Buxar 1764",
+        "blueprint_slides": 6,
         "is_builtin": True,
     },
     {
@@ -216,6 +294,9 @@ BUILTIN_TEMPLATES: list[dict] = [
             "1-2-3 counting boards, and English speaking practice dialogues rendered cleanly via HyperFrames."
         ),
         "demo_url": "/static/templates/kids_learning_demo.mp4",
+        "source_slug": "how_1_2_adds_to_3_for_kids",
+        "default_topic": "How 1 + 2 Adds to 3 for Kids",
+        "story_mode": "kids_learning",
         "blueprint_slides": 6,
         "is_builtin": True,
     },
@@ -243,6 +324,9 @@ BUILTIN_TEMPLATES: list[dict] = [
             "renders 5s motion shots via local Wan 2.2 I2V (RTX 3050 8 GB) or fal.ai (Veo 3 / Kling / Hailuo), and mixes music-only audio."
         ),
         "demo_url": "/static/templates/vertical_9x16_demo.mp4",
+        "source_slug": "a_tiny_baby_riding_a_brown_pony_across_a_sunny_meadow_3d_pixar_animated_reel",
+        "default_topic": "A tiny baby riding a brown pony across a sunny meadow (3D Pixar animated reel)",
+        "audio_mode": "music_only",
         "blueprint_slides": 5,
         "is_builtin": True,
     },
@@ -314,9 +398,12 @@ def _find_project_demo_source(slug: str) -> Optional[str]:
 class SaveTemplateReq(BaseModel):
     name: str
     slug: str = ""
+    default_topic: str = ""
     engine: str = "hyperframes"
     voice: str = "en-US-AndrewNeural"
     aspect_ratio: str = "16:9"
+    story_mode: str = ""
+    audio_mode: str = ""
     dimension: str = "2D Flat Vector"
     camera_angle: str = "Static Wide Stage"
     diagrams: str = "Structured flow diagrams & callout cards"
@@ -327,20 +414,112 @@ class SaveTemplateReq(BaseModel):
     youtube_url: str = ""
 
 
+_TECH_LABELS = {
+    "hyperframes": "HyperFrames 2D",
+    "explainroo": "Instant Video",
+    "inhouse_animated": "2.5D Isometric",
+    "revideo": "Revideo TS",
+    "comfyui_wan22": "Wan 2.2 AI",
+    "fal_ai": "fal.ai AI",
+    "gemini_veo": "Gemini Veo",
+    "pixabay": "Pixabay Stock",
+    "stock_bay": "Stock Bay",
+}
+
+
+def detect_template_tech(tpl: dict) -> dict:
+    """Detect engine/technology, story_mode, audio_mode & topic from template metadata and source plan.json."""
+    item = dict(tpl)
+    src_slug = str(item.get("source_slug") or item.get("slug") or "").strip()
+    plan_data = {}
+    if src_slug:
+        plan_path = os.path.join(PROJECTS_DIR, src_slug, "plan.json")
+        if os.path.exists(plan_path):
+            try:
+                with open(plan_path) as f:
+                    plan_data = json.load(f) or {}
+            except Exception:
+                plan_data = {}
+        elif not os.path.isdir(os.path.join(PROJECTS_DIR, src_slug)):
+            src_slug = ""
+
+    raw_eng = str(item.get("engine") or plan_data.get("renderEngine") or "").strip().lower()
+    blob = " ".join(
+        str(x or "")
+        for x in (
+            raw_eng,
+            item.get("name"),
+            item.get("category"),
+            item.get("source_label"),
+            item.get("dimension"),
+            item.get("diagrams"),
+            item.get("visual_prompt_style"),
+            item.get("description"),
+        )
+    ).lower()
+
+    if raw_eng in ("explainroo", "instant_video") or any(k in blob for k in ("explainroo", "instant video", "rough.js", "kokoro 82m", "hand-drawn", "chalkboard")):
+        detected_eng = "explainroo"
+    elif raw_eng in ("comfyui_wan22", "wan22") or any(k in blob for k in ("comfyui", "wan 2.2", "wan22", "pixar")):
+        detected_eng = "comfyui_wan22"
+    elif raw_eng in ("fal_ai", "fal") or any(k in blob for k in ("fal.ai", "fal_ai", "veo3", "kling", "hailuo")):
+        detected_eng = "fal_ai"
+    elif raw_eng == "revideo" or "revideo" in blob:
+        detected_eng = "revideo"
+    elif raw_eng in ("inhouse_animated", "2.5d", "isometric") or any(k in blob for k in ("inhouse_animated", "2.5d", "isometric", "3d mesh")):
+        detected_eng = "inhouse_animated"
+    elif raw_eng in ("hyperframes", "hyperframe") or any(k in blob for k in ("hyperframe", "obsidian", "8-slide", "2d vector", "2d flat", "blueprint")):
+        detected_eng = "hyperframes"
+    elif raw_eng in _TECH_LABELS:
+        detected_eng = raw_eng
+    else:
+        detected_eng = "hyperframes"
+
+    story_mode = str(item.get("story_mode") or plan_data.get("story_mode") or "").strip().lower()
+    if not story_mode:
+        if any(k in blob for k in ("kids", "1+2=3", "abcd", "storybook")):
+            story_mode = "kids_learning"
+        elif detected_eng in ("comfyui_wan22", "fal_ai") or "animated_reel" in blob or "animated reel" in blob:
+            story_mode = "animated_reel"
+        else:
+            story_mode = "tech"
+
+    audio_mode = str(item.get("audio_mode") or plan_data.get("audio_mode") or "").strip().lower()
+    if not audio_mode:
+        audio_mode = "music_only" if story_mode == "animated_reel" else "narration"
+
+    default_topic = str(item.get("default_topic") or plan_data.get("topic") or "").strip()
+    if not default_topic:
+        src_lbl = str(item.get("source_label") or "")
+        if "•" in src_lbl:
+            default_topic = src_lbl.split("•", 1)[1].strip()
+        else:
+            default_topic = str(item.get("name") or "").replace("Distributed Craft:", "").strip()
+
+    item["engine"] = detected_eng
+    item["detected_engine"] = detected_eng
+    item["technology_label"] = _TECH_LABELS.get(detected_eng, detected_eng)
+    item["story_mode"] = story_mode
+    item["audio_mode"] = audio_mode
+    item["source_slug"] = src_slug
+    item["default_topic"] = default_topic
+    return item
+
+
 @router.get("/api/templates")
 def list_templates():
     """List built-in curated templates (each with a ~24s demo MP4) plus user-saved custom templates."""
     default_id = get_default_template_id()
     out = []
     for tpl in BUILTIN_TEMPLATES:
-        item = dict(tpl)
+        item = detect_template_tech(tpl)
         item["demo_duration"] = _demo_duration(item.get("demo_url", ""))
         item["is_default"] = item.get("id") == default_id
         out.append(item)
 
     custom = _load_custom_templates()
     for tpl in custom:
-        item = dict(tpl)
+        item = detect_template_tech(tpl)
         item["is_builtin"] = False
         item["demo_duration"] = _demo_duration(item.get("demo_url", ""))
         item["is_default"] = item.get("id") == default_id
@@ -391,15 +570,19 @@ def save_custom_template(req: SaveTemplateReq, x_user_token: Optional[str] = Hea
             except Exception:
                 pass
 
-    entry = {
+    entry = detect_template_tech({
         "id": tid,
         "name": name,
         "category": "Saved Custom",
         "source_label": f"Saved from {req.slug}" if req.slug else "Custom Studio Preset",
+        "source_slug": req.slug or "",
+        "default_topic": req.default_topic or "",
         "youtube_url": req.youtube_url or "",
         "engine": req.engine or "hyperframes",
         "voice": req.voice or "en-US-AndrewNeural",
         "aspect_ratio": req.aspect_ratio or "16:9",
+        "story_mode": req.story_mode or "",
+        "audio_mode": req.audio_mode or "",
         "dimension": req.dimension or "2D Flat Vector",
         "camera_angle": req.camera_angle or "Static Wide Stage",
         "diagrams": req.diagrams or "Structured flow diagrams",
@@ -410,7 +593,7 @@ def save_custom_template(req: SaveTemplateReq, x_user_token: Optional[str] = Hea
         "demo_url": demo_url,
         "is_builtin": False,
         "created_at": datetime.now().isoformat(timespec="seconds"),
-    }
+    })
     custom = _load_custom_templates()
     custom.insert(0, entry)
     _save_custom_templates(custom)
@@ -427,3 +610,40 @@ def delete_custom_template(template_id: str):
         raise HTTPException(404, "Custom template not found (built-in templates cannot be deleted).")
     _save_custom_templates(remaining)
     return {"ok": True, "deleted": template_id}
+
+
+def delete_templates_for_slug(slug: str) -> list[str]:
+    """Remove any custom saved templates (and their demo MP4 files) linked to a discarded project slug."""
+    clean = (slug or "").strip()
+    if not clean:
+        return []
+    custom = _load_custom_templates()
+    kept: list[dict] = []
+    removed_ids: list[str] = []
+    for tpl in custom:
+        src_slug = str(tpl.get("source_slug") or tpl.get("slug") or "").strip()
+        demo_url = str(tpl.get("demo_url") or "")
+        src_lbl = str(tpl.get("source_label") or "")
+        matches = (
+            src_slug == clean
+            or f"/{clean}/" in demo_url
+            or src_lbl.endswith(f"Saved from {clean}")
+        )
+        if matches:
+            tid = str(tpl.get("id") or "")
+            if tid:
+                removed_ids.append(tid)
+            if demo_url.startswith("/static/templates/"):
+                fpath = os.path.join(TEMPLATE_DEMOS_DIR, os.path.basename(demo_url))
+                if os.path.isfile(fpath) and tid and os.path.basename(fpath).startswith(tid):
+                    try:
+                        os.remove(fpath)
+                    except OSError:
+                        pass
+        else:
+            kept.append(tpl)
+    if removed_ids:
+        _save_custom_templates(kept)
+        if get_default_template_id() in removed_ids:
+            set_default_template_id(DEFAULT_GO_TO_TEMPLATE_ID)
+    return removed_ids

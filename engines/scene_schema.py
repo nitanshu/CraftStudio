@@ -505,7 +505,12 @@ def plan_to_engine_scene(
 
     logo_path = str(plan.get("brand_watermark") or _DISTRIBUTED_CRAFT_LOGO or "")
     outro_cta = str(plan.get("outro_cta") or "Subscribe to Distributed Craft for more backend deep dives.").strip()
-    visual_style = str(plan.get("visual_style") or ("kids_learning_2d" if plan.get("template_id") == "kids_learning_math_abc" else "obsidian_2d_glass"))
+    inferred_style = (
+        "paper_sketch_2d"
+        if (plan.get("story_mode") == "paper_sketch" or plan.get("template_id") in ("paper_drawn_sketch", "instant_video_sketch_studio"))
+        else ("kids_learning_2d" if (plan.get("story_mode") == "kids_learning" or plan.get("template_id") == "kids_learning_math_abc") else "obsidian_2d_glass")
+    )
+    visual_style = str(plan.get("visual_style") or inferred_style)
 
     if scene_index is not None:
         sc = all_scenes[scene_index] if 0 <= scene_index < len(all_scenes) else {}

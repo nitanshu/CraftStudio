@@ -276,6 +276,31 @@ function techBadgeSvg(label, color = "#66fcf1") {
 
 /* ── Kids Study Studio SVGs & Storybook Background ── */
 
+function paperBgSvg(W, H) {
+  const step = 48;
+  const hLines = [];
+  for (let y = 96; y < H; y += step) {
+    hLines.push(`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#94a3b8" stroke-opacity="0.16" stroke-width="1"/>`);
+  }
+  const vLines = [];
+  for (let x = 96; x < W; x += step * 2) {
+    vLines.push(`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="#94a3b8" stroke-opacity="0.10" stroke-width="1"/>`);
+  }
+  return `<svg class="bg-wave" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none">
+    <defs>
+      <radialGradient id="paperVignette" cx="50%" cy="48%" r="68%">
+        <stop offset="0%" stop-color="#fffdf8" stop-opacity="0.72"/>
+        <stop offset="72%" stop-color="#f5efe0" stop-opacity="0.88"/>
+        <stop offset="100%" stop-color="#e8dec6" stop-opacity="0.96"/>
+      </radialGradient>
+    </defs>
+    <rect width="${W}" height="${H}" fill="#f5efe0"/>
+    <rect width="${W}" height="${H}" fill="url(#paperVignette)"/>
+    ${hLines.join("")}${vLines.join("")}
+    <rect x="28" y="24" width="${W - 56}" height="${H - 48}" rx="14" stroke="#334155" stroke-opacity="0.22" stroke-width="2.5" stroke-dasharray="12 6"/>
+  </svg>`;
+}
+
 function kidsBgSvg(W, H) {
   return `<svg class="bg-wave" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none">
     <defs>
@@ -350,10 +375,19 @@ function kidsObjectSvg(kind = "apple", size = 56, color = "#ef4444") {
 
 function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
   const isKids = spec.style === "kids_learning_2d";
+  const isPaper = spec.style === "paper_sketch_2d";
+  const inkAcc = (c, fallback = "#66fcf1") => {
+    const raw = String(c || fallback).toLowerCase();
+    if (!isPaper) return c || fallback;
+    if (raw === "#10b981" || raw === "#16a34a") return "#047857";
+    if (raw === "#f59e0b" || raw === "#d97706") return "#b45309";
+    if (raw === "#ef4444" || raw === "#be123c") return "#be123c";
+    return "#1d4ed8";
+  };
   const arch = sc.archetype || "concept_pill_flow";
   const title = capWords(sc.title || spec.title || "OVERVIEW", 6).toUpperCase();
   const kps = explicitItemsFor(sc, 6);
-  const nodes = explicitNodesFor(sc, 6);
+  const nodes = explicitNodesFor(sc, 6).map((nd) => ({ ...nd, accent: inkAcc(nd.accent) }));
   const reveals = Array.isArray(sc.revealTimes) ? sc.revealTimes : [];
   const revealAttr = (i) => (reveals[i] !== undefined ? `data-reveal-at="${Number(reveals[i]).toFixed(3)}"` : "");
   const stageTop = isVertical ? 220 : 0;
@@ -574,7 +608,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
         ${networkHubSvg(isVertical ? 176 : 190, "#66fcf1")}
       </div>
       <div class="abs anim-el" id="${pfx}_main" style="left:${Math.round(W * 0.08)}px;right:${Math.round(W * 0.08)}px;top:${isVertical ? cy - 40 : 420}px;text-align:center;">
-        <div style="font-size:${isVertical ? 64 : 78}px;font-weight:800;letter-spacing:-0.02em;color:#f8fafc;line-height:1.12;">${esc(title)}</div>
+        <div style="font-size:${isVertical ? 64 : 78}px;font-weight:800;letter-spacing:-0.02em;color:var(--ink);line-height:1.12;">${esc(title)}</div>
         ${sc.subtitle ? `<div style="font-size:${isVertical ? 28 : 32}px;font-weight:600;color:#66fcf1;margin-top:20px;">${esc(sc.subtitle)}</div>` : ""}
       </div>
       ${pills.length ? `<div class="abs" style="left:${Math.round(W * 0.08)}px;right:${Math.round(W * 0.08)}px;top:${pillTop}px;display:flex;justify-content:center;flex-wrap:wrap;gap:20px;">
@@ -591,7 +625,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
         ${heading(title, 90, "#66fcf1")}
         <div id="${pfx}_single" class="abs anim-el glass-card" style="left:${cx - 340}px;top:310px;width:680px;height:460px;border-color:#66fcf1;gap:24px;">
           ${ramChipSvg(130, "#66fcf1")}
-          <div style="font-size:36px;font-weight:800;color:#f8fafc;text-align:center;">${esc(leftNode.label)}</div>
+          <div style="font-size:36px;font-weight:800;color:var(--ink);text-align:center;">${esc(leftNode.label)}</div>
         </div>`;
     }
     if (isVertical) {
@@ -600,12 +634,12 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
         <div id="${pfx}_left" ${revealAttr(0)} class="abs anim-el glass-card" style="left:110px;right:110px;top:${stageTop + 230}px;height:380px;border-color:#f59e0b;gap:18px;">
           ${leftNode.sublabel ? `<div class="pill" style="background:rgba(245,158,11,0.16);border:2px solid #f59e0b;color:#fcd34d;padding:8px 24px;font-size:22px;">${esc(leftNode.sublabel)}</div>` : ""}
           ${diskDriveSvg(96, 108, "#f59e0b")}
-          <div style="font-size:30px;font-weight:800;color:#f8fafc;text-align:center;padding:0 24px;">${esc(leftNode.label)}</div>
+          <div style="font-size:30px;font-weight:800;color:var(--ink);text-align:center;padding:0 24px;">${esc(leftNode.label)}</div>
         </div>
         <div id="${pfx}_right" ${revealAttr(1)} class="abs anim-el glass-card" style="left:110px;right:110px;top:${stageTop + 680}px;height:380px;border-color:#10b981;gap:18px;">
           ${rightNode.sublabel ? `<div class="pill" style="background:rgba(16,185,129,0.18);border:2px solid #10b981;color:#6ee7b7;padding:8px 24px;font-size:22px;">${esc(rightNode.sublabel)}</div>` : ""}
           ${ramChipSvg(108, "#66fcf1")}
-          <div style="font-size:30px;font-weight:800;color:#f8fafc;text-align:center;padding:0 24px;">${esc(rightNode.label)}</div>
+          <div style="font-size:30px;font-weight:800;color:var(--ink);text-align:center;padding:0 24px;">${esc(rightNode.label)}</div>
         </div>`;
     }
     return `
@@ -613,13 +647,13 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
       <div id="${pfx}_left" ${revealAttr(0)} class="abs anim-el glass-card" style="left:165px;top:250px;width:710px;height:610px;border-width:3px;border-color:#f59e0b;background:rgba(26,20,16,0.78);gap:28px;padding:40px;">
         ${leftNode.sublabel ? `<div class="pill" style="background:rgba(245,158,11,0.16);border:2px solid #f59e0b;color:#fcd34d;padding:12px 30px;font-size:24px;">${esc(leftNode.sublabel)}</div>` : ""}
         ${diskDriveSvg(148, 164, "#f59e0b")}
-        <div style="font-size:34px;font-weight:800;color:#f8fafc;text-align:center;line-height:1.3;">${esc(leftNode.label)}</div>
+        <div style="font-size:34px;font-weight:800;color:var(--ink);text-align:center;line-height:1.3;">${esc(leftNode.label)}</div>
       </div>
       <div id="${pfx}_vs" ${revealAttr(1)} class="abs anim-el" style="left:${cx - 46}px;top:508px;width:92px;height:92px;border-radius:50%;background:#0d141d;border:3px solid #66fcf1;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:900;color:#66fcf1;box-shadow:0 0 24px rgba(102,252,241,0.22);">VS</div>
       <div id="${pfx}_right" ${revealAttr(1)} class="abs anim-el glass-card" style="left:1045px;top:250px;width:710px;height:610px;border-width:3px;border-color:#10b981;background:rgba(12,26,24,0.82);gap:28px;padding:40px;box-shadow:0 0 36px rgba(16,185,129,0.16);">
         ${rightNode.sublabel ? `<div class="pill" style="background:rgba(16,185,129,0.18);border:2px solid #10b981;color:#6ee7b7;padding:12px 30px;font-size:24px;">${esc(rightNode.sublabel)}</div>` : ""}
         ${ramChipSvg(156, "#66fcf1")}
-        <div style="font-size:34px;font-weight:800;color:#f8fafc;text-align:center;line-height:1.3;">${esc(rightNode.label)}</div>
+        <div style="font-size:34px;font-weight:800;color:var(--ink);text-align:center;line-height:1.3;">${esc(rightNode.label)}</div>
       </div>`;
   }
 
@@ -640,7 +674,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
         ${slots.map((lbl, i) => `
           <div id="${pfx}_l${i}" ${revealAttr(i)} class="abs anim-el glass-card" style="left:${leftX}px;top:${stageTop + 345 + i * 165}px;width:${boxW}px;height:${boxH}px;border-color:${i % 2 === 0 ? "#66fcf1" : "#10b981"};flex-direction:row;justify-content:flex-start;padding:0 36px;gap:24px;">
             <div style="width:44px;height:44px;border-radius:12px;background:rgba(102,252,241,0.14);border:2px solid #66fcf1;color:#66fcf1;font-size:22px;font-weight:900;display:flex;align-items:center;justify-content:center;">${i + 1}</div>
-            <div style="font-size:32px;font-weight:800;color:#f8fafc;">${esc(lbl)}</div>
+            <div style="font-size:32px;font-weight:800;color:var(--ink);">${esc(lbl)}</div>
           </div>`).join("")}`;
     }
     const keyX = 200;
@@ -675,7 +709,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
           <div id="${pfx}_l${i}" ${revealAttr(i)} class="abs anim-el glass-card" style="left:${slotX}px;top:${y}px;width:${slotW}px;height:${slotH}px;border-width:3px;border-color:${col};flex-direction:row;justify-content:space-between;padding:0 38px;">
             <div style="display:flex;align-items:center;gap:22px;">
               <div style="width:46px;height:46px;border-radius:12px;background:rgba(102,252,241,0.12);border:2px solid ${col};color:${col};font-size:22px;font-weight:900;display:flex;align-items:center;justify-content:center;">${i + 1}</div>
-              <div style="font-size:34px;font-weight:800;color:#f8fafc;">${esc(lbl)}</div>
+              <div style="font-size:34px;font-weight:800;color:var(--ink);">${esc(lbl)}</div>
             </div>
             <div style="font-size:18px;font-weight:700;color:${col};letter-spacing:0.06em;text-transform:uppercase;">IN-RAM</div>
           </div>`;
@@ -716,7 +750,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
             <div style="width:92px;height:92px;border-radius:22px;background:rgba(7,8,12,0.85);border:2px solid ${c}88;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
               ${useCaseIconSvg(lbl, c)}
             </div>
-            <div style="font-size:${isVertical ? 32 : 34}px;font-weight:800;color:#f8fafc;line-height:1.2;">${esc(lbl)}</div>
+            <div style="font-size:${isVertical ? 32 : 34}px;font-weight:800;color:var(--ink);line-height:1.2;">${esc(lbl)}</div>
           </div>`;
       }).join("")}`;
   }
@@ -731,13 +765,13 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
         ${heading(title, stageTop + 65, "#66fcf1")}
         <div id="${pfx}_center" class="abs anim-el glass-card" style="left:${cx - 140}px;top:${stageTop + 190}px;width:280px;height:160px;border-color:#66fcf1;gap:10px;">
           ${networkHubSvg(76, "#66fcf1")}
-          <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(centerNode.label)}</div>
+          <div style="font-size:28px;font-weight:800;color:var(--ink);">${esc(centerNode.label)}</div>
         </div>
         <div class="abs" style="left:100px;right:100px;top:${stageTop + 400}px;display:grid;grid-template-columns:1fr 1fr;gap:24px;">
           ${spokes.map((nd, i) => `
             <div id="${pfx}_n${i}" ${revealAttr(i + 1)} class="anim-el glass-card" style="padding:24px;border-color:${i % 2 === 0 ? "#66fcf1" : "#10b981"};gap:12px;">
               ${techBadgeSvg(nd.label, i % 2 === 0 ? "#66fcf1" : "#10b981")}
-              <div style="font-size:26px;font-weight:800;color:#f8fafc;">${esc(nd.label)}</div>
+              <div style="font-size:26px;font-weight:800;color:var(--ink);">${esc(nd.label)}</div>
             </div>`).join("")}
         </div>`;
     }
@@ -776,7 +810,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
         return `
           <div id="${pfx}_n${i}" ${revealAttr(i + 1)} class="abs anim-el glass-card" style="left:${pt.x - nodeW / 2}px;top:${pt.y - nodeH / 2}px;width:${nodeW}px;height:${nodeH}px;border-width:3px;border-color:${col};flex-direction:row;gap:18px;padding:0 24px;">
             ${techBadgeSvg(nd.label, col)}
-            <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(nd.label)}</div>
+            <div style="font-size:28px;font-weight:800;color:var(--ink);">${esc(nd.label)}</div>
           </div>`;
       }).join("")}`;
   }
@@ -791,13 +825,13 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
         ${heading(title, stageTop + 65, "#10b981")}
         <div id="${pfx}_root" ${revealAttr(0)} class="abs anim-el glass-card" style="left:${cx - 240}px;top:${stageTop + 195}px;width:480px;height:150px;border-color:#66fcf1;flex-direction:row;gap:18px;">
           ${networkHubSvg(78, "#66fcf1")}
-          <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(primary.label)}</div>
+          <div style="font-size:28px;font-weight:800;color:var(--ink);">${esc(primary.label)}</div>
         </div>
         ${shards.map((sh, i) => `
           <div id="${pfx}_sh${i}" ${revealAttr(i + 1)} class="abs anim-el glass-card" style="left:110px;right:110px;top:${stageTop + 420 + i * 210}px;height:170px;border-color:#10b981;flex-direction:row;padding:0 32px;gap:24px;">
             ${serverStackSvg(72, 84, "#10b981")}
             <div>
-              <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(sh.label)}</div>
+              <div style="font-size:28px;font-weight:800;color:var(--ink);">${esc(sh.label)}</div>
               ${sh.sublabel ? `<div style="font-size:22px;font-weight:700;color:#66fcf1;margin-top:6px;">${esc(sh.sublabel)}</div>` : ""}
             </div>
           </div>`).join("")}`;
@@ -825,7 +859,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
       <div id="${pfx}_root" ${revealAttr(0)} class="abs anim-el glass-card" style="left:${rootX}px;top:${rootY}px;width:${rootW}px;height:${rootH}px;border-width:3px;border-color:#66fcf1;flex-direction:row;gap:22px;padding:0 30px;">
         ${networkHubSvg(84, "#66fcf1")}
         <div>
-          <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(primary.label)}</div>
+          <div style="font-size:28px;font-weight:800;color:var(--ink);">${esc(primary.label)}</div>
           ${primary.sublabel ? `<div style="font-size:18px;font-weight:700;color:#66fcf1;margin-top:4px;">${esc(primary.sublabel)}</div>` : ""}
         </div>
       </div>
@@ -835,7 +869,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
         return `
           <div id="${pfx}_sh${i}" ${revealAttr(i + 1)} class="abs anim-el glass-card" style="left:${x}px;top:${shardY}px;width:${shardW}px;height:${shardH}px;border-width:3px;border-color:${col};gap:16px;padding:24px;">
             ${serverStackSvg(88, 100, col)}
-            <div style="font-size:28px;font-weight:800;color:#f8fafc;text-align:center;">${esc(sh.label)}</div>
+            <div style="font-size:28px;font-weight:800;color:var(--ink);text-align:center;">${esc(sh.label)}</div>
             ${sh.sublabel ? `<div class="pill" style="background:rgba(102,252,241,0.12);border:1.5px solid ${col};color:${col};padding:8px 18px;font-size:19px;">${esc(sh.sublabel)}</div>` : ""}
           </div>`;
       }).join("")}`;
@@ -854,17 +888,17 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
         ${heading(title, stageTop + 65, "#10b981")}
         <div id="${pfx}_pri" ${revealAttr(0)} class="abs anim-el glass-card" style="left:${cx - 250}px;top:${stageTop + 195}px;width:500px;height:185px;border-color:#66fcf1;flex-direction:row;gap:20px;">
           ${serverStackSvg(76, 88, "#66fcf1")}
-          <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(primary.label)}</div>
+          <div style="font-size:28px;font-weight:800;color:var(--ink);">${esc(primary.label)}</div>
         </div>
         ${repList.map((rp, i) => `
           <div id="${pfx}_rep${i}" ${revealAttr(i + 1)} class="abs anim-el glass-card" style="left:110px;right:110px;top:${stageTop + 440 + i * 200}px;height:165px;border-color:#10b981;flex-direction:row;gap:20px;">
             ${serverStackSvg(70, 80, "#10b981")}
-            <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(rp.label)}</div>
+            <div style="font-size:28px;font-weight:800;color:var(--ink);">${esc(rp.label)}</div>
           </div>`).join("")}
         ${diskNode ? `
           <div id="${pfx}_disk" ${revealAttr(repList.length + 1)} class="abs anim-el glass-card" style="left:110px;right:110px;top:${stageTop + 440 + repList.length * 200}px;height:165px;border-color:#38bdf8;flex-direction:row;gap:20px;">
             ${diskDriveSvg(70, 78, "#38bdf8")}
-            <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(diskNode.label)}</div>
+            <div style="font-size:28px;font-weight:800;color:var(--ink);">${esc(diskNode.label)}</div>
           </div>` : ""}`;
     }
 
@@ -893,7 +927,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
       </svg>
       <div id="${pfx}_pri" ${revealAttr(0)} class="abs anim-el glass-card" style="left:${priX}px;top:${priY}px;width:${priW}px;height:${priH}px;border-width:3.5px;border-color:#66fcf1;gap:16px;">
         ${serverStackSvg(104, 116, "#66fcf1")}
-        <div style="font-size:32px;font-weight:800;color:#f8fafc;">${esc(primary.label)}</div>
+        <div style="font-size:32px;font-weight:800;color:var(--ink);">${esc(primary.label)}</div>
       </div>
       ${repList.map((rp, i) => {
         const y = repStartY + i * (repH + repGap);
@@ -901,7 +935,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
           <div id="${pfx}_rep${i}" ${revealAttr(i + 1)} class="abs anim-el glass-card" style="left:${repX}px;top:${y}px;width:${repW}px;height:${repH}px;border-width:3px;border-color:#10b981;flex-direction:row;gap:24px;padding:0 34px;">
             ${serverStackSvg(72, 82, "#10b981")}
             <div>
-              <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(rp.label)}</div>
+              <div style="font-size:28px;font-weight:800;color:var(--ink);">${esc(rp.label)}</div>
               ${rp.sublabel ? `<div style="font-size:18px;font-weight:700;color:#10b981;margin-top:4px;">${esc(rp.sublabel)}</div>` : ""}
             </div>
           </div>`;
@@ -910,7 +944,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
         <div id="${pfx}_disk" ${revealAttr(repList.length + 1)} class="abs anim-el glass-card" style="left:${diskX}px;top:${diskY}px;width:${diskW}px;height:${diskH}px;border-width:3px;border-color:#38bdf8;flex-direction:row;gap:22px;padding:0 34px;">
           ${diskDriveSvg(76, 84, "#38bdf8")}
           <div>
-            <div style="font-size:28px;font-weight:800;color:#f8fafc;">${esc(diskNode.label)}</div>
+            <div style="font-size:28px;font-weight:800;color:var(--ink);">${esc(diskNode.label)}</div>
             ${diskNode.sublabel ? `<div style="font-size:18px;font-weight:700;color:#38bdf8;margin-top:4px;">${esc(diskNode.sublabel)}</div>` : ""}
           </div>
         </div>` : ""}`;
@@ -931,12 +965,24 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
           </div>
         </div>`;
     }
+    if (isPaper) {
+      return `
+        <div id="${pfx}_endcard" class="abs anim-el" style="left:0;right:0;top:${isVertical ? stageTop + 290 : 255}px;display:flex;flex-direction:column;align-items:center;gap:34px;padding:0 80px;">
+          <div style="width:${isVertical ? 168 : 188}px;height:${isVertical ? 168 : 188}px;border-radius:50%;padding:6px;background:linear-gradient(135deg,#1e293b 0%,#b45309 100%);box-shadow:5px 5px 0 rgba(30,41,59,0.28);">
+            <img src="assets/distributed_craft_logo.png" alt="Distributed Craft" style="width:100%;height:100%;border-radius:50%;object-fit:cover;background:#fffdf8;" onerror="this.style.display='none'" />
+          </div>
+          <div style="font-size:${isVertical ? 56 : 64}px;font-weight:900;letter-spacing:0.06em;color:var(--ink);text-align:center;">${esc(title)}</div>
+          <div id="${pfx}_cta_pill" style="padding:${isVertical ? "20px 34px" : "22px 46px"};border-radius:14px;background:#fffdf8;border:3px solid #1e293b;box-shadow:5px 5px 0 rgba(30,41,59,0.78);font-size:${isVertical ? 26 : 30}px;font-weight:800;color:#1e293b;text-align:center;">
+            ${esc(ctaText)}
+          </div>
+        </div>`;
+    }
     return `
       <div id="${pfx}_endcard" class="abs anim-el" style="left:0;right:0;top:${isVertical ? stageTop + 290 : 255}px;display:flex;flex-direction:column;align-items:center;gap:34px;padding:0 80px;">
         <div style="width:${isVertical ? 168 : 188}px;height:${isVertical ? 168 : 188}px;border-radius:50%;padding:6px;background:linear-gradient(135deg,#66fcf1 0%,#10b981 100%);box-shadow:0 0 56px rgba(102,252,241,0.32);">
           <img src="assets/distributed_craft_logo.png" alt="Distributed Craft" style="width:100%;height:100%;border-radius:50%;object-fit:cover;background:#07080c;" onerror="this.style.display='none'" />
         </div>
-        <div style="font-size:${isVertical ? 56 : 64}px;font-weight:900;letter-spacing:0.06em;color:#f8fafc;text-align:center;">${esc(title)}</div>
+        <div style="font-size:${isVertical ? 56 : 64}px;font-weight:900;letter-spacing:0.06em;color:var(--ink);text-align:center;">${esc(title)}</div>
         <div id="${pfx}_cta_pill" style="padding:${isVertical ? "20px 34px" : "22px 46px"};border-radius:999px;background:rgba(15,24,36,0.94);border:2.5px solid #66fcf1;box-shadow:0 0 24px rgba(102,252,241,0.22);font-size:${isVertical ? 26 : 30}px;font-weight:700;color:#66fcf1;text-align:center;">
           ${esc(ctaText)}
         </div>
@@ -945,8 +991,8 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
 
   // 9. HORIZONTAL / VERTICAL FLOW PIPELINE (e.g. Request -> Event Loop -> Instant Response)
   const flowNodes = nodes;
-  if (!flowNodes.length) return heading(title, 90, "#66fcf1");
-  const accents = ["#66fcf1", "#10b981", "#38bdf8"];
+  if (!flowNodes.length) return heading(title, 90, inkAcc("#66fcf1"));
+  const accents = isPaper ? ["#1d4ed8", "#047857", "#b45309"] : ["#66fcf1", "#10b981", "#38bdf8"];
 
   if (isVertical) {
     const cardW = 780;
@@ -964,7 +1010,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
             ${useCaseIconSvg(nd.label, col)}
             <div style="flex:1;">
               ${nd.sublabel ? `<div style="font-size:18px;font-weight:800;color:${col};letter-spacing:0.06em;">${esc(nd.sublabel)}</div>` : ""}
-              <div style="font-size:32px;font-weight:800;color:#f8fafc;margin-top:4px;">${esc(nd.label)}</div>
+              <div style="font-size:32px;font-weight:800;color:var(--ink);margin-top:4px;">${esc(nd.label)}</div>
             </div>
           </div>
           ${i < flowNodes.length - 1 ? `<div class="abs anim-el" style="left:${cx - 18}px;top:${y + cardH + 18}px;font-size:42px;color:#10b981;font-weight:900;">↓</div>` : ""}`;
@@ -997,10 +1043,10 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
         <div id="${pfx}_f${i}" ${revealAttr(i)} class="abs anim-el glass-card" style="left:${x}px;top:${cardY}px;width:${cardW}px;height:${cardH}px;border-width:3px;border-color:${col};gap:18px;padding:28px;">
           ${useCaseIconSvg(nd.label, col)}
           ${nd.sublabel ? `<div style="font-size:18px;font-weight:800;color:${col};letter-spacing:0.06em;">${esc(nd.sublabel)}</div>` : ""}
-          <div style="font-size:30px;font-weight:800;color:#f8fafc;text-align:center;line-height:1.25;">${esc(nd.label)}</div>
+          <div style="font-size:30px;font-weight:800;color:var(--ink);text-align:center;line-height:1.25;">${esc(nd.label)}</div>
         </div>`;
     }).join("")}
-    ${sc.takeaway ? `<div id="${pfx}_tk" class="abs anim-el" style="left:0;right:0;top:770px;display:flex;justify-content:center;"><div class="glass-card" style="border-radius:16px;padding:18px 36px;font-size:24px;font-weight:600;color:#e2e8f0;max-width:1280px;text-align:center;height:auto;">${esc(sc.takeaway)}</div></div>` : ""}`;
+    ${sc.takeaway ? `<div id="${pfx}_tk" class="abs anim-el" style="left:0;right:0;top:770px;display:flex;justify-content:center;"><div class="glass-card" style="border-radius:16px;padding:18px 36px;font-size:24px;font-weight:600;color:var(--ink);max-width:1280px;text-align:center;height:auto;">${esc(sc.takeaway)}</div></div>` : ""}`;
 }
 
 function buildHtml(spec, hasAudio, hasLogo) {
@@ -1008,6 +1054,7 @@ function buildHtml(spec, hasAudio, hasLogo) {
   const H = Number(spec.height) || 1080;
   const isVertical = H > W;
   const isKids = spec.style === "kids_learning_2d";
+  const isPaper = spec.style === "paper_sketch_2d";
   const fps = Number(spec.fps) || 30;
   const totalDur = Math.max(1.5, Number(spec.durationSec) || 6.0);
   const scenes = Array.isArray(spec.scenes) && spec.scenes.length ? spec.scenes : [];
@@ -1098,12 +1145,12 @@ function buildHtml(spec, hasAudio, hasLogo) {
     <script src="assets/gsap.min.js"></script>
     <style>
       :root {
-        --bg: ${isKids ? "#fffdf7" : "#07080c"};
-        --cyan: ${isKids ? "#0284c7" : "#66fcf1"};
-        --emerald: ${isKids ? "#16a34a" : "#10b981"};
-        --ink: ${isKids ? "#0f172a" : "#f8fafc"};
-        --muted: ${isKids ? "#475569" : "#94a3b8"};
-        --font-ui: "Inter", "Noto Sans", "Liberation Sans", "DejaVu Sans", sans-serif;
+        --bg: ${isKids ? "#fffdf7" : (isPaper ? "#f5efe0" : "#07080c")};
+        --cyan: ${isKids ? "#0284c7" : (isPaper ? "#1d4ed8" : "#66fcf1")};
+        --emerald: ${isKids ? "#16a34a" : (isPaper ? "#047857" : "#10b981")};
+        --ink: ${isKids || isPaper ? "#1e293b" : "#f8fafc"};
+        --muted: ${isKids || isPaper ? "#475569" : "#94a3b8"};
+        --font-ui: "Inter", "Noto Sans", "Noto Sans Devanagari", "Liberation Sans", "DejaVu Sans", sans-serif;
       }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       html, body {
@@ -1165,11 +1212,11 @@ function buildHtml(spec, hasAudio, hasLogo) {
         align-items: center;
         justify-content: center;
         padding: ${isVertical ? "14px 36px" : "15px 44px"};
-        border-radius: 999px;
-        background: rgba(13, 20, 31, 0.88);
-        border: 2.5px solid #66fcf1;
-        box-shadow: 0 0 28px rgba(102, 252, 241, 0.16);
-        color: #f8fafc;
+        border-radius: ${isPaper ? "14px" : "999px"};
+        background: ${isPaper ? "#fffdf8" : "rgba(13, 20, 31, 0.88)"};
+        border: ${isPaper ? "3px solid #1e293b" : "2.5px solid #66fcf1"};
+        box-shadow: ${isPaper ? "4px 4px 0 rgba(30, 41, 59, 0.78)" : "0 0 28px rgba(102, 252, 241, 0.16)"};
+        color: var(--ink);
         font-size: ${isVertical ? 32 : 36}px;
         font-weight: 800;
         letter-spacing: 0.05em;
@@ -1202,11 +1249,11 @@ function buildHtml(spec, hasAudio, hasLogo) {
         padding: 24px;
       }
       .glass-card {
-        border-radius: 24px;
-        background: rgba(14, 20, 31, 0.80);
+        border-radius: ${isPaper ? "16px" : "24px"};
+        background: ${isPaper ? "rgba(255, 253, 248, 0.96)" : "rgba(14, 20, 31, 0.80)"};
         backdrop-filter: blur(14px);
-        border: 2.5px solid rgba(102, 252, 241, 0.55);
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+        border: ${isPaper ? "2.5px solid #1e293b" : "2.5px solid rgba(102, 252, 241, 0.55)"};
+        box-shadow: ${isPaper ? "5px 5px 0 rgba(30, 41, 59, 0.20)" : "0 14px 36px rgba(0, 0, 0, 0.48)"};
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -1237,7 +1284,7 @@ function buildHtml(spec, hasAudio, hasLogo) {
   </head>
   <body>
     <div id="root" data-composition-id="main" data-start="0" data-duration="${totalDur.toFixed(3)}" data-width="${W}" data-height="${H}" data-fps="${fps}">
-      ${isKids ? kidsBgSvg(W, H) : bgGridSvg(W, H)}
+      ${isKids ? kidsBgSvg(W, H) : (isPaper ? paperBgSvg(W, H) : bgGridSvg(W, H))}
       ${hudMarkup}
       <div id="scenes_host" data-track-kind="graphics">
         ${sceneMarkup}

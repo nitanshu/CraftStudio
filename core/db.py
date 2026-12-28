@@ -185,6 +185,24 @@ def init_db() -> None:
 
             CREATE INDEX IF NOT EXISTS idx_automation_jobs_user_created
                 ON automation_jobs(user_id, id DESC);
+
+            CREATE TABLE IF NOT EXISTS channel_projects (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                slug TEXT NOT NULL,
+                name TEXT NOT NULL,
+                niche TEXT DEFAULT '',
+                description TEXT DEFAULT '',
+                defaults_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+                video_slugs_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+                is_active BOOLEAN NOT NULL DEFAULT FALSE,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                UNIQUE (user_id, slug)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_channel_projects_user_updated
+                ON channel_projects(user_id, is_active DESC, updated_at DESC, id DESC);
             """
         )
 
@@ -823,3 +841,245 @@ def recover_project_plan(slug: str, token: Optional[str], projects_dir: str) -> 
     with open(plan_path, "w") as f:
         json.dump(recovered, f, indent=2)
     return recovered
+
+
+def delete_project_data(token: Optional[str], slug: str) -> dict:
+    """Delete token-scoped DB rows (project_states, activities, automation_jobs) for a discarded project slug."""
+    user = get_or_create_user(token)
+    clean_slug = (slug or "").strip()
+    if not clean_slug:
+        return {"project_states": 0, "activities": 0, "automation_jobs": 0}
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM project_states WHERE user_id = %s AND slug = %s", (user["id"], clean_slug))
+        ps_cnt = cur.rowcount
+        cur.execute(
+            "DELETE FROM activities WHERE user_id = %s AND (slug = %s OR COALESCE(payload_json->>'slug', '') = %s)",
+            (user["id"], clean_slug, clean_slug),
+        )
+        act_cnt = cur.rowcount
+        cur.execute(
+            "DELETE FROM automation_jobs WHERE user_id = %s AND (slug = %s OR COALESCE(result_json->>'slug', '') = %s)",
+            (user["id"], clean_slug, clean_slug),
+        )
+        job_cnt = cur.rowcount
+        cur.execute(
+            """
+            SELECT id, video_slugs_json FROM channel_projects
+            WHERE user_id = %s
+            """,
+            (user["id"],),
+        )
+        for cprow in cur.fetchall() or []:
+            items = list(cprow.get("video_slugs_json") or [])
+            kept = [it for it in items if (it.get("slug") if isinstance(it, dict) else str(it)) != clean_slug]
+            if len(kept) != len(items):
+                cur.execute(
+                    "UPDATE channel_projects SET video_slugs_json = %s, updated_at = NOW() WHERE id = %s",
+                    (Json(kept), cprow["id"]),
+                )
+    return {"project_states": ps_cnt, "activities": act_cnt, "automation_jobs": job_cnt}
+
+
+def _default_project_settings_for_niche(niche: str) -> dict:
+    blob = (niche or "").lower()
+    if any(k in blob for k in ("kid", "math", "study", "school", "abcd", "phonics", "child")):
+        return {
+            "template_id": "kids_learning_math_abc",
+            "engine": "hyperframes",
+            "aspect_ratio": "16:9",
+            "camera_fov": "Storybook Classroom Wide (16:9)",
+            "default_hook": "Playful step-by-step visual story with counting & interactive examples",
+            "story_mode": "kids_learning",
+            "voice": "en-US-AriaNeural",
+            "target_minutes": 2,
+        }
+    if any(k in blob for k in ("reel", "pixar", "cartoon", "story", "animation", "short")):
+        return {
+            "template_id": "animated_character_reel",
+            "engine": "comfyui_wan22",
+            "aspect_ratio": "9:16",
+            "camera_fov": "Follow Cam 50mm Portrait (9:16)",
+            "default_hook": "Expressive 5-second animated character beats with music bed",
+            "story_mode": "animated_reel",
+            "voice": "en-US-AriaNeural",
+            "target_minutes": 1,
+        }
+    return {
+        "template_id": "obsidian_technical_blueprint",
+        "engine": "hyperframes",
+        "aspect_ratio": "16:9",
+        "camera_fov": "Static Wide Stage + Synchronized Card Reveals (16:9)",
+        "default_hook": "Visual first-principles architecture breakdown with concrete examples",
+        "story_mode": "tech",
+        "voice": "en-US-AndrewNeural",
+        "target_minutes": 2,
+    }
+
+
+def list_channel_projects(token: Optional[str]) -> list:
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, slug, name, niche, description,
+                   defaults_json AS defaults, video_slugs_json AS video_items,
+                   is_active, created_at, updated_at
+            FROM channel_projects
+            WHERE user_id = %s
+            ORDER BY is_active DESC, updated_at DESC, id DESC
+            """,
+            (user["id"],),
+        )
+        rows = cur.fetchall() or []
+    return [_fmt_row(r) for r in rows]
+
+
+def get_channel_project(token: Optional[str], project_id: int) -> Optional[dict]:
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id, slug, name, niche, description,
+                   defaults_json AS defaults, video_slugs_json AS video_items,
+                   is_active, created_at, updated_at
+            FROM channel_projects
+            WHERE id = %s AND user_id = %s
+            """,
+            (project_id, user["id"]),
+        )
+        row = cur.fetchone()
+    return _fmt_row(row)
+
+
+def create_channel_project(
+    token: Optional[str],
+    name: str,
+    niche: str = "",
+    description: str = "",
+    defaults: Optional[dict] = None,
+) -> dict:
+    from core.config import slugify
+
+    user = get_or_create_user(token)
+    clean_name = (name or "").strip() or "Untitled Series"
+    clean_niche = (niche or "").strip() or "General"
+    base_slug = slugify(clean_name)
+    merged_defaults = _default_project_settings_for_niche(clean_niche)
+    if isinstance(defaults, dict):
+        merged_defaults.update({k: v for k, v in defaults.items() if v not in (None, "")})
+
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE channel_projects SET is_active = FALSE WHERE user_id = %s", (user["id"],))
+        cand_slug = base_slug
+        cur.execute("SELECT 1 FROM channel_projects WHERE user_id = %s AND slug = %s", (user["id"], cand_slug))
+        if cur.fetchone():
+            cand_slug = f"{base_slug}_{int(datetime.now().timestamp()) % 100000}"
+        cur.execute(
+            """
+            INSERT INTO channel_projects
+                (user_id, slug, name, niche, description, defaults_json, video_slugs_json, is_active)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE)
+            RETURNING id, slug, name, niche, description,
+                      defaults_json AS defaults, video_slugs_json AS video_items,
+                      is_active, created_at, updated_at
+            """,
+            (user["id"], cand_slug, clean_name, clean_niche, description.strip(), Json(merged_defaults), Json([])),
+        )
+        row = cur.fetchone()
+    return _fmt_row(row) or {}
+
+
+def update_channel_project(
+    token: Optional[str],
+    project_id: int,
+    name: Optional[str] = None,
+    niche: Optional[str] = None,
+    description: Optional[str] = None,
+    defaults: Optional[dict] = None,
+    video_items: Optional[list] = None,
+    is_active: Optional[bool] = None,
+) -> Optional[dict]:
+    user = get_or_create_user(token)
+    existing = get_channel_project(token, project_id)
+    if not existing:
+        return None
+    sets = ["updated_at = NOW()"]
+    vals = []
+    if name is not None and name.strip():
+        sets.append("name = %s"); vals.append(name.strip())
+    if niche is not None:
+        sets.append("niche = %s"); vals.append(niche.strip())
+    if description is not None:
+        sets.append("description = %s"); vals.append(description.strip())
+    if defaults is not None:
+        merged = dict(existing.get("defaults") or {})
+        merged.update(defaults)
+        sets.append("defaults_json = %s"); vals.append(Json(merged))
+    if video_items is not None:
+        sets.append("video_slugs_json = %s"); vals.append(Json(video_items))
+    with _connect() as conn, conn.cursor() as cur:
+        if is_active is True:
+            cur.execute("UPDATE channel_projects SET is_active = FALSE WHERE user_id = %s", (user["id"],))
+            sets.append("is_active = TRUE")
+        elif is_active is False:
+            sets.append("is_active = FALSE")
+        vals.extend([project_id, user["id"]])
+        cur.execute(
+            f"""
+            UPDATE channel_projects SET {", ".join(sets)}
+            WHERE id = %s AND user_id = %s
+            RETURNING id, slug, name, niche, description,
+                      defaults_json AS defaults, video_slugs_json AS video_items,
+                      is_active, created_at, updated_at
+            """,
+            tuple(vals),
+        )
+        row = cur.fetchone()
+    return _fmt_row(row)
+
+
+def link_video_to_channel_project(
+    token: Optional[str],
+    project_id: Optional[int],
+    video_slug: str,
+    title: str = "",
+    video_url: str = "",
+    engine: str = "",
+    settings: Optional[dict] = None,
+) -> Optional[dict]:
+    clean_slug = (video_slug or "").strip()
+    if not clean_slug or not project_id:
+        return None
+    proj = get_channel_project(token, int(project_id))
+    if not proj:
+        return None
+    items = list(proj.get("video_items") or [])
+    idx = next((i for i, it in enumerate(items) if (it.get("slug") if isinstance(it, dict) else it) == clean_slug), None)
+    clean_settings = {k: v for k, v in (settings or {}).items() if v not in (None, "")}
+    entry = {
+        "slug": clean_slug,
+        "title": title.strip() or clean_slug.replace("_", " ").title(),
+        "video_url": video_url or "",
+        "engine": engine or "",
+        "added_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    if idx is not None:
+        old = dict(items[idx]) if isinstance(items[idx], dict) else {"slug": clean_slug}
+        merged_settings = dict(old.get("settings") or {})
+        merged_settings.update(clean_settings)
+        old.update({k: v for k, v in entry.items() if v})
+        if merged_settings:
+            old["settings"] = merged_settings
+        items[idx] = old
+    else:
+        if clean_settings:
+            entry["settings"] = clean_settings
+        items.append(entry)
+    return update_channel_project(token, int(project_id), video_items=items)
+
+
+def delete_channel_project(token: Optional[str], project_id: int) -> bool:
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM channel_projects WHERE id = %s AND user_id = %s", (project_id, user["id"]))
+        return cur.rowcount > 0

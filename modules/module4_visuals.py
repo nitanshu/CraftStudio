@@ -12,7 +12,7 @@ from typing import List, Optional
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from PIL import Image, ImageDraw, ImageFont
 
-from core.cancel_registry import TaskCancelledError, raise_if_cancelled, run_cancellable, task_scope
+from core.cancel_registry import TaskCancelledError, raise_if_cancelled, run_cancellable, set_task_progress, task_scope
 from core.config import PROJECTS_DIR, ffprobe_duration, synthesize_edge_tts
 from core.db import emit_step_log, get_user_keys, log_activity, recover_project_plan, upsert_project_state
 from core.schemas import GenerateSingleSceneReq, GenerateVisualsReq
@@ -395,8 +395,8 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
             raise HTTPException(499, "Scene generation stopped by user.")
 
 
-def _build_wan22_scene_prompt(sc: dict, topic: str, character_bible: Optional[dict] = None) -> str:
-    """Build a visual diffusion prompt suitable for Wan 2.2 (embedding locked character traits when present)."""
+def _build_wan22_scene_prompt(sc: dict, topic: str, character_bible: Optional[dict] = None, story_mode: str = "") -> str:
+    """Build a visual diffusion prompt suitable for Wan 2.2 (embedding locked character or paper-sketch traits)."""
     raw_vp = str(sc.get("visual_prompt") or "").strip()
     narration = str(sc.get("narration") or "").strip()
     title = str(sc.get("scene_title") or "").strip()
@@ -416,13 +416,18 @@ def _build_wan22_scene_prompt(sc: dict, topic: str, character_bible: Optional[di
         if clean_parts:
             bible_prefix = "Consistent character & style: " + "; ".join(clean_parts) + ". "
 
+    style_prefix = ""
+    if (story_mode or "").strip().lower() == "paper_sketch" and "parchment" not in low and "paper" not in low:
+        style_prefix = "Hand-drawn ink and pencil sketch illustration on aged cream parchment paper, crisp historical storyboard motion: "
+
     if raw_vp and not is_slide_boilerplate:
-        if bible_prefix and "consistent character" not in low:
-            return f"{bible_prefix}{raw_vp}"
-        return raw_vp
+        prefix = f"{bible_prefix}{style_prefix}"
+        if prefix and "consistent character" not in low:
+            return f"{prefix}{raw_vp}"
+        return f"{style_prefix}{raw_vp}"
     core = narration or title or topic
     return (
-        f"{bible_prefix}Vibrant animated cinematic scene with smooth camera motion and expressive lighting: "
+        f"{bible_prefix}{style_prefix or 'Vibrant animated cinematic scene with smooth camera motion and expressive lighting: '}"
         f"{topic}. {core[:220]}. High detail, fluid motion, rich atmosphere, clean frame without text overlays."
     )
 
@@ -488,7 +493,7 @@ def _render_single_scene_clip(
     if mode == "fal_ai":
         use_fal_model = fal_model or str(plan.get("fal_model") or "veo3/fast")
         _render_fal_ai_clip(
-            _build_wan22_scene_prompt(sc, topic, char_bible),
+            _build_wan22_scene_prompt(sc, topic, char_bible, story_mode=str(plan.get("story_mode") or "")),
             out_mp4,
             keys["fal_api_key"],
             aspect_ratio=ar,
@@ -509,7 +514,7 @@ def _render_single_scene_clip(
         _render_stock_bay_clip(sc.get("scene_title") or topic, out_mp4, keys["stock_api_key"], scene_idx=idx)
     elif mode == "comfyui_wan22":
         render_wan22_clip(
-            prompt=_build_wan22_scene_prompt(sc, topic, char_bible),
+            prompt=_build_wan22_scene_prompt(sc, topic, char_bible, story_mode=str(plan.get("story_mode") or "")),
             out_mp4=out_mp4,
             aspect_ratio=ar,
             dur_s=dur,
@@ -650,6 +655,13 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
     total_scenes = len(plan["scenes"])
     for idx, sc in enumerate(plan["scenes"]):
         raise_if_cancelled()
+        set_task_progress(
+            pct=max(5, int((idx / max(1, total_scenes)) * 92)),
+            done=idx,
+            total=total_scenes,
+            unit="clips",
+            stage=f"Generating clip {idx + 1}/{total_scenes} ({mode})",
+        )
         dur = scene_durs[idx]
         out_mp4 = os.path.join(cdir, sc["clip"])
         existing_ok = (
@@ -793,6 +805,7 @@ def _run_module4_generate_scene(req: GenerateSingleSceneReq, x_user_token: Optio
     raise_if_cancelled()
     scene_durs = _compute_scene_durations(plan, adir)
     out_mp4 = os.path.join(cdir, sc["clip"])
+    set_task_progress(pct=25, done=1, total=3, unit="steps", stage=f"Rendering Scene {idx + 1} via {mode}", remaining_label="2 steps left")
     emit_step_log(f"Rendering Scene {idx + 1}/{len(scenes)} ({sc['clip']} • {scene_durs[idx]}s) via {mode}...")
     try:
         engine_used = _render_single_scene_clip(

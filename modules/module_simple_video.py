@@ -41,6 +41,11 @@ class SimplePreviewReq(BaseModel):
     target_seconds: int = 60
 
 
+class SimpleSuggestAngleReq(BaseModel):
+    topic: str
+    language: str = "en"
+
+
 class SimpleGenerateReq(BaseModel):
     topic: str
     content: str = ""
@@ -63,6 +68,7 @@ class SimpleGenerateReq(BaseModel):
     slug: str = ""
     custom_script_md: Optional[str] = None
     custom_scenes_js: Optional[str] = None
+    channel_project_id: Optional[int] = None
 
 
 class SimpleSayReq(BaseModel):
@@ -136,6 +142,20 @@ def _load_simple_runs() -> None:
             _SIMPLE_RUNS.update(data)
     except Exception:
         pass
+
+
+def remove_simple_runs_for_slug(slug: str) -> int:
+    """Remove any tracked Instant Video runs belonging to a discarded project slug."""
+    clean = (slug or "").strip()
+    if not clean:
+        return 0
+    to_del = [rid for rid, run in _SIMPLE_RUNS.items() if isinstance(run, dict) and (run.get("slug") == clean)]
+    for rid in to_del:
+        cancel_task(f"simple:{rid}")
+        _SIMPLE_RUNS.pop(rid, None)
+    if to_del:
+        _persist_simple_runs()
+    return len(to_del)
 
 
 _load_simple_runs()
@@ -495,6 +515,28 @@ def _launch_simple_worker(run_id: str, req: SimpleGenerateReq, slug: str, tok: s
                 slug=slug,
                 payload=res,
             )
+            if getattr(req, "channel_project_id", None):
+                try:
+                    from core.db import link_video_to_channel_project
+                    link_video_to_channel_project(
+                        tok,
+                        int(req.channel_project_id),
+                        slug,
+                        title=res.get("topic") or topic,
+                        video_url=res.get("video_url") or "",
+                        engine=res.get("engine") or eng,
+                        settings={
+                            "aspect_ratio": res.get("aspectRatio") or req.aspectRatio,
+                            "engine": res.get("engine") or eng,
+                            "template_id": "instant_video_sketch_studio",
+                            "camera_fov": "2D Canvas Sketch Stage",
+                            "story_mode": "tech",
+                            "voice": res.get("voice") or req.voice,
+                            "voice_style": f"{req.theme} · {req.pace}x · {req.fmt}",
+                        },
+                    )
+                except Exception:
+                    pass
             with _SIMPLE_LOCK:
                 run = _SIMPLE_RUNS.get(run_id)
                 if run and run.get("status") != "cancelled":
@@ -669,6 +711,133 @@ def cancel_simple_video_run(run_id: str):
     return {"ok": True, "run_id": run_id, "status": "cancelled", **c_res}
 
 
+def _simple_media_exists(url: str) -> bool:
+    """Verify that a saved /simple-videos/ or /projects/ MP4 exists and is non-empty on disk."""
+    from core.config import PROJECTS_DIR
+
+    u = (url or "").strip().split("?", 1)[0]
+    if u.startswith("/simple-videos/"):
+        rel = u[len("/simple-videos/"):].lstrip("/")
+        fpath = os.path.join(SIMPLE_VIDEOS_DIR, rel)
+    elif u.startswith("/projects/"):
+        rel = u[len("/projects/"):].lstrip("/")
+        fpath = os.path.join(PROJECTS_DIR, rel)
+    else:
+        return False
+    return os.path.isfile(fpath) and os.path.getsize(fpath) > 0
+
+
+def _simple_media_mtime(url: str) -> float:
+    from core.config import PROJECTS_DIR
+
+    u = (url or "").strip().split("?", 1)[0]
+    if u.startswith("/simple-videos/"):
+        fpath = os.path.join(SIMPLE_VIDEOS_DIR, u[len("/simple-videos/"):].lstrip("/"))
+    elif u.startswith("/projects/"):
+        fpath = os.path.join(PROJECTS_DIR, u[len("/projects/"):].lstrip("/"))
+    else:
+        return 0.0
+    try:
+        return os.path.getmtime(fpath) if os.path.isfile(fpath) else 0.0
+    except Exception:
+        return 0.0
+
+
+def _attach_simple_project_files(item: dict) -> dict:
+    slug = (item.get("slug") or "").strip()
+    if slug:
+        proj_dir = os.path.join(SIMPLE_VIDEOS_DIR, slug, "explainroo_proj")
+        s_md = os.path.join(proj_dir, "script.md")
+        sc_js = os.path.join(proj_dir, "scenes.js")
+        if os.path.exists(s_md):
+            try:
+                item["script_md"] = open(s_md).read()
+            except Exception:
+                pass
+        if os.path.exists(sc_js):
+            try:
+                item["scenes_js"] = open(sc_js).read()
+            except Exception:
+                pass
+    if item.get("cover_url") and not _simple_media_exists(item.get("cover_url") or ""):
+        item["cover_url"] = ""
+    return item
+
+
+@router.post("/api/simple-video/suggest-angle")
+def suggest_simple_video_angles(req: SimpleSuggestAngleReq, x_user_token: Optional[str] = Header(default="default")):
+    """Generate 3 crisp Hook Angle / Focus options & starter key points for Instant Video."""
+    import json as _json
+    from core.llm import call_llm
+
+    topic = (req.topic or "").strip()
+    if not topic:
+        raise HTTPException(400, "Enter a video topic first to get hook & focus suggestions.")
+
+    prompt = f"""Suggest 3 distinct, high-retention video angles & focus notes for a short Instant Video on: "{topic}".
+Return STRICT JSON:
+{{
+  "suggestions": [
+    {{
+      "label": "Short 2-4 word pill label",
+      "hook_angle": "Focused 1-line hook angle / target viewer promise",
+      "key_points": "2-3 concise factual sentences or bullets to feed script generation"
+    }}
+  ]
+}}"""
+    parsed = None
+    raw = call_llm(prompt, json_mode=True, token=x_user_token)
+    if raw:
+        try:
+            data = _json.loads(raw)
+            if isinstance(data, dict) and isinstance(data.get("suggestions"), list):
+                parsed = []
+                for s in data["suggestions"]:
+                    if not isinstance(s, dict) or not (s.get("hook_angle") or "").strip():
+                        continue
+                    kp = s.get("key_points")
+                    kp_str = "\n".join(str(x).strip() for x in kp if str(x).strip()) if isinstance(kp, list) else str(kp or "").strip()
+                    parsed.append({
+                        "label": str(s.get("label") or "Angle").strip()[:36],
+                        "hook_angle": str(s.get("hook_angle") or "").strip(),
+                        "key_points": kp_str,
+                    })
+                parsed = parsed[:3] or None
+        except Exception:
+            parsed = None
+
+    if not parsed:
+        parsed = [
+            {
+                "label": "First-Principles Visual",
+                "hook_angle": f"Visual step-by-step mental model of {topic} in 60 seconds",
+                "key_points": (
+                    f"1. Why traditional approaches struggle before {topic}.\n"
+                    f"2. Core architecture & step-by-step data flow inside {topic}.\n"
+                    f"3. Real-world production trade-offs and when to use {topic}."
+                ),
+            },
+            {
+                "label": "Problem → Breakthrough",
+                "hook_angle": f"The exact bottleneck that forced engineers to invent {topic}",
+                "key_points": (
+                    f"Start with the failure scenario without {topic}. Show how {topic} solves it cleanly "
+                    f"with concrete components, then highlight scale and reliability wins."
+                ),
+            },
+            {
+                "label": "Beginner & Interview Prep",
+                "hook_angle": f"Crystal-clear breakdown of {topic} for interviews & daily engineering",
+                "key_points": (
+                    f"Define {topic} simply, walk through 3 key moving parts visually, and close with a "
+                    f"memorable rule of thumb."
+                ),
+            },
+        ]
+
+    return {"ok": True, "topic": topic, "suggestions": parsed}
+
+
 @router.get("/api/simple-video/history")
 def simple_video_history(x_user_token: Optional[str] = Header(default="default")):
     acts = get_activities(x_user_token or "default", limit=30, module="module_simple_video")
@@ -679,20 +848,23 @@ def simple_video_history(x_user_token: Optional[str] = Header(default="default")
         if not pl.get("slug"):
             pl["slug"] = a.get("slug") or ""
         vurl = pl.get("video_url") or ""
-        if vurl and vurl not in seen_urls:
-            seen_urls.add(vurl)
-            items.append(pl)
+        if not vurl or vurl in seen_urls or "_backup" in vurl:
+            continue
+        if not _simple_media_exists(vurl):
+            continue
+        seen_urls.add(vurl)
+        items.append(_attach_simple_project_files(pl))
 
-    # Also surface any locally rendered Explainroo MP4s inside simple_videos/*
+    # Surface locally rendered Instant Video MP4s inside simple_videos/* (only non-backup files that exist)
     if os.path.isdir(SIMPLE_VIDEOS_DIR):
         for sdir in sorted(os.listdir(SIMPLE_VIDEOS_DIR), reverse=True):
             full_sdir = os.path.join(SIMPLE_VIDEOS_DIR, sdir)
             if not os.path.isdir(full_sdir):
                 continue
             for fn in sorted(os.listdir(full_sdir)):
-                if "_explainroo_" in fn and fn.endswith(".mp4"):
+                if "_explainroo_" in fn and fn.endswith(".mp4") and "_backup" not in fn:
                     vurl = f"/simple-videos/{sdir}/{fn}"
-                    if vurl in seen_urls:
+                    if vurl in seen_urls or not _simple_media_exists(vurl):
                         continue
                     seen_urls.add(vurl)
                     base = fn[:-4]
@@ -700,7 +872,7 @@ def simple_video_history(x_user_token: Optional[str] = Header(default="default")
                     cov = f"/simple-videos/{sdir}/{base}.cover.jpg" if os.path.exists(os.path.join(full_sdir, f"{base}.cover.jpg")) else ""
                     srt = f"/simple-videos/{sdir}/{base}.srt" if os.path.exists(os.path.join(full_sdir, f"{base}.srt")) else ""
                     chap = f"/simple-videos/{sdir}/{base}.chapters.txt" if os.path.exists(os.path.join(full_sdir, f"{base}.chapters.txt")) else ""
-                    items.append({
+                    items.append(_attach_simple_project_files({
                         "slug": sdir,
                         "topic": sdir.replace("_", " ").title(),
                         "theme": "studio",
@@ -711,6 +883,13 @@ def simple_video_history(x_user_token: Optional[str] = Header(default="default")
                         "cover_url": cov,
                         "srt_url": srt,
                         "chapters_url": chap,
-                    })
+                    }))
 
-    return {"items": items, "samples": list_explainroo_samples()}
+    items.sort(key=lambda x: _simple_media_mtime(x.get("video_url") or ""), reverse=True)
+    items = items[:3]  # Strictly show at most the last 3 generated Instant Videos
+
+    real_samples = [
+        sp for sp in list_explainroo_samples()
+        if sp.get("rendered") and sp.get("video_url") and _simple_media_exists(sp.get("video_url"))
+    ][:3]
+    return {"items": items, "samples": real_samples}

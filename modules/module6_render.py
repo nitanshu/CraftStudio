@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from pydantic import BaseModel
 from pydub import AudioSegment
 
-from core.cancel_registry import TaskCancelledError, raise_if_cancelled, task_scope
+from core.cancel_registry import TaskCancelledError, raise_if_cancelled, set_task_progress, task_scope
 from core.config import DATA_DIR, EDGE_TTS, LOGO_CIRC, PROJECTS_DIR, ffprobe_duration, synthesize_edge_tts
 from core.db import emit_step_log, log_activity, recover_project_plan, upsert_project_state
 from core.director_fx import extract_callout_for_scene, propose_short_windows, render_callout_png, scene_has_emphasis
@@ -248,6 +248,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
     timing_data = None
     audio_info = {"audio_mastered": False, "lufs_target": None, "bgm_ducked": False, "audio_mode": audio_mode}
 
+    set_task_progress(pct=15, done=1, total=4, unit="steps", stage="Mixing & mastering audio track", remaining_label="3 steps left")
     if audio_mode == "music_only" and use_clip_stitch:
         emit_step_log(f"Building music-only BGM track ({total_dur:.1f}s) — skipping forced Edge-TTS narration...")
         audio_track, audio_info = _build_music_only_track(pdir, total_dur, use_bgm=req.use_bgm)
@@ -398,6 +399,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
     rendered_9 = ""
 
     if render_engine in ("hyperframes", "revideo") and not use_clip_stitch:
+        set_task_progress(pct=45, done=2, total=4, unit="steps", stage=f"Rendering {target_ar} timeline via {render_engine}", remaining_label="2 steps left")
         emit_step_log(f"Dispatching unified {target_ar} ByteByteGo composition to {render_engine}...")
         try:
             if want_16:
@@ -491,6 +493,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
                         *v_enc_args, "-c:a", "aac", "-b:a", "192k",
                         "-t", f"{total_dur:.2f}", stitch_target])
             emit_step_log(f"Stitching {len(clips)} scenes ({enc['encoder']}, {stitch_w}x{stitch_h}, 0.5s xfade)...")
+            set_task_progress(pct=50, done=2, total=4, unit="steps", stage=f"Stitching {len(clips)} scenes", remaining_label="2 steps left")
             try:
                 subprocess.run(cmd, check=True, capture_output=True, text=True)
             except subprocess.CalledProcessError as exc:
@@ -525,6 +528,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
             rendered_9 = f"/projects/{req.slug}/{req.slug}_reels_9x16.mp4"
 
     magic_shorts = []
+    set_task_progress(pct=90, done=3, total=4, unit="steps", stage="Finalizing MP4 & thumbnails", remaining_label="1 step left")
     if req.magic_shorts and rendered_9:
         for sw in propose_short_windows(scenes, starts, durs, max_shorts=3):
             s_out = os.path.join(pdir, f"{req.slug}_short_{sw['id']}.mp4")

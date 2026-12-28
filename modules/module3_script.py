@@ -9,9 +9,9 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, Header, HTTPException
 
-from core.cancel_registry import TaskCancelledError, raise_if_cancelled, task_scope
+from core.cancel_registry import TaskCancelledError, raise_if_cancelled, set_task_progress, task_scope
 from core.config import PROJECTS_DIR, slugify
-from core.db import log_activity, upsert_project_state
+from core.db import get_channel_project, link_video_to_channel_project, log_activity, upsert_project_state
 from core.llm import call_llm
 from core.schemas import ScriptReq, UrlIngestReq
 from modules.module_retention import simulate_retention_logic
@@ -556,6 +556,192 @@ def _obsidian_blueprint_fallback(topic: str, context: str, mins: int) -> dict:
     }
 
 
+def _is_paper_sketch_topic(topic: str, context: str = "") -> bool:
+    blob = f"{topic} {context}".lower()
+    sketch_terms = (
+        "paper sketch", "paper-drawn", "paper drawn", "whiteboard", "hand drawn", "hand-drawn",
+        "battle of", "war of", "1764", "1757", "1857", "1947", "history", "treaty", "empire",
+        "dynasty", "revolution", "biography", "freedom", "buxar", "plassey", "mughal", "maratha",
+        "historical", "timeline", "ancient", "civilization", "itihas", "yuddh",
+    )
+    return any(t in blob for t in sketch_terms)
+
+
+def _paper_sketch_fallback(topic: str, context: str, mins: int, language: str = "en") -> dict:
+    """Build a Whiteboard / Paper-Drawn Ink Sketch storyboard (English or Hindi)."""
+    subj = _subject_from_topic(topic)
+    is_hi = str(language or "en").strip().lower().startswith("hi")
+    n_scenes = max(5, min(10, 6 if mins <= 2 else mins * 3))
+    if is_hi:
+        beats = [
+            ("OPENING CONTEXT", "comparison_split",
+             ["पृष्ठभूमि", "मुख्य कारण"],
+             [{"id": "before", "label": "पहले की स्थिति", "sublabel": "पृष्ठभूमि और तनाव", "accent": "#1d4ed8"},
+              {"id": "trigger", "label": subj[:24], "sublabel": "निर्णायक मोड़", "accent": "#b45309"}],
+             f"आज हम पेपर-ड्रॉन स्केच के ज़रिये {subj} को समझेंगे—यह घटना इतिहास और परिस्थिति दोनों को कैसे बदल गई।",
+             f"Hand-drawn ink sketch on warm cream parchment paper introducing {subj} with period map lines, title banner, and subtle fountain-pen crosshatching."),
+            ("KEY FORCES", "cluster_hub",
+             [subj[:20], "प्रमुख पक्ष", "नेतृत्व", "रणनीति"],
+             [{"id": "hub", "label": subj[:20], "accent": "#1e293b"},
+              {"id": "s1", "label": "प्रमुख पक्ष", "accent": "#1d4ed8"},
+              {"id": "s2", "label": "नेतृत्व", "accent": "#b45309"},
+              {"id": "s3", "label": "रणनीति", "accent": "#047857"}],
+             f"{subj} के केंद्र में अलग-अलग पक्ष, उनके सेनापति या नेतृत्व और उनकी जमीनी रणनीति थी जिसने पूरा रुख तय किया।",
+             f"Cream paper sketchbook diagram showing the key factions, leaders, and strategic positions in {subj} drawn with black ink arrows and brass compass accents."),
+            ("TIMELINE SEQUENCE", "concept_pill_flow",
+             ["शुरुआत", "मध्य चरण", "निर्णायक मोड़"],
+             [{"id": "st1", "label": "शुरुआती कदम", "sublabel": "चरण 01", "accent": "#1d4ed8"},
+              {"id": "st2", "label": "टकराव और रणनीति", "sublabel": "चरण 02", "accent": "#b45309"},
+              {"id": "st3", "label": "निर्णायक नतीजा", "sublabel": "चरण 03", "accent": "#047857"}],
+             "घटनाक्रम तीन साफ चरणों में आगे बढ़ा—तैयारी से लेकर आमने-सामने की निर्णायक स्थिति और अंतिम परिणाम तक।",
+             f"Overhead whiteboard paper-drawn horizontal timeline sketch with inked arrows moving from Step 1 to Step 3 for {subj}."),
+            ("TURNING POINT", "stacked_anatomy",
+             ["योजना और तैयारी", "मुख्य घटना", "अंतिम परिणाम", "ऐतिहासिक असर"],
+             [],
+             "सबसे बड़ा मोड़ तब आया जब सटीक रणनीति, अनुशासन और जमीनी हालात ने शक्ति का संतुलन पूरी तरह बदल दिया।",
+             f"Notebook ink sketch anatomy showing turning point layers: Planning, Main Climax, Immediate Result, and Historical Impact for {subj}."),
+            ("AFTERMATH & IMPACT", "roadmap",
+             ["राजनीतिक बदलाव", "आर्थिक असर", "नए समझौते", "लंबा प्रभाव"],
+             [],
+             f"{subj} का असर सिर्फ उसी दौर तक सीमित नहीं रहा—इसने आने वाले दशकों की व्यवस्था, सत्ता और नीतियों की दिशा तय की।",
+             f"Four sketched parchment cards illustrating political shift, economic effect, treaties, and long-term legacy of {subj}."),
+            ("DISTRIBUTED CRAFT", "outro_summary",
+             ["Distributed Craft"],
+             [],
+             f"यह था {subj} का साफ और आसान विज़ुअल सारांश। ऐसे ही और वीडियो के लिए Distributed Craft को Subscribe करें।",
+             "Warm cream parchment end card with Distributed Craft circular logo and inked Subscribe banner."),
+        ]
+    else:
+        beats = [
+            ("OPENING CONTEXT", "comparison_split",
+             ["Background", "Turning Point"],
+             [{"id": "before", "label": "Before the Event", "sublabel": "GROWING TENSION", "accent": "#1d4ed8"},
+              {"id": "pivot", "label": subj[:24], "sublabel": "HISTORIC CLASH", "accent": "#b45309"}],
+             f"To understand {subj}, start with why tensions boiled over—and how one pivotal confrontation reshaped everything that followed.",
+             f"Hand-drawn ink and charcoal sketch on cream parchment paper introducing {subj} with sketched border frame and timeline date stamp."),
+            ("KEY FORCES & LEADERS", "cluster_hub",
+             [subj[:20], "Key Leaders", "Alliances", "Battleground"],
+             [{"id": "hub", "label": subj[:20], "accent": "#1e293b"},
+              {"id": "f1", "label": "Key Leaders", "accent": "#1d4ed8"},
+              {"id": "f2", "label": "Alliances", "accent": "#b45309"},
+              {"id": "f3", "label": "Tactics & Terrain", "accent": "#047857"}],
+             f"Several decisive leaders, uneasy alliances, and terrain advantages converged around {subj}, each aiming to control the outcome.",
+             f"Paper-drawn ink mind-map sketch connecting {subj} at center to inked leader portraits, alliance banners, and terrain map arrows."),
+            ("HOW IT UNFOLDED", "concept_pill_flow",
+             ["Opening Move", "Turning Clash", "Final Outcome"],
+             [{"id": "m1", "label": "Opening Move", "sublabel": "PHASE 01", "accent": "#1d4ed8"},
+              {"id": "m2", "label": "Decisive Clash", "sublabel": "PHASE 02", "accent": "#b45309"},
+              {"id": "m3", "label": "Clear Victory", "sublabel": "PHASE 03", "accent": "#047857"}],
+             f"The action unfolded in three crisp phases: early positioning, a tense turning clash, and a decisive final breakthrough.",
+             f"Whiteboard/paper-drawn three-step ink sequence with curved fountain-pen arrows showing Phase 1 through Phase 3 of {subj}."),
+            ("TURNING POINT", "stacked_anatomy",
+             ["Command Discipline", "Terrain Position", "Supply & Flanking", "Balance Shifts"],
+             [],
+             "At the critical moment, tighter coordination and positioning tipped the balance faster than sheer numbers alone.",
+             f"Parchment diagram layers drawn in black fountain-pen ink highlighting tactics, positioning, and decisive shift during {subj}."),
+            ("TREATY & IMPACT", "roadmap",
+             ["Power Shift", "New Agreements", "Revenue & Control", "Lasting Legacy"],
+             [],
+             f"In the aftermath of {subj}, new agreements redrew authority, revenue control, and the balance of power for generations.",
+             f"Four paper-drawn sketch cards showing Political Shift, New Agreements, Administration Control, and Long-Term Legacy of {subj}."),
+            ("DISTRIBUTED CRAFT", "outro_summary",
+             ["Distributed Craft"],
+             [],
+             f"That is {subj} sketched out clearly from cause to lasting impact. Subscribe to Distributed Craft for more visual breakdowns.",
+             "Clean cream paper-sketch end card with Distributed Craft logo and inked Subscribe CTA."),
+        ]
+
+    scenes = []
+    # Keep ending outro_summary always last; sample middle beats up to n_scenes - 1
+    body_beats = beats[:-1]
+    outro = beats[-1]
+    chosen = [body_beats[i % len(body_beats)] for i in range(max(1, n_scenes - 1))] + [outro]
+    for i, (st, arch, kps, nodes, nar, vis) in enumerate(chosen, 1):
+        entry = {
+            "id": i,
+            "clip": f"{i}.mp4",
+            "scene_title": st,
+            "archetype": arch,
+            "key_points": kps,
+            "narration": nar,
+            "visual_prompt": vis,
+        }
+        if nodes:
+            entry["nodes"] = nodes
+        scenes.append(entry)
+
+    return {
+        "header_title": subj.upper()[:24],
+        "header_badge": f"{'सारांश' if is_hi else 'PAPER SKETCH'} • {subj.upper()[:18]}",
+        "youtube_title": f"{topic} — {'पेपर-ड्रॉन स्केच व्याख्या' if is_hi else 'Paper-Drawn Visual Breakdown'}",
+        "youtube_description": f"{topic} explained step-by-step with hand-drawn paper sketch diagrams.\n\n#VisualExplainer #DistributedCraft",
+        "youtube_tags": f"{topic.lower()}, paper sketch explainer, visual history, distributed craft",
+        "instagram_caption": f"{topic} sketched clearly in 2 minutes ✨ Follow @distributedcraft!",
+        "scenes": scenes,
+    }
+
+
+def _story_notes_to_plan(topic: str, context: str, pasted_text: str, mins: int, active_story_mode: str, eff_lang: str) -> Optional[dict]:
+    """Turn user-pasted story paragraphs/sentences into structured scenes when offline fallback runs."""
+    raw = (pasted_text or "").strip()
+    if len(raw) < 25:
+        return None
+    chunks = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n+|(?<=[.!?।])\s+", raw) if len(p.strip()) >= 8]
+    if not chunks:
+        return None
+    target_n = 5 if active_story_mode == "animated_reel" else max(3, min(8, len(chunks)))
+    if len(chunks) > target_n:
+        step = max(1, (len(chunks) + target_n - 1) // target_n)
+        chunks = [" ".join(chunks[i:i + step]) for i in range(0, len(chunks), step)][:target_n]
+    subj = _subject_from_topic(topic)
+    is_paper = active_story_mode == "paper_sketch"
+    is_reel = active_story_mode == "animated_reel"
+    archetypes = ["comparison_split", "concept_pill_flow", "stacked_anatomy", "roadmap", "cluster_hub"]
+    scenes = []
+    for idx, text in enumerate(chunks, 1):
+        words = [w.strip(".,!?:;\"'()") for w in text.split() if len(w.strip(".,!?:;\"'()")) >= 2]
+        hdr = f"SCENE {idx}" if eff_lang == "hi" else (" ".join(words[:3]).upper() or f"SCENE {idx}")
+        vis_prefix = (
+            "Hand-drawn ink & parchment sketch storyboard illustrating: "
+            if is_paper
+            else ("5-second animated motion scene depicting: " if is_reel else "Clean visual diagram illustrating: ")
+        )
+        sc_obj = {
+            "id": idx,
+            "clip": f"{idx}.mp4",
+            "scene_title": hdr[:28],
+            "archetype": archetypes[(idx - 1) % len(archetypes)],
+            "key_points": words[:3] or [subj[:18], f"Part {idx}"],
+            "narration": text,
+            "visual_prompt": f"{vis_prefix}{topic} — {text[:220]}",
+        }
+        if is_reel:
+            sc_obj["duration_sec"] = 5.0
+        scenes.append(sc_obj)
+    scenes.append({
+        "id": len(scenes) + 1,
+        "clip": f"{len(scenes) + 1}.mp4",
+        "scene_title": "DISTRIBUTED CRAFT",
+        "archetype": "outro_summary",
+        "key_points": ["Distributed Craft"],
+        "narration": (
+            "ऐसे ही और वीडियो के लिए Distributed Craft को Subscribe करें।"
+            if eff_lang == "hi"
+            else "Subscribe to Distributed Craft for more visual breakdowns."
+        ),
+        "visual_prompt": "Clean Distributed Craft end screen with circular logo and Subscribe CTA.",
+    })
+    return {
+        "header_title": subj.upper()[:24],
+        "header_badge": f"{(context or 'STORY').upper()[:22]}",
+        "youtube_title": f"{topic} — Visual Story",
+        "youtube_description": f"{topic}\n\n#DistributedCraft",
+        "youtube_tags": f"{topic.lower()}, story, distributed craft",
+        "instagram_caption": f"{topic} ✨ Follow @distributedcraft!",
+        "scenes": scenes,
+    }
+
+
 def _is_animated_reel_topic(topic: str, context: str = "") -> bool:
     blob = f"{topic} {context}".lower()
     reel_terms = (
@@ -637,6 +823,7 @@ def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
     mins = max(1, min(10, req.target_minutes))
     raw_tpl = (req.template_id or "").strip()
     req_story_mode = (req.story_mode or "").strip().lower()
+    eff_lang = "hi" if str(getattr(req, "language", "en") or "en").strip().lower().startswith("hi") else "en"
     is_animated_reel = (
         req_story_mode == "animated_reel"
         or raw_tpl == "animated_character_reel"
@@ -647,14 +834,33 @@ def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
         or raw_tpl == "kids_learning_math_abc"
         or (not req_story_mode and not raw_tpl and _is_kids_learning_topic(req.topic, req.context))
     )
-    active_story_mode = "animated_reel" if is_animated_reel else ("kids_learning" if is_kids_mode else "tech")
+    is_paper_sketch = (not is_animated_reel) and (not is_kids_mode) and (
+        req_story_mode == "paper_sketch"
+        or raw_tpl in ("paper_drawn_sketch", "instant_video_sketch_studio")
+        or (not req_story_mode and not raw_tpl and _is_paper_sketch_topic(req.topic, req.context))
+    )
+    active_story_mode = (
+        "animated_reel"
+        if is_animated_reel
+        else ("kids_learning" if is_kids_mode else ("paper_sketch" if is_paper_sketch else "tech"))
+    )
     active_tpl_id = (
         "animated_character_reel"
         if is_animated_reel
-        else ("kids_learning_math_abc" if is_kids_mode else (raw_tpl or get_default_template_id()))
+        else (
+            "kids_learning_math_abc"
+            if is_kids_mode
+            else ("paper_drawn_sketch" if is_paper_sketch else (raw_tpl or get_default_template_id()))
+        )
     )
-    use_blueprint = (not is_animated_reel) and (not is_kids_mode) and (active_tpl_id == DEFAULT_GO_TO_TEMPLATE_ID) and (req.template_id is not None or mins >= 2)
-    est_scenes = 5 if is_animated_reel else (6 if is_kids_mode else (8 if use_blueprint else max(5, mins * 6)))
+    use_blueprint = (
+        (not is_animated_reel)
+        and (not is_kids_mode)
+        and (not is_paper_sketch)
+        and (active_tpl_id == DEFAULT_GO_TO_TEMPLATE_ID)
+        and (req.template_id is not None or mins >= 2)
+    )
+    est_scenes = 5 if is_animated_reel else (6 if (is_kids_mode or is_paper_sketch) else (8 if use_blueprint else max(5, mins * 6)))
 
     grounded_notes = (req.source_notes or "").strip()
     if not grounded_notes and (req.source_url or "").strip():
@@ -687,6 +893,14 @@ Follow the 6-Slide Interactive Kids Learning Studio format:
 - For kids_english_speak slides include: "cards": [{"role": "ASK", "text": "...", "color": "#0284c7"}, {"role": "REPLY", "text": "...", "color": "#16a34a"}, {"role": "PRACTICE", "text": "Say it out loud!", "color": "#f59e0b"}].
 - Slide 6 MUST be "DISTRIBUTED CRAFT" with archetype "outro_summary".
 """
+    elif is_paper_sketch:
+        blueprint_instructions = """
+Follow the Whiteboard / Paper-Drawn Ink Sketch Explainer format:
+- Visual world: aged warm cream parchment paper with hand-drawn black fountain-pen & charcoal ink sketches, period/concept illustrations, map arrows, and clear inked annotations (NO dark cyber/server obsidian styling!).
+- Tailor every scene specifically to the user's topic (e.g. for history like Battle of Buxar 1764: context/background, opposing commanders & alliances, chronological phases, turning point, treaties/impact).
+- Pick fitting archetypes from: comparison_split | cluster_hub | concept_pill_flow | stacked_anatomy | roadmap | outro_summary.
+- Final slide MUST be "DISTRIBUTED CRAFT" with archetype "outro_summary".
+"""
     elif use_blueprint:
         blueprint_instructions = """
 Follow the 8-Slide Obsidian Glass Tech Blueprint strictly:
@@ -700,8 +914,18 @@ Follow the 8-Slide Obsidian Glass Tech Blueprint strictly:
 - Slide 8: "DISTRIBUTED CRAFT" | archetype "outro_summary" | narration ends with "Subscribe to Distributed Craft for more backend deep dives."
 """
 
-    prompt = f"""Create a production-grade {'animated character reel' if is_animated_reel else 'visual explainer'} script for "{req.topic}" (context: "{req.context}", focus angle: "{req.gap_angle}").{source_block}
+    lang_instructions = (
+        "SCRIPT LANGUAGE REQUIREMENT — HINDI (हिंदी):\n"
+        "- Write every scene's 'narration', plus 'youtube_title', 'youtube_description', and 'instagram_caption', in natural, engaging conversational Hindi (Devanagari script, e.g. बक्सर का युद्ध 1764, मीर कासिम, हेक्टर मुनरो).\n"
+        "- Keep 'visual_prompt' in detailed English (so AI video / Wan 2.2 / diagram renderers understand exact visual style cleanly).\n"
+        "- Keep 'scene_title' and diagram 'key_points'/'nodes' concise (2-5 words; Devanagari or clean English labels work)."
+        if eff_lang == "hi"
+        else "SCRIPT LANGUAGE REQUIREMENT — ENGLISH:\n- Write every scene's 'narration', 'visual_prompt', 'youtube_title', 'youtube_description', and 'instagram_caption' in clear, crisp English."
+    )
+
+    prompt = f"""Create a production-grade {'animated character reel' if is_animated_reel else ('paper-drawn sketch explainer' if is_paper_sketch else 'visual explainer')} script for "{req.topic}" (context: "{req.context}", focus angle: "{req.gap_angle}").{source_block}
 Target length: {mins} minute(s) = EXACTLY {est_scenes} scenes (beats).
+{lang_instructions}
 {blueprint_instructions}
 {"Each scene MUST specify duration_sec: 5.0 and a rich 5s motion prompt locked to character_bible." if is_animated_reel else "Each scene narration MUST be 18-28 spoken words at natural +0% pace with concrete depth. Pick a fitting archetype from: intro_hero | cluster_hub | roadmap | concept_pill_flow | stacked_anatomy | partition_grid | offset_timeline | comparison_split | outro_summary. Every scene_title MUST be unique and UPPERCASE, keeping card/node labels strictly 3-5 words."}
 
@@ -727,8 +951,10 @@ Return strict JSON:
   ]
 }}"""
     from core.db import emit_step_log
+    set_task_progress(pct=18, done=1, total=4, unit="steps", stage=f"Building {est_scenes}-scene prompt", remaining_label="3 steps left")
     emit_step_log(f"Prepared {est_scenes}-scene prompt structure for '{req.topic}' (mode: {active_story_mode}, template: {active_tpl_id}) — searching/generating content...")
     plan = None
+    set_task_progress(pct=35, done=2, total=4, unit="steps", stage="Generating script & scene prompts", remaining_label="2 steps left")
     raw = call_llm(prompt, json_mode=True, token=x_user_token)
     if raw:
         try:
@@ -738,65 +964,74 @@ Return strict JSON:
             plan = None
 
     if not plan or "scenes" not in plan:
-        if is_animated_reel:
-            emit_step_log("Using verified Animated Character Reel storyboard + Character & Art-Style Bible")
-            plan = _animated_reel_fallback(req.topic, req.context, mins, char_bible_override=req.character_bible)
-        elif is_kids_mode:
-            emit_step_log("Using verified 6-Slide Kids Learning Studio storyboard")
-            plan = _kids_learning_fallback(req.topic, req.context, mins)
-        elif use_blueprint:
-            emit_step_log("Using verified 8-Slide Obsidian Glass Blueprint storyboard fallback")
-            plan = _obsidian_blueprint_fallback(req.topic, req.context, mins)
-        else:
-            emit_step_log("Using verified deterministic system-design storyboard beats fallback")
-            beats = [
-                ("The Scaling Bottleneck", "Single-node limits vs distributed demand",
-                 f"A single node for {req.topic} quickly hits CPU and memory limits under heavy traffic, creating a bottleneck and single point of failure.",
-                 "0-3s: Camera pushes in on a glowing cyan 3D glass server cube labeled 'SINGLE NODE' pulsing red at 98% CPU. 3-7s: Request packets pile up and turn amber as latency spikes. 7-10s: Camera pulls back revealing 3 empty dark-obsidian slots."),
-                ("Zero-Proxy Smart Routing", "Direct client-to-node routing in one hop",
-                 f"Instead of a central proxy, smart clients cache the cluster map locally and route ninety-nine percent of requests straight to the right node.",
-                 "0-3s: A 'SMART CLIENT' cube appears on the left linked by cyan beams to 3 emerald nodes. 3-7s: Packets shoot directly in 1 hop past a crossed-out 'PROXY' box. 7-10s: Routing table icon locks onto the client."),
-                ("Deterministic Partitioning", "Hash-based placement across shards",
-                 f"Every key passes through a fast hash function so data lands deterministically on its assigned shard, keeping throughput predictable at scale.",
-                 "0-3s: A 3D beam enters a glowing prism labeled 'HASH(KEY) MOD N'. 3-7s: Colored packets split cleanly into three 3D glass buckets ('SHARD 1', 'SHARD 2', 'SHARD 3'). 7-10s: Co-located packets pulse inside Shard 1."),
-                ("Replication & Quorum", "Heartbeats and majority failure confirmation",
-                 f"Primaries stream updates to replicas while exchanging millisecond heartbeats, so a majority quorum quickly confirms any crashed node.",
-                 "0-3s: Three Primary cubes link to Replica cubes via emerald streams. 3-7s: Cyan 'PING/PONG' pulses cross the mesh. 7-10s: Primary 1 dims red with 'TIMEOUT' while Primaries 2 and 3 glow 'QUORUM 2/3'."),
-                ("Failover & Guardrails", "Replica promotion and write protection",
-                 f"Once quorum agrees, the replica promotes to primary, clients refresh their map, and write guardrails reduce stale split-brain writes.",
-                 "0-3s: Red X locks on Primary 1 while Replica 1 rises and turns emerald 'NEW PRIMARY'. 3-7s: Routing beams redirect cleanly inside a green shield ring. 7-10s: Traffic stabilizes with zero dropped flows."),
-                ("Production Summary", "High throughput with resilient failover",
-                 f"That is how {req.topic} scales cleanly: deterministic shards, single-hop routing, gossip heartbeats, and quorum failover. Subscribe to Distributed Craft for more backend deep dives.",
-                 "0-3s: Wide 3D orbit around the healthy glowing cluster. 3-7s: Floating badges light up: 'SHARDS', '1-HOP', 'QUORUM', 'GUARDRAILS'. 7-10s: Clean hold on the glowing 3D topology."),
-            ]
-            scenes = []
-            for i in range(est_scenes):
-                b_title, b_sub, b_nar, b_vis = beats[i % len(beats)]
-                full_prompt = (
-                    f"Create a 10-second 16:9 3D isometric technical explainer animation on a deep dark obsidian (#07080c) "
-                    f"background with subtle perspective grid, glowing cyan (#66fcf1) and emerald (#10b981) 3D glass server nodes, "
-                    f"and crisp sans-serif labels. No logos or watermarks.\n"
-                    f"Scene {i+1} — {b_title} ({req.topic}):\n"
-                    f"{b_vis}\n"
-                    f"Voiceover (10s): \"{b_nar}\""
-                )
-                scenes.append({
-                    "id": i + 1,
-                    "clip": f"{i + 1}.mp4",
-                    "scene_title": b_title,
-                    "key_points": [b_sub, f"10s beat • {req.topic}"],
-                    "narration": b_nar,
-                    "visual_prompt": full_prompt,
-                })
-            plan = {
-                "header_title": req.topic.upper()[:24],
-                "header_badge": f"{req.context.upper()}  •  {mins}M DEEP DIVE",
-                "youtube_title": f"{req.topic} — Visual Breakdown ({mins} Min)",
-                "youtube_description": f"Visual breakdown of {req.topic}.\n\n#SystemDesign #DistributedSystems",
-                "youtube_tags": f"{req.topic.lower()}, {req.context.lower()}, architecture",
-                "instagram_caption": f"{req.topic} explained visually ⚡\n\nFollow @distributedcraft!",
-                "scenes": scenes,
-            }
+        if grounded_notes and len(grounded_notes) >= 25:
+            pasted_plan = _story_notes_to_plan(req.topic, req.context, grounded_notes, mins, active_story_mode, eff_lang)
+            if pasted_plan:
+                emit_step_log(f"Built {len(pasted_plan['scenes'])}-scene storyboard directly from your pasted story")
+                plan = pasted_plan
+        if not plan or "scenes" not in plan:
+            if is_animated_reel:
+                emit_step_log("Using verified Animated Character Reel storyboard + Character & Art-Style Bible")
+                plan = _animated_reel_fallback(req.topic, req.context, mins, char_bible_override=req.character_bible)
+            elif is_kids_mode:
+                emit_step_log("Using verified 6-Slide Kids Learning Studio storyboard")
+                plan = _kids_learning_fallback(req.topic, req.context, mins)
+            elif is_paper_sketch:
+                emit_step_log(f"Using verified Paper-Drawn Sketch storyboard ({eff_lang.upper()})")
+                plan = _paper_sketch_fallback(req.topic, req.context, mins, language=eff_lang)
+            elif use_blueprint:
+                emit_step_log("Using verified 8-Slide Obsidian Glass Blueprint storyboard fallback")
+                plan = _obsidian_blueprint_fallback(req.topic, req.context, mins)
+            else:
+                emit_step_log("Using verified deterministic system-design storyboard beats fallback")
+                beats = [
+                    ("The Scaling Bottleneck", "Single-node limits vs distributed demand",
+                     f"A single node for {req.topic} quickly hits CPU and memory limits under heavy traffic, creating a bottleneck and single point of failure.",
+                     "0-3s: Camera pushes in on a glowing cyan 3D glass server cube labeled 'SINGLE NODE' pulsing red at 98% CPU. 3-7s: Request packets pile up and turn amber as latency spikes. 7-10s: Camera pulls back revealing 3 empty dark-obsidian slots."),
+                    ("Zero-Proxy Smart Routing", "Direct client-to-node routing in one hop",
+                     f"Instead of a central proxy, smart clients cache the cluster map locally and route ninety-nine percent of requests straight to the right node.",
+                     "0-3s: A 'SMART CLIENT' cube appears on the left linked by cyan beams to 3 emerald nodes. 3-7s: Packets shoot directly in 1 hop past a crossed-out 'PROXY' box. 7-10s: Routing table icon locks onto the client."),
+                    ("Deterministic Partitioning", "Hash-based placement across shards",
+                     f"Every key passes through a fast hash function so data lands deterministically on its assigned shard, keeping throughput predictable at scale.",
+                     "0-3s: A 3D beam enters a glowing prism labeled 'HASH(KEY) MOD N'. 3-7s: Colored packets split cleanly into three 3D glass buckets ('SHARD 1', 'SHARD 2', 'SHARD 3'). 7-10s: Co-located packets pulse inside Shard 1."),
+                    ("Replication & Quorum", "Heartbeats and majority failure confirmation",
+                     f"Primaries stream updates to replicas while exchanging millisecond heartbeats, so a majority quorum quickly confirms any crashed node.",
+                     "0-3s: Three Primary cubes link to Replica cubes via emerald streams. 3-7s: Cyan 'PING/PONG' pulses cross the mesh. 7-10s: Primary 1 dims red with 'TIMEOUT' while Primaries 2 and 3 glow 'QUORUM 2/3'."),
+                    ("Failover & Guardrails", "Replica promotion and write protection",
+                     f"Once quorum agrees, the replica promotes to primary, clients refresh their map, and write guardrails reduce stale split-brain writes.",
+                     "0-3s: Red X locks on Primary 1 while Replica 1 rises and turns emerald 'NEW PRIMARY'. 3-7s: Routing beams redirect cleanly inside a green shield ring. 7-10s: Traffic stabilizes with zero dropped flows."),
+                    ("Production Summary", "High throughput with resilient failover",
+                     f"That is how {req.topic} scales cleanly: deterministic shards, single-hop routing, gossip heartbeats, and quorum failover. Subscribe to Distributed Craft for more backend deep dives.",
+                     "0-3s: Wide 3D orbit around the healthy glowing cluster. 3-7s: Floating badges light up: 'SHARDS', '1-HOP', 'QUORUM', 'GUARDRAILS'. 7-10s: Clean hold on the glowing 3D topology."),
+                ]
+                scenes = []
+                for i in range(est_scenes):
+                    b_title, b_sub, b_nar, b_vis = beats[i % len(beats)]
+                    full_prompt = (
+                        f"Create a 10-second 16:9 3D isometric technical explainer animation on a deep dark obsidian (#07080c) "
+                        f"background with subtle perspective grid, glowing cyan (#66fcf1) and emerald (#10b981) 3D glass server nodes, "
+                        f"and crisp sans-serif labels. No logos or watermarks.\n"
+                        f"Scene {i+1} — {b_title} ({req.topic}):\n"
+                        f"{b_vis}\n"
+                        f"Voiceover (10s): \"{b_nar}\""
+                    )
+                    scenes.append({
+                        "id": i + 1,
+                        "clip": f"{i + 1}.mp4",
+                        "scene_title": b_title,
+                        "key_points": [b_sub, f"10s beat • {req.topic}"],
+                        "narration": b_nar,
+                        "visual_prompt": full_prompt,
+                    })
+                plan = {
+                    "header_title": req.topic.upper()[:24],
+                    "header_badge": f"{req.context.upper()}  •  {mins}M DEEP DIVE",
+                    "youtube_title": f"{req.topic} — Visual Breakdown ({mins} Min)",
+                    "youtube_description": f"Visual breakdown of {req.topic}.\n\n#SystemDesign #DistributedSystems",
+                    "youtube_tags": f"{req.topic.lower()}, {req.context.lower()}, architecture",
+                    "instagram_caption": f"{req.topic} explained visually ⚡\n\nFollow @distributedcraft!",
+                    "scenes": scenes,
+                }
 
     from engines.scene_schema import cap_label_words, _dedupe_labels
 
@@ -834,30 +1069,58 @@ Return strict JSON:
             last_sc["archetype"] = "outro_summary"
             last_sc["scene_title"] = "DISTRIBUTED CRAFT"
 
+    cp = get_channel_project(x_user_token, int(req.channel_project_id)) if getattr(req, "channel_project_id", None) else None
+    cp_defs = (cp or {}).get("defaults") or {}
+    eff_engine = req.engine or cp_defs.get("engine") or plan.get("renderEngine") or "hyperframes"
+    eff_aspect = req.aspect_ratio or cp_defs.get("aspect_ratio") or plan.get("aspectRatio") or "16:9"
+    eff_fov = req.camera_fov or cp_defs.get("camera_fov") or ""
+    raw_req_voice = (req.voice or cp_defs.get("voice") or "").strip()
+    if eff_lang == "hi" and (not raw_req_voice or raw_req_voice.startswith("en-")):
+        eff_voice = "hi-IN-SwaraNeural"
+    else:
+        eff_voice = raw_req_voice or plan.get("voice") or "en-US-AndrewNeural"
+    eff_vstyle = req.voice_style or req.gap_angle or cp_defs.get("default_hook") or ""
+
+    plan["language"] = eff_lang
     plan["story_mode"] = active_story_mode
     plan["template_id"] = active_tpl_id
+    plan["renderEngine"] = eff_engine
+    plan["aspectRatio"] = eff_aspect
+    plan["camera_fov"] = eff_fov
+    plan["voice"] = eff_voice
+    plan["voice_style"] = eff_vstyle
     if is_animated_reel:
         plan["character_bible"] = dict(req.character_bible or plan.get("character_bible") or {})
         plan["audio_mode"] = plan.get("audio_mode") or "music_only"
         plan["visual_style"] = "animated_character_reel"
+    elif is_paper_sketch:
+        plan["visual_style"] = "paper_sketch_2d"
     else:
         plan["visual_style"] = "kids_learning_2d" if is_kids_mode else (plan.get("visual_style") or "obsidian_2d_glass")
     plan["brand_watermark"] = ""
     plan["ambient_sfx"] = True
     plan["reveal_sfx"] = True
     plan["outro_cta"] = (
-        "Great Job! Subscribe to Distributed Craft for More Lessons!"
-        if is_kids_mode
-        else "Subscribe to Distributed Craft for more backend deep dives."
+        "ऐसे ही और वीडियो के लिए Distributed Craft को Subscribe करें।"
+        if eff_lang == "hi"
+        else (
+            "Great Job! Subscribe to Distributed Craft for More Lessons!"
+            if is_kids_mode
+            else "Subscribe to Distributed Craft for more backend deep dives."
+        )
     )
     plan["slug"] = slug
     plan["topic"] = req.topic
     plan["context"] = req.context
     plan["target_minutes"] = mins
+    if grounded_notes:
+        plan["source_notes"] = grounded_notes
     full_script = "\n\n".join(s.get("narration", "") for s in plan["scenes"])
+    set_task_progress(pct=82, done=3, total=4, unit="steps", stage="Checking retention score & saving", remaining_label="1 step left")
     plan["retention"] = simulate_retention_logic(req.topic, full_script, "YouTube", token=x_user_token)
     with open(os.path.join(pdir, "plan.json"), "w") as f:
         json.dump(plan, f, indent=2)
+    set_task_progress(pct=100, done=4, total=4, unit="steps", stage="Script ready", remaining_label="Done")
     log_activity(x_user_token, "module3_script", "generate_script", topic_or_context=req.topic, slug=slug, payload=plan)
     upsert_project_state(
         x_user_token,
@@ -868,4 +1131,21 @@ Return strict JSON:
         last_action="script_ready",
         meta={"scene_count": len(plan["scenes"]), "retention_score": plan["retention"].get("overall_retention_score")},
     )
+    if getattr(req, "channel_project_id", None):
+        link_video_to_channel_project(
+            x_user_token,
+            int(req.channel_project_id),
+            slug,
+            title=req.topic,
+            engine=eff_engine,
+            settings={
+                "aspect_ratio": eff_aspect,
+                "engine": eff_engine,
+                "template_id": active_tpl_id,
+                "camera_fov": eff_fov,
+                "story_mode": active_story_mode,
+                "voice": eff_voice,
+                "voice_style": eff_vstyle,
+            },
+        )
     return plan

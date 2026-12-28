@@ -1,14 +1,18 @@
 """Simple token entry, user activity history, PostgreSQL project states, and Dashboard endpoints."""
 import json
 import os
+import re
+import shutil
 from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel
 
-from core.config import BASE_DIR, PROJECTS_DIR, SIMPLE_VIDEOS_DIR, ffprobe_duration
+from core.cancel_registry import cancel_task
+from core.config import BASE_DIR, PROJECTS_DIR, SIMPLE_VIDEOS_DIR, ffprobe_duration, load_history, save_history
 from core.db import (
+    delete_project_data,
     get_activities,
     get_activity_by_id,
     get_or_create_user,
@@ -38,6 +42,11 @@ class SaveScriptReq(BaseModel):
     topic: str = ""
     context: str = ""
     scenes: list
+
+
+class DiscardProjectReq(BaseModel):
+    slug: str = ""
+    video_url: str = ""
 
 
 def _build_project_snapshot(slug: str, fallback_plan: Optional[dict] = None) -> Optional[dict]:
@@ -134,18 +143,47 @@ def _build_project_snapshot(slug: str, fallback_plan: Optional[dict] = None) -> 
                 if os.path.exists(os.path.join(pdir, prev_f)):
                     engine_renders.append({"engine": eng, "aspectRatio": ar, "kind": "preview", "url": f"/projects/{slug}/{prev_f}"})
 
+    raw_eng = str(plan.get("renderEngine") or plan.get("clips_engine") or "hyperframes").strip().lower()
+    if raw_eng in ("threejs_3d", "three_webgl", "threejs", "webgl", "html", ""):
+        norm_eng = "hyperframes"
+    else:
+        norm_eng = raw_eng
+
+    inferred_mode = str(plan.get("story_mode") or "").strip().lower()
+    if not inferred_mode:
+        tid = str(plan.get("template_id") or "").strip().lower()
+        if tid in ("paper_drawn_sketch", "instant_video_sketch_studio") or plan.get("visual_style") == "paper_sketch_2d":
+            inferred_mode = "paper_sketch"
+        elif tid == "kids_learning_math_abc" or plan.get("visual_style") == "kids_learning_2d":
+            inferred_mode = "kids_learning"
+        elif tid == "animated_character_reel" or plan.get("visual_style") == "animated_character_reel":
+            inferred_mode = "animated_reel"
+        else:
+            inferred_mode = "tech"
+
+    inferred_lang = str(plan.get("language") or "").strip().lower()
+    if not inferred_lang:
+        v_str = str(plan.get("voice") or "").lower()
+        has_devanagari = any("\u0900" <= ch <= "\u097f" for sc in scenes for ch in str(sc.get("narration") or ""))
+        inferred_lang = "hi" if (v_str.startswith("hi") or has_devanagari) else "en"
+    else:
+        inferred_lang = "hi" if inferred_lang.startswith("hi") else "en"
+
     return {
         "slug": slug,
         "topic": plan.get("topic") or slug.replace("_", " ").title(),
         "context": plan.get("context") or "",
         "scene_count": len(scenes),
-        "voice": plan.get("voice") or "",
+        "target_minutes": int(plan.get("target_minutes") or 2),
+        "story_mode": inferred_mode,
+        "language": inferred_lang,
+        "voice": plan.get("voice") or ("hi-IN-SwaraNeural" if inferred_lang == "hi" else "en-US-AndrewNeural"),
         "voiceover_count": len(voice_segs),
         "has_voiceover": len(voice_segs) > 0,
         "clips_count": len(existing_clips),
         "clips": clip_items,
         "scenes_generated": len(scenes) > 0 and len(existing_clips) >= len(scenes),
-        "render_engine": plan.get("renderEngine") or "hyperframes",
+        "render_engine": norm_eng,
         "clips_engine": plan.get("clips_engine") or "",
         "clips_aspect": plan.get("clips_aspect") or "",
         "aspect_ratio": plan.get("aspectRatio") or "16:9",
@@ -267,6 +305,92 @@ def update_project_state(req: ProjectStateReq, x_user_token: Optional[str] = Hea
     )
     log_activity(x_user_token, "dashboard", f"state_{req.status}", topic_or_context=req.title or req.slug, slug=req.slug, payload=row)
     return {"ok": True, "state": row}
+
+
+def _extract_slug_from_video_url(video_url: str) -> str:
+    clean_u = (video_url or "").split("?", 1)[0].split("#", 1)[0].strip()
+    for prefix in ("/projects/", "/simple-videos/", "/outputs/"):
+        if clean_u.startswith(prefix):
+            rest = clean_u[len(prefix):].lstrip("/")
+            if rest:
+                return rest.split("/", 1)[0]
+    return ""
+
+
+def _discard_project_impl(tok: str, slug: str = "", video_url: str = "") -> dict:
+    clean_slug = (slug or "").strip() or _extract_slug_from_video_url(video_url)
+    if not clean_slug or not re.fullmatch(r"[A-Za-z0-9._-]+", clean_slug) or clean_slug in (".", ".."):
+        raise HTTPException(400, "Valid project slug or local video URL is required to discard.")
+
+    # Single-file utility outputs (e.g. /projects/tools_output/foo.mp4) remove only that file
+    if clean_slug == "tools_output" and video_url:
+        clean_u = video_url.split("?", 1)[0].split("#", 1)[0].strip()
+        fname = os.path.basename(clean_u)
+        fpath = os.path.join(PROJECTS_DIR, "tools_output", fname)
+        removed_files = []
+        if fname and os.path.isfile(fpath):
+            os.remove(fpath)
+            removed_files.append(fname)
+        return {
+            "ok": True,
+            "slug": clean_slug,
+            "mode": "single_file",
+            "deleted_dirs": [],
+            "deleted_files": removed_files,
+            "deleted_templates": [],
+            "deleted_db": {"project_states": 0, "activities": 0, "automation_jobs": 0},
+        }
+
+    # Cancel any running/queued jobs tied to this slug first
+    for j in list_automation_jobs(tok, limit=50):
+        res_slug = (j.get("result") or {}).get("slug") if isinstance(j.get("result"), dict) else ""
+        if (j.get("slug") == clean_slug or res_slug == clean_slug) and j.get("status") in ("queued", "running"):
+            cancel_task(f"job:{j['id']}")
+
+    deleted_dirs = []
+    for root in (PROJECTS_DIR, SIMPLE_VIDEOS_DIR, os.path.join(BASE_DIR, "output")):
+        target_dir = os.path.join(root, clean_slug)
+        if os.path.isdir(target_dir):
+            shutil.rmtree(target_dir, ignore_errors=True)
+            deleted_dirs.append(target_dir)
+
+    from modules.module_templates import delete_templates_for_slug
+    from modules.module_simple_video import remove_simple_runs_for_slug
+
+    deleted_templates = delete_templates_for_slug(clean_slug)
+    deleted_simple_runs = remove_simple_runs_for_slug(clean_slug)
+
+    # Prune approved export history
+    hist = load_history()
+    if hist:
+        new_hist = [h for h in hist if (h.get("slug") or "") != clean_slug]
+        if len(new_hist) != len(hist):
+            save_history(new_hist)
+
+    deleted_db = delete_project_data(tok, clean_slug)
+    return {
+        "ok": True,
+        "slug": clean_slug,
+        "mode": "project_cascade",
+        "deleted_dirs": deleted_dirs,
+        "deleted_templates": deleted_templates,
+        "deleted_simple_runs": deleted_simple_runs,
+        "deleted_db": deleted_db,
+    }
+
+
+@router.post("/api/projects/discard")
+def discard_project(req: DiscardProjectReq, x_user_token: Optional[str] = Header(default="default")):
+    """Permanently discard a generated video/project along with its frames, clips, audio, templates, jobs & DB states."""
+    tok = (x_user_token or "default").strip() or "default"
+    return _discard_project_impl(tok, slug=req.slug, video_url=req.video_url)
+
+
+@router.delete("/api/projects/{slug}")
+def delete_project_by_slug(slug: str, x_user_token: Optional[str] = Header(default="default")):
+    """REST alias to discard a project and all associated data by slug."""
+    tok = (x_user_token or "default").strip() or "default"
+    return _discard_project_impl(tok, slug=slug)
 
 
 @router.get("/api/activities")
@@ -898,6 +1022,11 @@ def get_my_data(x_user_token: Optional[str] = Header(default="default")):
     # 5. Background Pipeline Jobs
     pipeline_jobs = list_automation_jobs(tok, limit=40)
 
+    # 5b. User-created Series / Channel Projects (System Design Series, Kids Content, etc.)
+    from core.db import list_channel_projects
+    from modules.module_projects import _hydrate_projects
+    my_projects, _ = _hydrate_projects(tok, list_channel_projects(tok))
+
     # 6. Full Activity Timeline ("Anything I have done")
     activities = [
         {
@@ -916,6 +1045,7 @@ def get_my_data(x_user_token: Optional[str] = Header(default="default")):
         "counts": {
             "searches": len(searches),
             "selected_gaps": len(selected_gaps),
+            "my_projects": len(my_projects),
             "used_projects": len(used_projects),
             "live_videos": len(live_videos),
             "generated_videos": len(generated_videos),
@@ -925,6 +1055,7 @@ def get_my_data(x_user_token: Optional[str] = Header(default="default")):
         },
         "searches": searches,
         "selected_gaps": selected_gaps,
+        "my_projects": my_projects,
         "used_projects": used_projects,
         "live_videos": live_videos,
         "generated_videos": generated_videos,

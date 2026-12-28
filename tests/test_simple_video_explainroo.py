@@ -40,7 +40,16 @@ class TestSimpleVideoExplainroo(unittest.TestCase):
         self.assertEqual(hist.status_code, 200)
         hdata = hist.json()
         self.assertIsInstance(hdata.get("items"), list)
-        self.assertGreaterEqual(len(hdata.get("samples") or []), 1)
+        self.assertLessEqual(len(hdata.get("items") or []), 3)
+        self.assertLessEqual(len(hdata.get("samples") or []), 3)
+        for sp in (hdata.get("samples") or []):
+            self.assertTrue(sp.get("rendered"))
+            self.assertTrue(sp.get("video_url"))
+
+        with patch("core.llm.call_llm", return_value=None):
+            sug = client.post("/api/simple-video/suggest-angle", headers=h, json={"topic": "Consistent Hashing"})
+        self.assertEqual(sug.status_code, 200, sug.text)
+        self.assertEqual(len(sug.json()["suggestions"]), 3)
 
     def test_multi_scene_author_and_preview_script(self):
         with patch("engines.explainroo.author.call_llm", return_value=None):

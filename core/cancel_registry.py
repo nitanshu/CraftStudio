@@ -15,6 +15,7 @@ router = APIRouter(tags=["tasks"])
 _LOCK = threading.Lock()
 _EVENTS: dict[str, threading.Event] = {}
 _PROCS: dict[str, list[subprocess.Popen]] = {}
+_PROGRESS: dict[str, dict] = {}
 _CTX = threading.local()
 
 
@@ -38,7 +39,78 @@ def register_task(task_key: str) -> threading.Event:
         ev = threading.Event()
         _EVENTS[task_key] = ev
         _PROCS.setdefault(task_key, [])
+        _PROGRESS[task_key] = {
+            "pct": 0,
+            "done": 0,
+            "total": 0,
+            "unit": "",
+            "stage": "Starting...",
+            "remaining_label": "Starting...",
+            "eta_sec": None,
+            "started_at": time.monotonic(),
+        }
         return ev
+
+
+def set_task_progress(
+    *,
+    pct: Optional[int] = None,
+    done: Optional[int] = None,
+    total: Optional[int] = None,
+    unit: str = "",
+    stage: str = "",
+    remaining_label: str = "",
+    task_key: Optional[str] = None,
+) -> None:
+    """Update live percentage & remaining-work progress for the current Studio task."""
+    key = task_key or get_current_task()
+    if not key:
+        return
+    now = time.monotonic()
+    with _LOCK:
+        cur = _PROGRESS.setdefault(
+            key,
+            {"pct": 0, "done": 0, "total": 0, "unit": "", "stage": "", "remaining_label": "", "eta_sec": None, "started_at": now},
+        )
+        if total is not None:
+            cur["total"] = max(0, int(total))
+        if done is not None:
+            cur["done"] = max(0, int(done))
+        if unit:
+            cur["unit"] = unit
+        if stage:
+            cur["stage"] = stage
+        if pct is not None:
+            cur["pct"] = max(0, min(100, int(pct)))
+        elif cur["total"] > 0:
+            cur["pct"] = max(0, min(100, int(round((cur["done"] / cur["total"]) * 100))))
+
+        eta_sec = None
+        if cur["total"] > 0 and cur["done"] > 0 and cur["done"] < cur["total"]:
+            elapsed = max(0.2, now - float(cur.get("started_at") or now))
+            rate = elapsed / cur["done"]
+            eta_sec = max(1, int(round(rate * (cur["total"] - cur["done"]))))
+        cur["eta_sec"] = eta_sec
+
+        if remaining_label:
+            cur["remaining_label"] = remaining_label
+        elif cur["total"] > 0:
+            left = max(0, cur["total"] - cur["done"])
+            u_txt = f" {cur['unit']}" if cur["unit"] else ""
+            eta_txt = f" (~{eta_sec}s left)" if eta_sec is not None else ""
+            cur["remaining_label"] = f"{left}{u_txt} left{eta_txt}" if left > 0 else "Finishing..."
+        else:
+            pct_left = max(0, 100 - cur["pct"])
+            cur["remaining_label"] = f"{pct_left}% remaining"
+
+
+def get_task_progress(task_key: str) -> dict:
+    with _LOCK:
+        cur = _PROGRESS.get(task_key)
+        active = task_key in _EVENTS
+        if not cur:
+            return {"active": active, "pct": 0, "done": 0, "total": 0, "unit": "", "stage": "", "remaining_label": "", "eta_sec": None}
+        return {"active": active, **{k: v for k, v in cur.items() if k != "started_at"}}
 
 
 def clear_task(task_key: Optional[str]) -> None:
@@ -48,6 +120,7 @@ def clear_task(task_key: Optional[str]) -> None:
     with _LOCK:
         _EVENTS.pop(task_key, None)
         _PROCS.pop(task_key, None)
+        _PROGRESS.pop(task_key, None)
 
 
 def is_cancelled(task_key: Optional[str] = None) -> bool:
@@ -246,3 +319,17 @@ def cancel_active_task(
         return {"ok": True, **res}
     cancelled = cancel_token_tasks(tok, prefix=(req.scope if req else ""))
     return {"ok": True, "cancelled_all": cancelled}
+
+
+@router.get("/api/tasks/progress")
+def task_progress_status(
+    task_id: str = "",
+    x_user_token: Optional[str] = Header(default="default"),
+    x_task_id: Optional[str] = Header(default=""),
+):
+    """Return live completion percentage and remaining work for an active Studio task."""
+    tok = (x_user_token or "default").strip() or "default"
+    tid = (task_id or x_task_id or "").strip()
+    if not tid:
+        return {"active": False, "pct": 0, "done": 0, "total": 0, "unit": "", "stage": "", "remaining_label": "", "eta_sec": None}
+    return get_task_progress(f"task:{tok}:{tid}")

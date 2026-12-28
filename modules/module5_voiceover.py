@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
-from core.cancel_registry import TaskCancelledError, raise_if_cancelled, run_cancellable, task_scope
+from core.cancel_registry import TaskCancelledError, raise_if_cancelled, run_cancellable, set_task_progress, task_scope
 from core.config import DATA_DIR, EDGE_TTS, PROJECTS_DIR, ffprobe_duration, synthesize_edge_tts
 from core.db import emit_step_log, log_activity, upsert_project_state
 from core.schemas import VoiceReq
@@ -93,6 +93,13 @@ def _run_module5_voiceover(req: VoiceReq, x_user_token: Optional[str] = None):
     total_sc = len(req.scenes)
     for idx, sc in enumerate(req.scenes):
         raise_if_cancelled()
+        set_task_progress(
+            pct=max(5, int((idx / max(1, total_sc)) * 84)),
+            done=idx,
+            total=total_sc,
+            unit="voices",
+            stage=f"Synthesizing voice {idx + 1}/{total_sc}",
+        )
         raw_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
         spoken_text = apply_pronunciation_lexicon(sc["narration"], req.lexicon_text)
         emit_step_log(f"Generating voiceover {idx + 1}/{total_sc} ({sc['clip']}) via {req.voice}...")
@@ -127,6 +134,7 @@ def _run_module5_voiceover(req: VoiceReq, x_user_token: Optional[str] = None):
     total_duration = 0.0
     if req.scenes:
         try:
+            set_task_progress(pct=88, done=total_sc, total=total_sc, unit="voices", stage="Mastering audio & timing", remaining_label="Finalizing WAV")
             from engines.hyperframes.adapter import build_master_voiceover_and_timing
 
             timing = build_master_voiceover_and_timing(

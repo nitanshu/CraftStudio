@@ -21,8 +21,15 @@ class ScriptReq(BaseModel):
     source_url: str = ""
     source_notes: str = ""
     template_id: Optional[str] = None
-    story_mode: Optional[str] = None  # auto | tech | kids_learning | animated_reel
+    story_mode: Optional[str] = None  # auto | tech | paper_sketch | kids_learning | animated_reel
+    language: str = "en"  # en | hi
     character_bible: Optional[dict] = None
+    channel_project_id: Optional[int] = None
+    engine: Optional[str] = None
+    aspect_ratio: Optional[str] = None
+    camera_fov: Optional[str] = None
+    voice: Optional[str] = None
+    voice_style: Optional[str] = None
 
 
 class UrlIngestReq(BaseModel):

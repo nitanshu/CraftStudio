@@ -244,30 +244,108 @@ class TestAnimatedReelsAndUi(unittest.TestCase):
             "8 GB VRAM (RTX 3050)",
             "createHubSubNav",
             "libraryHubSubNav",
-            "Explainroo Studio",
+            "Instant Video",
+            "btnSuggestSimpleAngles",
+            "simpleAngleSuggestions",
+            "switchSimpleTab",
+            "simpleTab-create",
+            "simpleTab-source",
+            "simpleTab-tools",
+            "simpleTab-library",
+            "Raw Content, Facts &amp; Key Points (Optional)",
+            "_applySimpleItemSettings",
             "Critic Audit",
             "Prompt Fixer",
             "qaUploadDropzone",
             "btnSendFixToPipeline",
             "sendFixToAutomationPipeline",
             "storyModeSelect",
+            "scriptLangSelect",
+            "scriptEngineSelect",
+            "storyNotesInput",
+            "syncRunScriptButtonState",
+            "_getScriptFormSignature",
+            "Whiteboard / Paper-Drawn Sketch",
+            "Auto-Detect Format",
+            "2D / 3D Animated Story",
+            "hi-IN-SwaraNeural",
             "audioModeSelect",
             "falModelSelect",
             "refImageFile",
             "SEO &amp; Thumbs",
-            'option value="explainroo">Explainroo Studio',
+            'option value="explainroo">Instant Video',
             '{ id: "jobs", label: "Pipeline"',
-            '{ id: "simple", label: "Explainroo Studio"',
+            '{ id: "tools", label: "Tools"',
+            '{ id: "simple", label: "Instant Video"',
+            '{ id: "1", label: "Research & Content Gaps"',
             '{ id: "7", label: "Critic & Prompt Fixer"',
+            "usedGapsSelect",
+            "searches.slice(0, 3)",
+            "dashActiveRunsTitle",
         ):
             self.assertIn(marker, html)
         self.assertNotIn("VRAM (6 GB)", html)
+        self.assertNotIn("Rapid Media Tools", html)
         lib_block = html.split("const LIBRARY_HUB_MODS = [", 1)[1].split("];", 1)[0]
         self.assertNotIn('"jobs"', lib_block)
         nav_block = html.split("const PRIMARY_NAV = [", 1)[1].split("];", 1)[0]
         self.assertNotIn('{ id: "7"', nav_block)
+        self.assertNotIn('"Creator Tools"', nav_block)
         tools_block = html.split("const TOOL_MODS = [", 1)[1].split("];", 1)[0]
+        self.assertIn('{ id: "1", label: "Research & Content Gaps"', tools_block)
         self.assertIn('{ id: "7", label: "Critic & Prompt Fixer"', tools_block)
+        self.assertNotIn("Character Bible + 5s Shots", html)
+        self.assertNotIn("sourceUrlInput", html)
+        self.assertNotIn("btnIngestUrl", html)
+
+    def test_module3_paper_sketch_and_hindi_language(self):
+        slug = "battle_of_buxar_1764"
+        pdir = os.path.join(PROJECTS_DIR, slug)
+        shutil.rmtree(pdir, ignore_errors=True)
+        h = {"X-User-Token": "test_paper_hindi"}
+        try:
+            r = client.post("/api/module3/script", json={
+                "context": "Indian History",
+                "topic": "Battle of Buxar 1764",
+                "target_minutes": 2,
+                "story_mode": "paper_sketch",
+                "language": "hi",
+                "engine": "hyperframes",
+            }, headers=h)
+            self.assertEqual(r.status_code, 200, r.text)
+            plan = r.json()
+            self.assertEqual(plan["story_mode"], "paper_sketch")
+            self.assertEqual(plan["visual_style"], "paper_sketch_2d")
+            self.assertEqual(plan["language"], "hi")
+            self.assertEqual(plan["voice"], "hi-IN-SwaraNeural")
+            self.assertEqual(plan["renderEngine"], "hyperframes")
+            self.assertGreaterEqual(len(plan["scenes"]), 5)
+            self.assertTrue(any("पर" in s["narration"] or "के" in s["narration"] or "है" in s["narration"] for s in plan["scenes"]), plan["scenes"])
+            from engines.scene_schema import plan_to_engine_scene
+            spec = plan_to_engine_scene(plan, aspect_ratio="16:9")
+            self.assertEqual(spec["style"], "paper_sketch_2d")
+
+            # Also verify pasted story text drives scenes cleanly
+            r_pasted = client.post("/api/module3/script", json={
+                "context": "History",
+                "topic": "Battle of Buxar 1764",
+                "target_minutes": 1,
+                "story_mode": "paper_sketch",
+                "language": "en",
+                "source_notes": "Mir Qasim forged an alliance with Shuja-ud-Daula and Shah Alam II. Major Hector Munro led the East India Company forces to victory in 1764. The Treaty of Allahabad granted Diwani rights.",
+            }, headers=h)
+            self.assertEqual(r_pasted.status_code, 200, r_pasted.text)
+            pasted_plan = r_pasted.json()
+            self.assertIn("Hector Munro", " ".join(s["narration"] for s in pasted_plan["scenes"]))
+
+            # Verify /api/projects/{slug}/detail returns restored format, language, engine & target_minutes
+            detail = client.get(f"/api/projects/{slug}/detail", headers=h).json()
+            self.assertEqual(detail["story_mode"], "paper_sketch")
+            self.assertEqual(detail["language"], "en")
+            self.assertEqual(detail["render_engine"], "hyperframes")
+            self.assertEqual(detail["target_minutes"], 1)
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
 
 
 if __name__ == "__main__":

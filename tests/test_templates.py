@@ -57,8 +57,37 @@ class TestVideoTemplates(unittest.TestCase):
 
     def test_ui_exposes_templates_section_and_save_hooks(self):
         html = client.get("/").text
-        for marker in ("view-templates", "templatesGrid", "applyTemplate", "setDefaultTemplate", "saveAnalyzerAsTemplate", "saveActiveProjectAsTemplate", "loadTemplates"):
+        for marker in (
+            "view-templates",
+            "templatesGrid",
+            "templateDetailPanel",
+            "selectTemplateDetails",
+            "applyTemplate",
+            "setDefaultTemplate",
+            "saveAnalyzerAsTemplate",
+            "saveActiveProjectAsTemplate",
+            "loadTemplates",
+            "toggleTemplate10sPreview",
+            "_detectTemplateEngine",
+            "_extractTemplateTopic",
+        ):
             self.assertIn(marker, html)
+        self.assertNotIn("Templates Showcase", html)
+
+    def test_template_technology_and_topic_detection(self):
+        r = client.get("/api/templates")
+        self.assertEqual(r.status_code, 200, r.text)
+        by_id = {t["id"]: t for t in r.json()["templates"]}
+        bp = by_id["obsidian_technical_blueprint"]
+        self.assertEqual(bp["detected_engine"], "hyperframes")
+        self.assertEqual(bp["technology_label"], "HyperFrames 2D")
+        self.assertEqual(bp["source_slug"], "what_is_redis")
+        self.assertTrue(bp["default_topic"])
+
+        iv = by_id["instant_video_sketch_studio"]
+        self.assertEqual(iv["detected_engine"], "explainroo")
+        self.assertEqual(iv["technology_label"], "Instant Video")
+        self.assertTrue(iv["default_topic"])
 
     def test_goto_default_template_generates_8_slide_database_blueprint(self):
         import shutil

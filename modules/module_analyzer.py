@@ -780,9 +780,9 @@ def analyze_uploaded_video(
 
 @router.get("/api/analyzer/history")
 def analyzer_history(x_user_token: Optional[str] = Header(default="default")):
-    acts = get_activities(x_user_token or "default", limit=15, module="module_analyzer")
+    acts = get_activities(x_user_token or "default", limit=3, module="module_analyzer")
     items = []
-    for a in acts:
+    for a in acts[:3]:
         pl = dict(a.get("payload") or {})
         if not pl.get("slug"):
             pl["slug"] = a.get("slug") or ""
