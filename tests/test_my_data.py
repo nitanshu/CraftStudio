@@ -18,6 +18,12 @@ class TestMyDataVault(unittest.TestCase):
         self.assertIn("live_videos", data["counts"])
         self.assertIsInstance(data["generated_videos"], list)
         self.assertIsInstance(data["activities"], list)
+        # When YouTube OAuth is connected, live_videos strictly matches the channel's YouTube videos
+        soc = client.get("/api/social/status", headers={"X-User-Token": "default"}).json()
+        yt = soc.get("youtube") or {}
+        if yt.get("connected") and yt.get("recent_videos"):
+            self.assertEqual(len(data["live_videos"]), len(yt["recent_videos"]))
+            self.assertTrue(all(lv.get("youtube_url") for lv in data["live_videos"]))
         # Ensure real generated videos from output/projects are surfaced cleanly
         self.assertTrue(any("kafka_101_full" in v["filename"] for v in data["generated_videos"]))
 
@@ -26,14 +32,17 @@ class TestMyDataVault(unittest.TestCase):
         for marker in (
             "view-mydata",
             "mydata-sec",
+            "myDataTimeFilterBar",
+            "setMyDataTimeFilter",
+            '_myDataTimeFilter = "24h"',
+            "Today",
+            "Last 24 Hours",
+            "Last 48 Hours",
+            "Last Week",
             "mydataSearchesWrap",
             "mydataProjectsWrap",
-            "mydataLiveWrap",
-            "myDataCountLive",
-            "mydataVideosWrap",
             "mydataAnalyzerWrap",
             "mydataJobsWrap",
-            "mydataActivitiesWrap",
             "dashTemplatesGrid",
             "dashChannelPulseCard",
             "globalSearchInput",
@@ -60,12 +69,23 @@ class TestMyDataVault(unittest.TestCase):
             "globalTaskProgressBar",
         ):
             self.assertIn(marker, html)
+        for removed in (
+            "mydataLiveWrap",
+            "myDataCountLive",
+            "mydataVideosWrap",
+            "myDataCountVideos",
+            "mydataActivitiesWrap",
+            "myDataCountActivities",
+            "My Live Videos →",
+        ):
+            self.assertNotIn(removed, html)
         self.assertNotIn("btnRefreshMyData", html)
         self.assertNotIn("loadChannelProjects(this)", html)
         self.assertNotIn("00:00s elapsed", html)
         self.assertNotIn("Idea Queue", html)
         self.assertIn(">Auto Pipeline<", html)
-        self.assertIn("Professional Editor", html)
+        self.assertIn("Studio Pro", html)
+        self.assertNotIn("Professional Editor", html)
         self.assertIn('value="manual"', html)
 
     def test_discard_project_deletes_video_frames_templates_and_db_records(self):
@@ -142,6 +162,29 @@ class TestMyDataVault(unittest.TestCase):
         for proj in data.get("projects") or []:
             for v in proj.get("video_items") or []:
                 self.assertIn("updated_at", v)
+
+    def test_index_inline_script_has_valid_js_syntax(self):
+        import os
+        import shutil
+        import subprocess
+        import tempfile
+
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node not installed")
+        html = client.get("/").text
+        start = html.index("<script>", html.index("</head>")) + len("<script>")
+        end = html.rindex("</script>")
+        js = html[start:end]
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
+            tf.write(js)
+            tmp_path = tf.name
+        try:
+            proc = subprocess.run([node_bin, "--check", tmp_path], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+        finally:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
 
 
 if __name__ == "__main__":

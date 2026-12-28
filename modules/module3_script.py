@@ -1033,22 +1033,54 @@ Return strict JSON:
                     "scenes": scenes,
                 }
 
-    from engines.scene_schema import cap_label_words, _dedupe_labels
+    from engines.scene_schema import cap_label_words, _dedupe_labels, _derive_scene_title, _is_archetype_or_generic_title
+
+    hook_focus = (req.gap_angle or req.voice_style or req.context or "Visual architecture breakdown").strip()
+    total_scenes_cnt = len(plan.get("scenes") or [])
+    total_est_sec = int(sum(float(s.get("duration_sec") or (5 if is_animated_reel else 10)) for s in (plan.get("scenes") or [])))
+    length_label = f"{mins} min (~{total_est_sec}s • {total_scenes_cnt} scenes)"
 
     seen_headers: set[str] = set()
     for idx, sc in enumerate(plan["scenes"], 1):
         sc["id"] = idx
         sc["clip"] = f"{idx}.mp4"
-        raw_hdr = cap_label_words(sc.get("scene_title") or f"SECTION {idx}", max_words=6).upper() or f"SECTION {idx}"
+        cleaned_kps = _dedupe_labels(
+            [
+                str(k)
+                for k in (sc.get("key_points") or [])
+                if not _is_archetype_or_generic_title(str(k))
+            ],
+            max_items=6,
+            max_words=5,
+        )
+        sc["key_points"] = cleaned_kps
+        raw_hdr = _derive_scene_title(sc.get("scene_title") or "", sc, req.topic, idx - 1)
+        raw_hdr = cap_label_words(raw_hdr, max_words=6).upper() or f"SECTION {idx}"
         if raw_hdr in seen_headers:
             raw_hdr = f"{raw_hdr} ({idx})"
         seen_headers.add(raw_hdr)
         sc["scene_title"] = raw_hdr
-        sc["key_points"] = _dedupe_labels(
-            [str(k) for k in (sc.get("key_points") or [])],
-            max_items=6,
-            max_words=5,
+
+        sc_dur = int(round(float(sc.get("duration_sec") or (5 if is_animated_reel else 10))))
+        raw_vp = str(sc.get("visual_prompt") or f"Visual explainer scene for {raw_hdr}.").strip()
+        if "Hook/Focus:" not in raw_vp or "Length:" not in raw_vp:
+            meta_tag = f"[Topic: {req.topic} | Hook/Focus: {hook_focus} | Length: {sc_dur}s scene / {length_label}]"
+            sc["visual_prompt"] = f"{meta_tag}\n{raw_vp}"
+        else:
+            sc["visual_prompt"] = raw_vp
+
+    desc_body = str(plan.get("youtube_description") or f"Visual breakdown of {req.topic}.").strip()
+    if "Topic:" not in desc_body or "Hook / Focus:" not in desc_body or "Length:" not in desc_body:
+        scene_outline = "\n".join(
+            f"• Scene {s['id']}: {s['scene_title']}"
+            for s in (plan.get("scenes") or [])[:8]
         )
+        meta_header = (
+            f"Topic: {req.topic}\n"
+            f"Hook / Focus: {hook_focus}\n"
+            f"Length: {length_label}"
+        )
+        plan["youtube_description"] = f"{meta_header}\n\n{desc_body}" + (f"\n\n{scene_outline}" if scene_outline and "• " not in desc_body else "")
 
     # Guarantee final scene ends with Distributed Craft Subscribe CTA & single clean end screen
     if plan["scenes"]:
@@ -1112,6 +1144,8 @@ Return strict JSON:
     plan["slug"] = slug
     plan["topic"] = req.topic
     plan["context"] = req.context
+    plan["hook_focus"] = hook_focus
+    plan["length_label"] = length_label
     plan["target_minutes"] = mins
     if grounded_notes:
         plan["source_notes"] = grounded_notes

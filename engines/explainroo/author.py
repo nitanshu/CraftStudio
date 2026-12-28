@@ -531,14 +531,27 @@ def _compile_scene(sc: dict, idx: int, sc_id: str, title: str, total_scenes: int
     return md, js
 
 
-def _compile_storyboard(sb: dict, topic: str) -> tuple[str, str]:
+def _compile_storyboard(
+    sb: dict,
+    topic: str,
+    angle: str = "",
+    target_seconds: int = 60,
+) -> tuple[str, str]:
     """Compile validated Explainroo storyboard JSON into multi-diagram script.md and scenes.js."""
     title = str(sb.get("title") or topic or "Explainer").strip()
     raw_scenes = sb.get("scenes") or []
     if not raw_scenes:
         raise ValueError("Storyboard must include scenes")
 
-    md_sections = [f"# {title}", ""]
+    dur = max(30, min(300, int(target_seconds or 60)))
+    hook_focus = (angle or "Visual first-principles breakdown").strip()
+    per_sec = max(6, round(dur / max(1, len(raw_scenes))))
+
+    md_sections = [
+        f"# {title}",
+        f"<!-- Topic: {topic or title} | Hook / Focus: {hook_focus} | Length: ~{dur}s ({len(raw_scenes)} scenes) -->",
+        "",
+    ]
     js_methods = []
     used_ids: set[str] = set()
 
@@ -552,7 +565,14 @@ def _compile_storyboard(sb: dict, topic: str) -> tuple[str, str]:
         used_ids.add(sc_id)
 
         md_part, js_part = _compile_scene(sc, idx, sc_id, title, len(raw_scenes))
-        md_sections.append(md_part)
+        head_clean = re.sub(r"[*]+", "", str(sc.get("heading") or sc.get("title") or title)).strip()
+        kind = str(sc.get("kind") or "diagram").strip()
+        note_line = (
+            f"> Scene Prompt [Topic: {topic or title} | Hook/Focus: {hook_focus} | "
+            f"Length: ~{per_sec}s beat / ~{dur}s total | Diagram: {kind}]: {head_clean}"
+        )
+        hdr_line, _, body_line = md_part.partition("\n")
+        md_sections.append(f"{hdr_line}\n{note_line}\n{body_line}")
         md_sections.append("")
         js_methods.append(js_part)
 
@@ -562,18 +582,211 @@ def _compile_storyboard(sb: dict, topic: str) -> tuple[str, str]:
     return script_md, scenes_js
 
 
-def _fallback_storyboard(topic: str, content: str = "", target_seconds: int = 60, language: str = "en") -> dict:
-    """Create a rich, grounded 7-scene multi-diagram Explainroo storyboard (English or Hindi)."""
+_WEAK_BOX_WORDS = {
+    "high", "low", "many", "few", "simple", "good", "bad", "more", "less",
+    "yes", "no", "fast", "slow", "old", "new", "item", "node", "thing",
+    "queries", "data", "step", "part", "intro", "overview", "conclusion",
+}
+
+
+def _storyboard_has_weak_labels(sb: dict) -> bool:
+    """Reject LLM storyboards filled with single-word generic adjectives or mirrored left/right filler."""
+    scenes = sb.get("scenes") or []
+    weak_hits = 0
+    total_labels = 0
+    for sc in scenes:
+        if not isinstance(sc, dict):
+            continue
+        left_lbls = []
+        for it in (sc.get("left") or []):
+            txt = str(it.get("label") if isinstance(it, dict) else it or "").strip().lower()
+            if txt:
+                left_lbls.append(txt)
+        right_lbls = []
+        for it in (sc.get("right") or []):
+            txt = str(it.get("label") if isinstance(it, dict) else it or "").strip().lower()
+            if txt:
+                right_lbls.append(txt)
+        if left_lbls and right_lbls:
+            overlap = len(set(left_lbls) & set(right_lbls))
+            if overlap >= max(2, min(len(left_lbls), len(right_lbls))):
+                return True
+        for bucket in ("left", "right", "nodes", "steps"):
+            for it in (sc.get(bucket) or []):
+                txt = str(it.get("label") if isinstance(it, dict) else it or "").strip().lower()
+                if not txt:
+                    continue
+                total_labels += 1
+                words = txt.split()
+                if len(words) == 1 and words[0] in _WEAK_BOX_WORDS:
+                    weak_hits += 1
+    return total_labels >= 6 and weak_hits >= max(3, int(total_labels * 0.3))
+
+
+def build_explainroo_metadata(
+    topic: str,
+    angle: str = "",
+    target_seconds: int = 60,
+    script_md: str = "",
+    storyboard: Optional[dict] = None,
+) -> dict[str, Any]:
+    """Build video description & per-scene prompt summaries containing Topic, Hook/Focus, and Length."""
+    dur = max(30, min(300, int(target_seconds or 60)))
+    hook_focus = (angle or "Visual first-principles breakdown").strip()
+    sc_list = (storyboard or {}).get("scenes") or []
+    if not sc_list and script_md:
+        for block in re.split(r"(?m)^##\s+", script_md)[1:]:
+            lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+            if not lines:
+                continue
+            sid = lines[0].split("{", 1)[0].strip()
+            prompt_ln = next((ln[1:].strip() for ln in lines[1:] if ln.startswith(">")), "")
+            speech_ln = " ".join(ln for ln in lines[1:] if not ln.startswith(">") and not ln.startswith("<!--"))
+            clean_speech = re.sub(r"\[#[^\]]+\]", "", speech_ln).strip()
+            sc_list.append({"id": sid, "heading": prompt_ln or sid, "speech": clean_speech})
+
+    n_sc = max(1, len(sc_list))
+    per_sec = max(6, round(dur / n_sc))
+    length_label = f"~{dur}s ({n_sc} scenes)"
+
+    scene_prompts = []
+    bullets = []
+    for i, sc in enumerate(sc_list, 1):
+        head = re.sub(r"[*]+", "", str(sc.get("heading") or sc.get("title") or sc.get("id") or f"Scene {i}")).strip()
+        kind = str(sc.get("kind") or "sketch").strip()
+        speech = re.sub(r"\[#[^\]]+\]", "", str(sc.get("speech") or "")).strip()
+        if head.startswith("Scene Prompt ["):
+            prompt_txt = head
+            short_head = head.split("]:", 1)[-1].strip() or f"Scene {i}"
+        else:
+            short_head = head
+            prompt_txt = (
+                f"[Topic: {topic} | Hook/Focus: {hook_focus} | Length: ~{per_sec}s beat / {length_label} | Diagram: {kind}] "
+                f"{short_head}" + (f" — {speech[:120]}" if speech else "")
+            )
+        scene_prompts.append({
+            "id": i,
+            "title": short_head,
+            "duration_sec": per_sec,
+            "prompt": prompt_txt,
+        })
+        bullets.append(f"• Scene {i}: {short_head}")
+
+    description = (
+        f"Topic: {topic}\n"
+        f"Hook / Focus: {hook_focus}\n"
+        f"Length: {length_label}\n\n"
+        f"Visual breakdown of {topic} focusing on {hook_focus}.\n\n"
+        + "\n".join(bullets[:8])
+        + "\n\n#VisualExplainer #DistributedCraft"
+    )
+    return {"youtube_description": description, "scene_prompts": scene_prompts}
+
+
+def _fallback_storyboard(
+    topic: str,
+    content: str = "",
+    angle: str = "",
+    target_seconds: int = 60,
+    language: str = "en",
+) -> dict:
+    """Create a rich, grounded multi-diagram Explainroo storyboard (English or Hindi)."""
     clean_topic = (topic or "Distributed Architecture").strip()
+    hook_txt = (angle or "").strip()
     is_hi = str(language or "en").strip().lower().startswith("hi")
     clauses = [
         re.sub(r"\s+", " ", s.strip())
         for s in re.split(r"[.!?\n।]+", (content or "").strip())
         if len(s.strip()) >= 12
     ]
-    c1 = clauses[0][:105] if len(clauses) > 0 else (f"{clean_topic} क्लाइंट और प्रोसेस को साफ तरह से अलग रखता है।" if is_hi else f"Separate clients and workers so {clean_topic} stays clean and decoupled.")
-    c2 = clauses[1][:105] if len(clauses) > 1 else (f"काम को अलग-अलग लेन में बांटा जाता है ताकि सिस्टम समानांतर काम करे।" if is_hi else f"Work is partitioned into ordered lanes so machines process requests in parallel.")
-    c3 = clauses[2][:105] if len(clauses) > 2 else (f"लोड बढ़ने पर भी रेप्लिका और बैकअप डेटा को सुरक्षित रखते हैं।" if is_hi else f"Replicas preserve state safely even when a single node fails under load.")
+    c1 = clauses[0][:110] if len(clauses) > 0 else (f"{clean_topic} क्लाइंट और प्रोसेस को साफ तरह से अलग रखता है।" if is_hi else f"Understand the core structure of {clean_topic} before choosing defaults.")
+    c2 = clauses[1][:110] if len(clauses) > 1 else (f"काम को अलग-अलग लेन में बांटा जाता है ताकि सिस्टम समानांतर काम करे।" if is_hi else f"Each lookup path trades sequential disk locality against flexible query filters.")
+    c3 = clauses[2][:110] if len(clauses) > 2 else (f"लोड बढ़ने पर भी रेप्लिका और बैकअप डेटा को सुरक्षित रखते हैं।" if is_hi else f"Balancing read speed with write maintenance overhead keeps latency predictable.")
+
+    vs_match = re.match(r"^(.+?)\s+(?:vs\.?|versus)\s+(.+)$", clean_topic, flags=re.IGNORECASE)
+    if vs_match and not is_hi:
+        subj_a = vs_match.group(1).strip()[:22]
+        subj_b = vs_match.group(2).strip()[:22]
+        hook_lead = f" Focus: {hook_txt.rstrip('.')}." if hook_txt else ""
+        scenes = [
+            {
+                "id": "hook",
+                "kind": "question",
+                "heading": f"{subj_a} vs {subj_b}?",
+                "icon": "search",
+                "color": "accent",
+                "note": (hook_txt or "Physical Row Order vs Separate Pointer Tree")[:54],
+                "speech": f"Choosing between {subj_a} and {subj_b} directly impacts read latency and write speed.{hook_lead}",
+            },
+            {
+                "id": "left_path",
+                "kind": "trio_lifecycle",
+                "heading": f"How *{subj_a}* Works",
+                "steps": [
+                    {"label": "Primary Key", "icon": "lock", "color": "orange"},
+                    {"label": "Physical Sort", "icon": "database", "color": "accent"},
+                    {"label": "Fast Range Read", "icon": "zap", "color": "teal"},
+                ],
+                "speech": f"{subj_a} physically sorts data rows directly on disk along the key order, making range scans super fast.",
+            },
+            {
+                "id": "right_path",
+                "kind": "hub_spoke",
+                "heading": f"How *{subj_b}* Works",
+                "hub_label": subj_b[:14],
+                "hub_icon": "git-branch",
+                "left_label": "Queries",
+                "right_label": "Targets",
+                "left": [
+                    {"label": "Filter Column", "icon": "search"},
+                    {"label": "Sort Column", "icon": "chart-line"},
+                ],
+                "right": [
+                    {"label": "Separate Tree", "icon": "workflow"},
+                    {"label": "Row Pointers", "icon": "download"},
+                    {"label": "Base Table", "icon": "database"},
+                ],
+                "speech": f"{subj_b} builds a separate key structure storing pointers back to the main data rows. {c2.rstrip('.')}.",
+            },
+            {
+                "id": "row_layout",
+                "kind": "sequence_cells",
+                "heading": f"{subj_a} Disk Order",
+                "row_label": "Sorted Row Keys",
+                "cells": ["101", "102", "103", "104", "105", "106"],
+                "footer": f"Only ONE physical order per table • {subj_a}",
+                "icon": "database",
+                "speech": f"Because rows live in one physical order on disk, a table supports only one {subj_a} path, though {c1.rstrip('.')}.",
+            },
+            {
+                "id": "tradeoffs",
+                "kind": "split_fanout",
+                "heading": hook_txt[:34] if hook_txt else "Read vs Write Trade-Offs",
+                "left": [
+                    {"label": subj_a[:18], "icon": "zap"},
+                    {"label": subj_b[:18], "icon": "git-branch"},
+                ],
+                "right": [
+                    {"label": "Fast Range Scan", "icon": "search"},
+                    {"label": "Multi-Column Fit", "icon": "check"},
+                    {"label": "Write Overhead", "icon": "shield-check"},
+                ],
+                "note": "Combine covering columns to avoid extra lookups",
+                "speech": f"{c3.rstrip('.')}. Use {subj_a} for core sequential keys and {subj_b} for varied lookup filters.",
+            },
+            {
+                "id": "summary",
+                "kind": "takeaways",
+                "heading": f"{clean_topic[:26]} Rules",
+                "bullets": [
+                    {"label": f"*{subj_a}* sorts disk rows", "text": f"*{subj_a}* sorts data rows physically"},
+                    {"label": f"*{subj_b}* adds pointer tree", "text": f"*{subj_b}* stores separate key pointers"},
+                    {"label": "*Subscribe* Distributed Craft", "text": "*Balance* reads vs extra write cost"},
+                ],
+                "speech": f"Match {subj_a} to primary ordered ranges and {subj_b} to flexible queries. Subscribe to Distributed Craft for more!",
+            },
+        ]
+        return {"title": clean_topic, "scenes": scenes}
 
     if is_hi:
         scenes = [
@@ -798,6 +1011,7 @@ AVAILABLE SCENE KINDS (use at least 4 DIFFERENT kinds across the {scene_count} s
 STRICT QUALITY RULES:
 - Return EXACTLY {scene_count} scenes! Never collapse to 3 scenes (`question`/`workflow`/`summary`).
 - Pick SPECIFIC, VARIED Lucide icons matching each label (`globe`, `shopping-cart`, `credit-card`, `database`, `server`, `cpu`, `zap`, `clock`, `chart-line`, `mail`, `shield-check`, `upload`, `download`, `workflow`, `lock`, `cloud`, `search`, `history`, `scroll-text`). Do NOT repeat `"layers"`!
+- Every box/step/node `label` MUST be a meaningful 2-4 word technical phrase (NEVER single filler words like "High", "Low", "Many", "Few", "Simple", "Queries", and NEVER repeat the same labels on left and right sides!).
 - Keep `speech` natural, vivid, 1-2 short sentences per scene (14-24 words).
 
 Return STRICT JSON: {{"title": "...", "scenes": [ ... {scene_count} scene objects ... ]}}"""
@@ -808,20 +1022,23 @@ Return STRICT JSON: {{"title": "...", "scenes": [ ... {scene_count} scene object
         try:
             parsed = json.loads(raw)
             sc_list = parsed.get("scenes") if isinstance(parsed, dict) else None
-            # Reject collapsed 3-scene stubs so qwen2.5:7b never degrades video quality
+            # Reject collapsed stubs or weak single-word filler labels so diagram clarity stays high
             if isinstance(sc_list, list) and len(sc_list) >= max(5, scene_count - 1):
                 kinds = {str(x.get("kind") or "") for x in sc_list if isinstance(x, dict)}
-                if len(kinds) >= 3:
+                if len(kinds) >= 3 and not _storyboard_has_weak_labels(parsed):
                     storyboard = parsed
         except Exception:
             storyboard = None
 
     if not storyboard:
-        storyboard = _fallback_storyboard(topic, content=ctx_notes, target_seconds=dur, language=lang)
+        storyboard = _fallback_storyboard(topic, content=ctx_notes, angle=angle, target_seconds=dur, language=lang)
 
-    script_md, scenes_js = _compile_storyboard(storyboard, topic)
+    script_md, scenes_js = _compile_storyboard(storyboard, topic, angle=angle, target_seconds=dur)
+    meta = build_explainroo_metadata(topic, angle=angle, target_seconds=dur, script_md=script_md, storyboard=storyboard)
     return {
         "storyboard": storyboard,
         "script_md": script_md,
         "scenes_js": scenes_js,
+        "youtube_description": meta["youtube_description"],
+        "scene_prompts": meta["scene_prompts"],
     }

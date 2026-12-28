@@ -7,7 +7,7 @@ from typing import Any, Callable, Optional
 
 from core.cancel_registry import TaskCancelledError, get_current_task, is_cancelled, register_process, unregister_process
 from core.config import SIMPLE_VIDEOS_DIR
-from engines.explainroo.author import EXPLAINROO_ROOT, build_explainroo_files
+from engines.explainroo.author import EXPLAINROO_ROOT, build_explainroo_files, build_explainroo_metadata
 
 EXPLAINROO_BIN = os.path.join(EXPLAINROO_ROOT, "bin", "explainroo.js")
 
@@ -448,6 +448,7 @@ def generate_explainroo_video(
     _log("Completed Explainroo render & verification!", 100)
 
     out_url = f"/simple-videos/{slug}/{out_mp4_name}"
+    meta_info = build_explainroo_metadata(topic, angle=angle, target_seconds=target_seconds, script_md=script_md)
     return {
         "slug": slug,
         "engine": "explainroo",
@@ -457,6 +458,8 @@ def generate_explainroo_video(
         "language": chosen_lang,
         "pace": round(chosen_pace, 2),
         "topic": topic,
+        "angle": angle,
+        "target_seconds": target_seconds,
         "theme": look,
         "aspectRatio": size,
         "voice": kokoro_voice,
@@ -466,6 +469,8 @@ def generate_explainroo_video(
         "video_url": out_url,
         "video_16x9": out_url if size == "16:9" else "",
         "video_9x16": out_url if size == "9:16" else "",
+        "youtube_description": meta_info["youtube_description"],
+        "scene_prompts": meta_info["scene_prompts"],
         "cover_url": cover_url,
         "srt_url": srt_url,
         "vtt_url": vtt_url,

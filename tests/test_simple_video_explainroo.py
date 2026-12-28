@@ -66,6 +66,7 @@ class TestSimpleVideoExplainroo(unittest.TestCase):
         with patch("engines.explainroo.author.call_llm", return_value=None):
             prev = client.post("/api/simple-video/preview-script", headers={"X-User-Token": "e2e_test_tok_1"}, json={
                 "topic": "Explainroo Preview Multi-Scene",
+                "angle": "Visual first-principles walkthrough",
                 "content": "Cache aside reduces database load while replicas isolate node failures cleanly.",
                 "target_seconds": 60,
             })
@@ -74,6 +75,28 @@ class TestSimpleVideoExplainroo(unittest.TestCase):
         self.assertIn("[#", pdata["script_md"])
         self.assertIn("export default", pdata["scenes_js"])
         self.assertGreaterEqual(pdata["script_md"].count("## "), 5)
+        self.assertIn("Topic: Explainroo Preview Multi-Scene", pdata["youtube_description"])
+        self.assertIn("Hook / Focus: Visual first-principles walkthrough", pdata["youtube_description"])
+        self.assertIn("Length: ~60s", pdata["youtube_description"])
+        self.assertTrue(all("Hook/Focus: Visual first-principles walkthrough" in sp["prompt"] for sp in pdata["scene_prompts"]))
+
+        weak_llm = '{"title": "Cluster vs Non-Cluster Indexing", "scenes": [' + ",".join([
+            '{"id":"s1","kind":"spaghetti_problem","heading":"Workload","left":[{"label":"High"},{"label":"Reads"},{"label":"Writes"}],"right":[{"label":"Low"},{"label":"Reads"},{"label":"Writes"}],"speech":"Clustered indexes sort rows on disk."}',
+            '{"id":"s2","kind":"hub_spoke","heading":"Hub","left":[{"label":"Many"},{"label":"Queries"}],"right":[{"label":"Few"},{"label":"Simple"}],"speech":"Non-clustered uses pointers."}',
+            '{"id":"s3","kind":"split_fanout","heading":"Fanout","left":[{"label":"More"},{"label":"Items"}],"right":[{"label":"Less"},{"label":"Node"}],"speech":"Range scans are fast."}',
+            '{"id":"s4","kind":"sequence_cells","heading":"Seq","cells":["1","2","3"],"speech":"Primary keys define disk order."}',
+            '{"id":"s5","kind":"trio_lifecycle","heading":"End","steps":[{"label":"Step"},{"label":"Part"},{"label":"Intro"}],"speech":"Choose based on workload."}'
+        ]) + ']}'
+        with patch("engines.explainroo.author.call_llm", return_value=weak_llm):
+            cmp_res = build_explainroo_files(
+                topic="Cluster vs Non-Cluster Indexing",
+                content="Clustered indexes sort data rows on disk. Non-clustered indexes use pointer trees.",
+                angle="When to choose which",
+                target_seconds=60,
+            )
+        self.assertNotIn('"High"', cmp_res["scenes_js"])
+        self.assertIn("Topic: Cluster vs Non-Cluster Indexing", cmp_res["youtube_description"])
+        self.assertIn("Hook / Focus: When to choose which", cmp_res["youtube_description"])
 
     def test_async_simple_video_run_and_history_isolation(self):
         mock_res = {

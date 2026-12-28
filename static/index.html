@@ -360,7 +360,7 @@
               <div class="glass-card bento-card p-3.5 space-y-2.5">
                 <div class="flex items-center justify-between">
                   <h3 class="text-xs font-semibold text-white tracking-tight">Recent Projects</h3>
-                  <button onclick="showView('3')" class="text-[11px] text-teal-300 hover:underline">Open Studio Pipeline →</button>
+                  <button onclick="showView('3')" class="text-[11px] text-teal-300 hover:underline">Open Studio Pro →</button>
                 </div>
                 <div id="dashTopics" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"></div>
               </div>
@@ -371,7 +371,7 @@
               <div class="flex items-center justify-between gap-2">
                 <h3 class="text-sm font-semibold text-white tracking-tight">Working Progress / Latest Live</h3>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <button onclick="showView('mydata')" class="text-[11px] px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-rose-300 hover:text-white font-medium">My Live Videos →</button>
+                  <button onclick="showView('mydata')" class="text-[11px] px-2.5 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-rose-300 hover:text-white font-medium">My Data →</button>
                   <button onclick="toggleLivePinBar()" class="text-[11px] px-2 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white" title="Pin Live YouTube URL">+ Pin</button>
                   <button id="btnDashRefresh" onclick="loadDashboard(this); loadJobs();" class="text-[11px] px-2 py-1 rounded-md bg-white/[0.04] border border-white/[0.08] text-zinc-400 hover:text-white" title="Refresh">↻</button>
                 </div>
@@ -847,7 +847,7 @@
                 <input id="bgmFileInput" type="file" accept="audio/*" class="hidden" onchange="uploadBgm(false)" />
                 <button id="btnUploadBgm" onclick="document.getElementById('bgmFileInput').click()" class="busy-lock px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-100 font-semibold text-xs">🎵 Upload BGM</button>
               </div>
-              <button id="btnToCritic" onclick="showView('7')" class="hidden px-4 py-2 rounded-lg bg-amber-400 text-zinc-950 font-bold text-xs hover:bg-amber-300">Next: 🧪 Inspect in Critic &amp; Fixer →</button>
+              <button id="btnToCritic" onclick="moveRenderedVideoToCritic()" class="hidden px-4 py-2 rounded-lg bg-amber-400 text-zinc-950 font-bold text-xs hover:bg-amber-300">Next: 🧪 Move to Critic Audit &amp; Fix It →</button>
             </div>
             <div id="uploadStatus" class="text-xs text-teal-300">Select a topic above, generate scenes in Step 1, then stitch into 16:9 OR 9:16 in Step 2.</div>
           </div>
@@ -1390,10 +1390,16 @@
                   Personal Studio Vault
                 </div>
                 <h3 class="text-xl font-extrabold text-white tracking-tight">My Data</h3>
-                <p id="myDataSummaryMeta" class="text-zinc-400 mt-0.5">Collapsible archive of your searches, used projects, generated videos, analyses, pipeline runs, and everything done.</p>
+                <p id="myDataSummaryMeta" class="text-zinc-400 mt-0.5">Collapsible archive of your searches, clicked gaps, projects, analyzer runs, and automated pipeline runs.</p>
               </div>
               <div class="flex flex-wrap items-center gap-2 shrink-0">
-                <input id="myDataFilterInput" type="text" oninput="filterMyData()" placeholder="Filter searches, projects, videos, actions..." class="w-64 px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100 focus:outline-none focus:border-teal-400" />
+                <div id="myDataTimeFilterBar" class="inline-flex items-center rounded-lg bg-[#09090b] border border-white/10 p-0.5 gap-0.5" role="group" aria-label="Time Range Filter">
+                  <button type="button" data-range="today" onclick="setMyDataTimeFilter('today')" class="mydata-time-btn px-2.5 py-1 rounded-md text-[11px] font-semibold text-zinc-400 hover:text-white transition">Today</button>
+                  <button type="button" data-range="24h" onclick="setMyDataTimeFilter('24h')" class="mydata-time-btn px-2.5 py-1 rounded-md text-[11px] font-semibold bg-teal-400/20 text-teal-200 border border-teal-400/40 transition">Last 24 Hours</button>
+                  <button type="button" data-range="48h" onclick="setMyDataTimeFilter('48h')" class="mydata-time-btn px-2.5 py-1 rounded-md text-[11px] font-semibold text-zinc-400 hover:text-white transition">Last 48 Hours</button>
+                  <button type="button" data-range="7d" onclick="setMyDataTimeFilter('7d')" class="mydata-time-btn px-2.5 py-1 rounded-md text-[11px] font-semibold text-zinc-400 hover:text-white transition">Last Week</button>
+                </div>
+                <input id="myDataFilterInput" type="text" oninput="filterMyData()" placeholder="Filter searches, projects, runs..." class="w-56 px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100 focus:outline-none focus:border-teal-400" />
                 <button type="button" onclick="toggleAllMyData(true)" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold">Expand All</button>
                 <button type="button" onclick="toggleAllMyData(false)" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold">Collapse All</button>
               </div>
@@ -1447,34 +1453,6 @@
             </div>
           </details>
 
-          <!-- Section 3a: My Live Videos -->
-          <details class="mydata-sec glass-card overflow-hidden" open>
-            <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-white/[0.02]">
-              <div class="flex items-center gap-2.5">
-                <span class="mydata-chev inline-block text-rose-400 font-bold">▸</span>
-                <span class="text-sm font-bold text-white">🔴 My Live Videos (Approved &amp; Published)</span>
-              </div>
-              <span id="myDataCountLive" class="mono text-[11px] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-rose-300">0</span>
-            </summary>
-            <div class="px-5 pb-5 pt-2 border-t border-white/[0.06]">
-              <div id="mydataLiveWrap" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-            </div>
-          </details>
-
-          <!-- Section 3b: My Generated Videos -->
-          <details class="mydata-sec glass-card overflow-hidden" open>
-            <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-white/[0.02]">
-              <div class="flex items-center gap-2.5">
-                <span class="mydata-chev inline-block text-emerald-400 font-bold">▸</span>
-                <span class="text-sm font-bold text-white">🎬 My Generated Videos</span>
-              </div>
-              <span id="myDataCountVideos" class="mono text-[11px] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-emerald-300">0</span>
-            </summary>
-            <div class="px-5 pb-5 pt-2 border-t border-white/[0.06]">
-              <div id="mydataVideosWrap" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
-            </div>
-          </details>
-
           <!-- Section 4: Video Analyzer History -->
           <details class="mydata-sec glass-card overflow-hidden">
             <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-white/[0.02]">
@@ -1500,20 +1478,6 @@
             </summary>
             <div class="px-5 pb-5 pt-2 border-t border-white/[0.06]">
               <div id="mydataJobsWrap" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
-            </div>
-          </details>
-
-          <!-- Section 6: Full Activity Timeline (Everything I Have Done) -->
-          <details class="mydata-sec glass-card overflow-hidden">
-            <summary class="cursor-pointer select-none px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-white/[0.02]">
-              <div class="flex items-center gap-2.5">
-                <span class="mydata-chev inline-block text-zinc-300 font-bold">▸</span>
-                <span class="text-sm font-bold text-white">📜 Everything I Have Done (Full Timeline)</span>
-              </div>
-              <span id="myDataCountActivities" class="mono text-[11px] px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-300">0</span>
-            </summary>
-            <div class="px-5 pb-5 pt-2 border-t border-white/[0.06]">
-              <div id="mydataActivitiesWrap" class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-[420px] overflow-y-auto"></div>
             </div>
           </details>
         </div>
@@ -1815,6 +1779,7 @@
                   <textarea id="simpleScenesJs" rows="16" placeholder="Click 'Draft script.md &amp; scenes.js' to inspect or edit scene choreography..." class="w-full p-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-200 mono text-[11px] focus:outline-none focus:border-teal-400"></textarea>
                 </div>
               </div>
+              <div id="simpleMetaPreviewBox" class="hidden glass-card-inner p-3 space-y-2 border border-teal-500/25"></div>
             </div>
 
             <!-- TAB 3: Instant Video Pro Tools -->
@@ -2323,15 +2288,15 @@
     // Consolidated 5-Tab Navigation ("One Place = One Job")
     const PRIMARY_NAV = [
       { id: "dashboard", label: "Home", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>' },
-      { id: "create", label: "Create", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>' },
       { id: "simple", label: "Instant Video", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>' },
+      { id: "create", label: "Studio Pro", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>' },
       { id: "jobs", label: "Pipeline", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>' },
       { id: "tools", label: "Tools", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>' },
       { id: "mydata", label: "Library", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>' },
       { id: "settings", label: "Settings", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>' }
     ];
     const CREATE_HUB_MODS = [
-      { id: "3", label: "Professional Editor" },
+      { id: "3", label: "Studio Pro" },
       { id: "analyzer", label: "Video Analyzer" },
       { id: "templates", label: "Templates" }
     ];
@@ -2359,16 +2324,16 @@
     const VIEW_TITLES = {
       dashboard: "Home",
       jobs: "Pipeline — Automated Creation",
-      templates: "Create — Video Templates",
+      templates: "Studio Pro — Video Templates",
       simple: "Instant Video",
-      analyzer: "Create — Video Analyzer",
+      analyzer: "Studio Pro — Video Analyzer",
       projects: "Library — My Projects",
       mydata: "Library — My Data",
       settings: "Settings",
       "1": "Tools — Research & Content Gaps",
-      "3": "Create — Professional Editor (Script)",
-      "5": "Create — Voiceover Sync",
-      "6": "Create — Render Studio",
+      "3": "Studio Pro — Script & Prompts",
+      "5": "Studio Pro — Voiceover Sync",
+      "6": "Studio Pro — Render Studio",
       "7": "Tools — Critic & Prompt Fixer",
       "8": "Tools — Publish & Export Pack",
       tools: "Tools — Media Tools",
@@ -2675,7 +2640,7 @@
       const titleEl = document.getElementById("panelTitle");
       if (titleEl) {
         titleEl.textContent = (currentView === "1" && _studioNavOrigin === "create")
-          ? "Create — Professional Editor (Research & Gaps)"
+          ? "Studio Pro — Research & Gaps"
           : (VIEW_TITLES[currentView] || "CraftStudio");
       }
       renderNav();
@@ -2718,7 +2683,7 @@
       const inCreate = ["3", "5", "6", "8", "analyzer", "templates"].includes(currentView) || (currentView === "1" && _studioNavOrigin === "create") || (currentView === "7" && _studioNavOrigin === "create");
       bar.classList.toggle("hidden", !inCreate);
       if (!inCreate) return;
-      bar.innerHTML = `<span class="text-[10px] uppercase tracking-wider font-bold text-zinc-500 mr-1">Create Workspace:</span>` + CREATE_HUB_MODS.map(c => {
+      bar.innerHTML = `<span class="text-[10px] uppercase tracking-wider font-bold text-zinc-500 mr-1">Studio Pro:</span>` + CREATE_HUB_MODS.map(c => {
         const active = (c.id === "3" && (["3", "5", "6", "8"].includes(currentView) || (currentView === "1" && _studioNavOrigin === "create") || (currentView === "7" && _studioNavOrigin === "create"))) || c.id === currentView;
         return `<button onclick="_studioNavOrigin='create'; showView('${c.id}')" class="px-3 py-1.5 rounded-lg border transition ${active ? "subtab-active font-medium text-teal-300 border-teal-400/35" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/[0.04]"}">${c.label}</button>`;
       }).join("") + `<button id="btnStartNewVideoCreate" type="button" onclick="startFreshStudioVideo()" class="ml-auto px-3 py-1.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold text-[11px] transition shrink-0">+ Start New Video</button>`;
@@ -3106,7 +3071,7 @@
         topBar.innerHTML = `
           <div class="flex flex-wrap items-center gap-2.5 min-w-0">
             ${_SVG.cube}
-            <span class="font-mono text-[11px] font-bold tracking-wider text-amber-300 uppercase">Professional Editor</span>
+            <span class="font-mono text-[11px] font-bold tracking-wider text-amber-300 uppercase">Studio Pro</span>
             <span class="px-2 py-0.5 rounded-full border border-amber-400/40 bg-amber-500/15 text-amber-200 text-[10px] font-bold uppercase">Manual Step-by-Step</span>
             <span class="text-zinc-600">•</span>
             <select onchange="if(this.value) loadSavedProjectBySlug(this.value, '${escHtml(currentView)}', this)" class="px-2.5 py-1 rounded-md bg-[#07080c] border border-white/10 text-xs text-white max-w-[240px] focus:outline-none focus:border-teal-400">
@@ -3653,11 +3618,16 @@
           </div>
           <textarea onchange="updateSceneNarration(${i}, this.value)" class="w-full p-2 rounded bg-[#09090b] border border-white/10 text-zinc-100" rows="2">${s.narration}</textarea>
         </div>`).join("");
+      const metaTopic = state.plan?.topic || "";
+      const metaHook = state.plan?.hook_focus || state.plan?.voice_style || state.plan?.context || "";
+      const metaLen = state.plan?.length_label || `${state.plan?.target_minutes || 1} min (${scenes.length} scenes)`;
+      const metaDesc = state.plan?.youtube_description || "";
       document.getElementById("promptsList").innerHTML = (scenes.length ? `
-        <div class="flex items-center justify-between mb-2">
-          <span class="text-xs text-zinc-400">${scenes.length} × 10s scene prompts</span>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <span class="text-xs text-zinc-300"><strong>Topic:</strong> ${escHtml(metaTopic)} • <strong>Hook/Focus:</strong> ${escHtml(metaHook)} • <strong>Length:</strong> ${escHtml(metaLen)}</span>
           <button onclick="copyAllPrompts()" class="px-3 py-1 rounded bg-teal-500/15 border border-teal-500/40 text-teal-300 text-xs">📋 Copy All ${scenes.length} Prompts</button>
-        </div>` : "") + scenes.map((s, i) => `
+        </div>
+        ${metaDesc ? `<div class="glass-card-inner p-2.5 mb-2 space-y-1"><div class="flex items-center justify-between"><span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Video Description</span><button type="button" onclick='navigator.clipboard.writeText(${JSON.stringify(metaDesc)}); log("Copied video description!");' class="text-[10px] text-teal-300 hover:underline">📋 Copy Description</button></div><pre class="whitespace-pre-wrap text-zinc-300 text-[11px] leading-relaxed bg-[#09090b] p-2 rounded border border-white/5">${escHtml(metaDesc)}</pre></div>` : ""}` : "") + scenes.map((s, i) => `
         <div class="glass-card-inner p-3 space-y-2">
           <div class="flex items-center justify-between">
             <span class="font-bold text-teal-300">Scene ${i + 1} (${s.clip}) — ${s.scene_title || ""}</span>
@@ -4041,14 +4011,7 @@
               : `<div class="text-xs text-emerald-300">✓ Rendered <strong class="mono">${escHtml(res.aspectRatio || aspectRatio)}</strong> via <strong class="mono">${escHtml(res.renderEngine || renderEngine)}</strong></div>`;
             const vUrl = res.video_16x9 || res.video_9x16;
             const vLabel = res.video_9x16 && !res.video_16x9 ? "9:16 Reels / Shorts Video" : "16:9 YouTube Video";
-            document.getElementById("renderPreview").innerHTML = audioBadge + (vUrl ? `
-              <div class="glass-card-inner p-3 space-y-2 max-w-2xl">
-                <div class="flex items-center justify-between">
-                  <div class="text-xs font-bold text-teal-300">${vLabel}</div>
-                  <a href="${vUrl}" download class="px-3 py-1 rounded bg-emerald-400 text-zinc-950 font-bold text-[11px] hover:bg-emerald-300">⬇ Download MP4</a>
-                </div>
-                <video controls class="w-full max-h-[420px] rounded bg-black" src="${vUrl}?t=${Date.now()}"></video>
-              </div>` : "") + renderVideoReviewStrip(res.video_review);
+            document.getElementById("renderPreview").innerHTML = audioBadge + _renderStudioVideoCardHtml(vUrl, vLabel, state.plan.slug) + renderVideoReviewStrip(res.video_review);
             if (res.engine_renders) {
               state.engineRenders = res.engine_renders;
               renderComparisonGridUI();
@@ -4057,7 +4020,7 @@
               statusEl.className = "text-xs text-emerald-400 font-semibold";
               statusEl.textContent = `✅ Step 2 Complete: Exported ${aspectRatio} via ${res.renderEngine || renderEngine} (${res.duration}s)`;
             }
-            document.getElementById("btnToCritic")?.classList.remove("hidden");
+            document.getElementById("btnToCritic")?.classList.toggle("hidden", !vUrl);
             log(`Render Studio completed ${aspectRatio} (${res.renderEngine || renderEngine}, ${res.duration}s).`);
           } catch (err) {
             if (_isCancelError(err)) {
@@ -4076,6 +4039,51 @@
         },
         { stopBtnId: "btnStopStudioRender", stepViewId: "6", actionName: `Stitch & Export ${aspectRatio}`, retryFn: () => runBox6() }
       );
+    }
+
+    function _renderStudioVideoCardHtml(vUrl, vLabel = "16:9 YouTube Video", slug = "") {
+      if (!vUrl) return "";
+      const effSlug = slug || state.plan?.slug || "";
+      return `
+        <div class="glass-card-inner p-3 space-y-2.5 max-w-2xl border border-teal-500/30">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-bold text-teal-300">${escHtml(vLabel)}</div>
+            <a href="${escHtml(vUrl)}" download class="px-3 py-1 rounded bg-emerald-400 text-zinc-950 font-bold text-[11px] hover:bg-emerald-300">⬇ Download MP4</a>
+          </div>
+          <video controls class="w-full max-h-[420px] rounded bg-black" src="${escHtml(vUrl)}?t=${Date.now()}"></video>
+          <div class="flex flex-wrap items-center gap-2 pt-1 border-t border-white/[0.08]">
+            <button id="btnMoveToCriticUnderVideo" type="button" onclick='moveRenderedVideoToCritic(${JSON.stringify(vUrl)}, ${JSON.stringify(effSlug)})' class="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-extrabold text-xs">
+              🧪 Move to Critic Audit &amp; Fix It →
+            </button>
+            <button type="button" onclick="showView('8')" class="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 font-semibold text-xs">
+              📦 Packaging &amp; Export Pack →
+            </button>
+          </div>
+        </div>`;
+    }
+
+    function moveRenderedVideoToCritic(videoUrl = "", slug = "") {
+      const targetSlug = slug || state.qaSlug || state.plan?.slug || "";
+      if (!targetSlug) return showToast("Generate or select a video first.", "warning");
+      const vUrl = videoUrl || (document.querySelector("#renderPreview video")?.getAttribute("src") || "").split("?")[0] || state.qaOriginalUrl || "";
+      if (state.qaSlug !== targetSlug) {
+        state.issues = [];
+        state.plannedFixes = [];
+        const co = document.getElementById("criticOutput");
+        if (co) co.innerHTML = "";
+      }
+      state.qaSlug = targetSlug;
+      if (vUrl) state.qaOriginalUrl = vUrl;
+      const lbl = document.getElementById("qaTargetSlug");
+      if (lbl) lbl.textContent = `Target: ${state.plan?.topic || targetSlug}`;
+      const prevEl = document.getElementById("qaVideoPreview");
+      if (prevEl && vUrl) {
+        prevEl.innerHTML = `<video controls class="w-full max-h-52 rounded-lg bg-black mt-2" src="${escHtml(vUrl)}?t=${Date.now()}"></video>`;
+      }
+      _studioNavOrigin = "create";
+      showView("7");
+      switchQaSubTab("critic");
+      setQaButtons(true, false, false);
     }
 
     function switchQaSubTab(tab = "critic") {
@@ -4800,6 +4808,13 @@
       syncRunScriptButtonState();
       const saveLbl = document.getElementById("scriptSaveState");
       if (saveLbl) saveLbl.textContent = "💾 Loaded from DB";
+      const existingVid = snap.video_16x9 || snap.video_9x16 || "";
+      const existingLbl = snap.video_9x16 && !snap.video_16x9 ? "9:16 Reels / Shorts Video" : "16:9 YouTube Video";
+      const rp = document.getElementById("renderPreview");
+      if (rp) {
+        rp.innerHTML = existingVid ? _renderStudioVideoCardHtml(existingVid, existingLbl, snap.slug) : "";
+      }
+      document.getElementById("btnToCritic")?.classList.toggle("hidden", !existingVid);
       syncRenderStepButtons();
       updatePipelineFlowBar();
       loadBgmStatus();
@@ -5323,12 +5338,12 @@
         gridEl.innerHTML = `
           <div class="glass-card-inner p-3 ${sl.border} space-y-2.5">
             ${playerHtml}
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
                 <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${sl.pill}">${sl.badge}</span>
                 <span class="text-[11px] text-zinc-400 truncate">${ytId ? "YouTube Embed" : (sl.vid.size_mb ? sl.vid.size_mb + " MB" : escHtml(actionLabel || "Ready"))}</span>
               </div>
-              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              <div class="flex flex-wrap items-center gap-1.5">
                 ${sl.key === "working" && projSlug ? `<button onclick='markProjectState(${JSON.stringify(projSlug)}, "live", ${JSON.stringify(sl.vid.title)}, ${JSON.stringify(sl.vid.url || "")}, "", this)' class="text-[11px] px-2.5 py-1 rounded-md bg-emerald-400 text-zinc-950 hover:bg-emerald-300 font-bold">✓ Mark Live</button>` : ""}
                 ${projSlug ? `<button onclick="loadSavedProjectBySlug('${escHtml(projSlug)}', '7', this)" class="text-[11px] px-2 py-1 rounded-md bg-sky-500/20 border border-sky-400/40 text-sky-200 hover:bg-sky-500/30 font-semibold">Critic QA</button>` : ""}
                 ${projSlug ? `<button onclick="loadSavedProjectBySlug('${escHtml(projSlug)}', 'thumbs', this)" class="text-[11px] px-2 py-1 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 font-semibold">SEO &amp; Thumbs</button>` : ""}
@@ -6868,7 +6883,7 @@
                 🚀 Initiate Similar Video Creation Now
               </button>
               <button id="btnRecLoadStudio" onclick="initiateSimilarVideo('load_studio')" class="px-4 py-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-zinc-100 font-bold text-xs">
-                🎛 Load Script, Diagrams &amp; Audio Into Professional Editor
+                🎛 Load Script, Diagrams &amp; Audio Into Studio Pro
               </button>
               <button type="button" onclick="saveAnalyzerAsTemplate(this)" class="px-4 py-2.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-bold text-xs">
                 💾 Save Style as Template
@@ -7129,6 +7144,18 @@
           document.getElementById("simpleScriptMd").value = data.script_md || "";
           document.getElementById("simpleScenesJs").value = data.scenes_js || "";
           document.getElementById("simpleUseEditedFiles").checked = true;
+          const mBox = document.getElementById("simpleMetaPreviewBox");
+          if (mBox) {
+            const promptsHtml = (data.scene_prompts || []).map(sp => `<div class="p-2 rounded bg-[#09090b] border border-white/5 text-[11px] text-zinc-300"><strong class="text-teal-300">Scene ${sp.id} (${sp.duration_sec}s):</strong> ${escHtml(sp.prompt)}</div>`).join("");
+            mBox.innerHTML = `
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-teal-300">Description &amp; Scene Prompts (Topic • Hook/Focus • Length)</span>
+                ${data.youtube_description ? `<button type="button" onclick='navigator.clipboard.writeText(${JSON.stringify(data.youtube_description)}); showToast("Copied description!", "info");' class="text-[10px] text-teal-300 hover:underline">📋 Copy Description</button>` : ""}
+              </div>
+              <pre class="whitespace-pre-wrap text-[11px] text-zinc-300 bg-[#09090b] p-2 rounded border border-white/10">${escHtml(data.youtube_description || "")}</pre>
+              ${promptsHtml ? `<div class="space-y-1.5">${promptsHtml}</div>` : ""}`;
+            mBox.classList.remove("hidden");
+          }
           switchSimpleTab("source");
           setSimpleStatus(true, `✅ Drafted script.md & scenes.js for "${data.topic}" (${data.slug}). Review or edit below, then click ⚡ Generate Instant Video Now.`);
           log(`Drafted Explainroo files for "${topic}" (${data.slug})`);
@@ -7210,11 +7237,12 @@
               Engine: <span class="text-teal-300 font-semibold">${escHtml(res.engine || "explainroo")}</span> · Look: ${escHtml(res.theme || "studio")} · Aspect: ${escHtml(res.aspectRatio || "16:9")} (${res.width || 1920}×${res.height || 1080}) · Voice: ${escHtml(res.voice || "af_heart")} · Duration: ${res.duration || 0}s
             </div>
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${verifyOk ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" : "bg-amber-500/15 text-amber-300 border border-amber-500/30"}">
               ${verifyOk ? "✓ Verify Passed" : `⚠ ${(v.issues || []).length} Check Note(s)`}
             </span>
             ${res.player_url ? `<a href="${escHtml(res.player_url)}" target="_blank" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-zinc-100 font-bold text-[11px]">▶ Web Player</a>` : ""}
+            <button type="button" onclick='moveRenderedVideoToCritic(${JSON.stringify(res.video_url || "")}, ${JSON.stringify(res.slug || "")})' class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-extrabold text-[11px]">🧪 Critic Audit &amp; Fix It →</button>
             <a href="${escHtml(res.video_url)}" download class="px-3.5 py-1.5 rounded-lg bg-teal-400 text-zinc-950 font-extrabold text-[11px] hover:bg-teal-300">⬇ Download ${escHtml((res.output_format || "mp4").toUpperCase())}</a>
             <button type="button" onclick='discardVideoProject(${JSON.stringify(res.slug || "")}, ${JSON.stringify(res.video_url || "")}, ${JSON.stringify(res.topic || res.slug || "Instant Video")}, this)' class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/35 text-rose-300 font-bold text-[11px]">🗑 Discard</button>
           </div>
@@ -7238,6 +7266,20 @@
                 <img src="${escHtml(res.cover_url)}?t=${Date.now()}" class="w-full rounded-lg border border-white/10" alt="Cover frame" />
               </div>
             ` : ""}
+            <div class="glass-card-inner p-3 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Description (Topic • Hook • Length)</span>
+                ${res.youtube_description ? `<button type="button" onclick='navigator.clipboard.writeText(${JSON.stringify(res.youtube_description)}); showToast("Copied description!", "info");' class="text-[10px] text-teal-300 hover:underline">📋 Copy</button>` : ""}
+              </div>
+              <pre class="text-[10px] text-zinc-300 whitespace-pre-wrap max-h-36 overflow-y-auto">${escHtml(res.youtube_description || `Topic: ${res.topic || res.slug}\nHook / Focus: ${res.angle || "Visual breakdown"}\nLength: ~${res.target_seconds || Math.round(res.duration || 60)}s`)}</pre>
+            </div>
+            ${(res.scene_prompts || []).length ? `
+            <details class="glass-card-inner p-3 space-y-1.5">
+              <summary class="cursor-pointer text-[10px] font-bold uppercase tracking-wider text-teal-300">Scene Prompts (${(res.scene_prompts || []).length})</summary>
+              <div class="space-y-1.5 pt-1 max-h-48 overflow-y-auto">
+                ${(res.scene_prompts || []).map(sp => `<div class="p-2 rounded bg-[#09090b] border border-white/5 text-[10px] text-zinc-300"><strong class="text-teal-300">Scene ${sp.id}:</strong> ${escHtml(sp.prompt || "")}</div>`).join("")}
+              </div>
+            </details>` : ""}
             <div class="glass-card-inner p-3 space-y-1.5">
               <div class="flex items-center justify-between">
                 <span class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">YouTube Chapters</span>
@@ -7730,4 +7772,1628 @@
       }
       if (srcObj.target_seconds && document.getElementById("simpleDurationSelect")) {
         const dSel = document.getElementById("simpleDurationSelect");
-... [truncated for diff preview]
+        if (Array.from(dSel.options).some(o => o.value === String(srcObj.target_seconds))) dSel.value = String(srcObj.target_seconds);
+      }
+      if (srcObj.quality && document.getElementById("simpleQualitySelect")) document.getElementById("simpleQualitySelect").value = srcObj.quality;
+      if (srcObj.fmt && document.getElementById("simpleFormatSelect")) document.getElementById("simpleFormatSelect").value = srcObj.fmt;
+      if (srcObj.pace && document.getElementById("simplePaceSelect")) {
+        const pSel = document.getElementById("simplePaceSelect");
+        if (Array.from(pSel.options).some(o => o.value === String(srcObj.pace))) pSel.value = String(srcObj.pace);
+      }
+      if (typeof srcObj.music === "boolean" && document.getElementById("simpleMusicChk")) document.getElementById("simpleMusicChk").checked = srcObj.music;
+      if (typeof srcObj.captions === "boolean" && document.getElementById("simpleCaptionsChk")) document.getElementById("simpleCaptionsChk").checked = srcObj.captions;
+      if (typeof srcObj.watermark === "boolean" && document.getElementById("simpleWatermarkChk")) document.getElementById("simpleWatermarkChk").checked = srcObj.watermark;
+    }
+
+    function loadSavedSimpleIntoEditor(idx, autoGenerate = false) {
+      const it = _simpleHistoryCache[idx];
+      if (!it) return;
+      _applySimpleItemSettings(it);
+      document.getElementById("simpleScriptMd").value = it.script_md || "";
+      document.getElementById("simpleScenesJs").value = it.scenes_js || "";
+      const hasFiles = Boolean((it.script_md || "").trim());
+      if (document.getElementById("simpleUseEditedFiles")) document.getElementById("simpleUseEditedFiles").checked = hasFiles;
+      switchSimpleTab("create");
+      if (it.video_url && !autoGenerate) {
+        renderSimpleResult(it);
+      }
+      document.getElementById("view-simple")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      setSimpleStatus(true, `✅ Using Instant Video settings for "${it.topic || it.slug}" (${it.theme || "studio"}, ${it.aspectRatio || "16:9"}).`);
+      if (autoGenerate) generateSimpleVideoNow();
+    }
+
+    function loadSimpleSampleIntoEditor(idx, autoGenerate = false) {
+      const sp = _simpleSamplesCache[idx];
+      if (!sp) return;
+      _applySimpleItemSettings(sp);
+      document.getElementById("simpleScriptMd").value = sp.script_md || "";
+      document.getElementById("simpleScenesJs").value = sp.scenes_js || "";
+      if (document.getElementById("simpleUseEditedFiles")) document.getElementById("simpleUseEditedFiles").checked = Boolean((sp.script_md || "").trim());
+      switchSimpleTab("create");
+      if (sp.rendered && sp.video_url && !autoGenerate) {
+        renderSimpleResult(sp);
+      }
+      document.getElementById("view-simple")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      setSimpleStatus(true, `✅ Loaded sample settings for "${sp.topic}" (${sp.theme || "paper"}, ${sp.aspectRatio || "16:9"}).`);
+      if (autoGenerate) generateSimpleVideoNow();
+    }
+
+    async function loadSimpleHistory(btn = null) {
+      const wrap = document.getElementById("simpleHistoryList");
+      const samplesWrap = document.getElementById("simpleSamplesWrap");
+      const samplesList = document.getElementById("simpleSamplesList");
+      if (!wrap) return;
+
+      // Resume any active background Instant Video run, or restore last failed run's Retry banner
+      const activeRunId = localStorage.getItem("craft_active_simple_run");
+      const failedRunId = localStorage.getItem("craft_last_failed_simple_run");
+      if (activeRunId && !_simplePollTimer) {
+        _pollSimpleRun(activeRunId);
+      } else if (failedRunId && !_simplePollTimer) {
+        fetch(`/api/simple-video/run/${encodeURIComponent(failedRunId)}`, { headers: { "X-User-Token": getToken() } })
+          .then(r => r.ok ? r.json() : null)
+          .then(run => { if (run && (run.status === "error" || run.status === "cancelled")) _renderSimpleLiveRun(run); })
+          .catch(() => {});
+      }
+
+      return withBtnLoader(btn, "Refreshing...", async () => {
+        try {
+          const resp = await fetch("/api/simple-video/history", {
+            headers: { "X-User-Token": getToken() }
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+
+        const items = (data.items || []).slice(0, 3);
+        _simpleHistoryCache = items;
+        if (!items.length) {
+          wrap.innerHTML = `<div class="col-span-full text-zinc-400">No rendered Instant Videos in this workspace yet — enter a topic above to create your first video.</div>`;
+        } else {
+          wrap.innerHTML = items.map((it, idx) => `
+            <div class="glass-card-inner p-3 space-y-2 border border-white/10">
+              <div class="flex items-start justify-between gap-2">
+                <div class="font-bold text-zinc-100 truncate">${escHtml(it.topic || it.slug)}</div>
+                <span class="px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-300 text-[10px]">${escHtml(it.theme || "studio")} · ${escHtml(it.aspectRatio || "16:9")}</span>
+              </div>
+              ${it.cover_url ? `<img src="${escHtml(it.cover_url)}" class="w-full h-28 object-cover rounded-lg border border-white/10 bg-black" alt="Cover" />` : `<video src="${escHtml(it.video_url)}" preload="metadata" class="w-full h-28 object-cover rounded-lg border border-white/10 bg-black"></video>`}
+              <div class="text-[10px] text-zinc-400">Voice: ${escHtml(it.voice || "af_heart")}${it.duration ? ` · ${it.duration}s` : ""}</div>
+              <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                ${it.video_url ? `<button onclick="previewSavedSimpleItem(${idx})" class="px-2 py-1 rounded bg-white/10 hover:bg-white/15 text-white font-semibold text-[10px]">▶ Preview</button>` : ""}
+                ${it.video_url ? `<a href="${escHtml(it.video_url)}" download class="px-2 py-1 rounded bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 font-semibold text-[10px]">⬇ MP4</a>` : ""}
+                <button onclick="loadSavedSimpleIntoEditor(${idx}, false)" class="px-2.5 py-1 rounded bg-teal-400 hover:bg-teal-300 text-zinc-950 font-bold text-[10px]">Use →</button>
+                <button type="button" onclick='discardVideoProject(${JSON.stringify(it.slug || "")}, ${JSON.stringify(it.video_url || "")}, ${JSON.stringify(it.topic || it.slug || "Instant Video")}, this)' class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/35 text-rose-300 font-semibold text-[10px]">🗑 Discard</button>
+              </div>
+            </div>
+          `).join("");
+        }
+
+        const samples = (data.samples || []).filter(sp => sp.rendered && sp.video_url).slice(0, 3);
+        _simpleSamplesCache = samples;
+        if (samplesWrap && samplesList && samples.length) {
+          samplesWrap.classList.remove("hidden");
+          samplesList.innerHTML = samples.map((sp, idx) => `
+            <div class="glass-card-inner p-3 space-y-2 border border-white/10">
+              <div class="flex items-start justify-between gap-2">
+                <div class="font-bold text-zinc-100 truncate">${escHtml(sp.topic || sp.id)}</div>
+                <span class="px-1.5 py-0.5 rounded bg-white/10 text-zinc-300 text-[10px]">${escHtml(sp.theme || "paper")} · ${escHtml(sp.aspectRatio || "16:9")}</span>
+              </div>
+              ${sp.cover_url ? `<img src="${escHtml(sp.cover_url)}" class="w-full h-24 object-cover rounded-lg border border-white/10 bg-black" alt="Sample cover" />` : `<video src="${escHtml(sp.video_url)}" preload="metadata" class="w-full h-24 object-cover rounded-lg border border-white/10 bg-black"></video>`}
+              <div class="text-[10px] text-zinc-400">Sample (${escHtml(sp.id)}) · Voice: ${escHtml(sp.voice || "af_heart")}</div>
+              <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                <button onclick="loadSimpleSampleIntoEditor(${idx}, false)" class="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 font-semibold text-[10px]">▶ Preview</button>
+                <a href="${escHtml(sp.video_url)}" download class="px-2 py-1 rounded bg-teal-500/20 hover:bg-teal-500/30 text-teal-200 font-semibold text-[10px]">⬇ MP4</a>
+                <button onclick="loadSimpleSampleIntoEditor(${idx}, false)" class="px-2.5 py-1 rounded bg-teal-400 hover:bg-teal-300 text-zinc-950 font-bold text-[10px] ml-auto">Use →</button>
+              </div>
+            </div>
+          `).join("");
+        } else if (samplesWrap && samplesList) {
+          samplesWrap.classList.add("hidden");
+          samplesList.innerHTML = "";
+        }
+        } catch (e) {
+          wrap.innerHTML = `<div class="col-span-full text-rose-400">Failed to load saved Instant Videos: ${escHtml(e.message)}</div>`;
+        }
+      }, { toastError: false, swallowError: true });
+    }
+
+    // ---------- My Data (Collapsible Workspace Vault) ----------
+    let _myDataCache = null;
+    let _myDataTimeFilter = "24h";
+
+    function _renderVideoSettingsPills(v) {
+      const s = (v && v.settings) || {};
+      const pills = [
+        s.aspect_ratio && ["Aspect", s.aspect_ratio, "text-sky-300 border-sky-500/30 bg-sky-500/10"],
+        s.engine && ["Engine", s.engine, "text-teal-300 border-teal-500/30 bg-teal-500/10"],
+        (s.template_name || s.template_id) && ["Template", s.template_name || s.template_id, "text-violet-300 border-violet-500/30 bg-violet-500/10"],
+        s.camera_fov && ["Camera", s.camera_fov, "text-amber-300 border-amber-500/30 bg-amber-500/10"],
+        s.story_mode && ["Mode", s.story_mode, "text-emerald-300 border-emerald-500/30 bg-emerald-500/10"],
+        s.voice && ["Voice", s.voice, "text-zinc-200 border-white/10 bg-white/5"],
+        s.voice_style && ["Tone", s.voice_style, "text-zinc-300 border-white/10 bg-white/5"],
+        (v && v.updated_at) && ["Updated", _fmtLibraryDate(v.updated_at), "text-zinc-400 border-white/10 bg-white/[0.03]"]
+      ].filter(Boolean);
+      return pills.map(([lbl, val, cls]) => `<span class="px-2 py-0.5 rounded border text-[10px] ${cls}"><span class="opacity-70">${escHtml(lbl)}:</span> <strong>${escHtml(String(val))}</strong></span>`).join("");
+    }
+
+    function _parseMyDataDateMs(iso) {
+      if (!iso) return 0;
+      const s = String(iso).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+        const [y, m, d] = s.split("-").map(Number);
+        return new Date(y, m - 1, d, 12, 0, 0).getTime();
+      }
+      const norm = s.includes(" ") && !s.includes("T") ? s.replace(" ", "T") : s;
+      const ms = Date.parse(norm);
+      return Number.isNaN(ms) ? 0 : ms;
+    }
+
+    function _matchesMyDataTimeRange(iso, range = _myDataTimeFilter) {
+      const ms = _parseMyDataDateMs(iso);
+      if (!ms) return false;
+      const now = new Date();
+      if (range === "today") {
+        const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+        return ms >= start;
+      }
+      const hours = range === "24h" ? 24 : (range === "48h" ? 48 : 24 * 7);
+      return ms >= (now.getTime() - hours * 3600 * 1000);
+    }
+
+    function setMyDataTimeFilter(range = "24h") {
+      _myDataTimeFilter = ["today", "24h", "48h", "7d"].includes(range) ? range : "24h";
+      document.querySelectorAll("#myDataTimeFilterBar .mydata-time-btn").forEach(btn => {
+        const active = btn.dataset.range === _myDataTimeFilter;
+        btn.className = active
+          ? "mydata-time-btn px-2.5 py-1 rounded-md text-[11px] font-semibold bg-teal-400/20 text-teal-200 border border-teal-400/40 transition"
+          : "mydata-time-btn px-2.5 py-1 rounded-md text-[11px] font-semibold text-zinc-400 hover:text-white transition";
+      });
+      filterMyData();
+    }
+
+    function toggleAllMyData(openAll) {
+      document.querySelectorAll("#view-mydata details.mydata-sec").forEach(el => {
+        el.open = Boolean(openAll);
+      });
+    }
+
+    function previewMyDataVideo(url, title) {
+      const box = document.getElementById("myDataVideoPlayer");
+      const vEl = document.getElementById("myDataVideoEl");
+      const tEl = document.getElementById("myDataVideoTitle");
+      const dEl = document.getElementById("myDataVideoDownload");
+      if (!box || !vEl) return;
+      if (tEl) tEl.textContent = title || url;
+      if (dEl) dEl.href = url;
+      vEl.src = `${url}?t=${Date.now()}`;
+      box.classList.remove("hidden");
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      vEl.play().catch(() => {});
+    }
+
+    function renderMyDataMetricsChart(c) {
+      const el = document.getElementById("myDataMetricsChart");
+      if (!el) return;
+      const cats = ["Searches", "Clicked Gaps", "My Projects", "Analyzer Runs", "Pipeline Runs"];
+      const vals = [
+        Number(c.searches || 0),
+        Number(c.selected_gaps || 0),
+        Number(c.my_projects || 0),
+        Number(c.analyzer_runs || 0),
+        Number(c.pipeline_jobs || 0)
+      ];
+      const colors = ["#2dd4bf", "#10b981", "#38bdf8", "#a78bfa", "#fbbf24"];
+      if (typeof Highcharts === "undefined") {
+        const maxV = Math.max(1, ...vals);
+        el.innerHTML = `<div class="grid grid-cols-5 gap-2 h-full items-end pt-4 pb-1">` + cats.map((lbl, i) => {
+          const hPct = Math.max(8, Math.round((vals[i] / maxV) * 100));
+          return `<div class="flex flex-col items-center gap-1 h-full justify-end"><span class="mono text-[11px] font-bold text-white">${vals[i]}</span><div class="w-full rounded-t-md" style="height:${hPct}%; background:${colors[i]}"></div><span class="text-[10px] text-zinc-400 text-center truncate w-full">${lbl}</span></div>`;
+        }).join("") + `</div>`;
+        return;
+      }
+      Highcharts.chart("myDataMetricsChart", {
+        chart: { type: "column", backgroundColor: "transparent", height: 224, style: { fontFamily: "Inter, sans-serif" } },
+        title: { text: null },
+        credits: { enabled: false },
+        legend: { enabled: false },
+        xAxis: { categories: cats, labels: { style: { color: "#a1a1aa", fontSize: "10px" } }, lineColor: "rgba(255,255,255,0.1)", tickLength: 0 },
+        yAxis: { title: { text: null }, allowDecimals: false, gridLineColor: "rgba(255,255,255,0.06)", labels: { style: { color: "#71717a", fontSize: "10px" } } },
+        tooltip: { backgroundColor: "#090b10", borderColor: "rgba(255,255,255,0.15)", style: { color: "#f4f4f5", fontSize: "11px" }, pointFormat: "<b>{point.y}</b>" },
+        plotOptions: { column: { borderRadius: 6, borderWidth: 0, colorByPoint: true, colors, dataLabels: { enabled: true, style: { color: "#e4e4e7", fontSize: "10px", textOutline: "none" } } } },
+        series: [{ name: "Count", data: vals }]
+      });
+    }
+
+    function renderMyData(data) {
+      _myDataCache = data || {};
+      const q = (document.getElementById("myDataFilterInput")?.value || "").trim().toLowerCase();
+      const hasMatch = (...parts) => !q || parts.some(v => String(v || "").toLowerCase().includes(q));
+      const rangeLabels = { today: "Today", "24h": "Last 24 Hours", "48h": "Last 48 Hours", "7d": "Last Week" };
+      const activeRangeLabel = rangeLabels[_myDataTimeFilter] || "Last 24 Hours";
+
+      const searches = (data.searches || []).filter(s => _matchesMyDataTimeRange(s.created_at) && hasMatch(s.context, ...(s.top_trends || [])));
+      const gaps = (data.selected_gaps || []).filter(g => _matchesMyDataTimeRange(g.created_at) && hasMatch(g.title, g.context, g.angle));
+      const myProjects = (data.my_projects || []).map(p => {
+        const allVids = p.video_items || [];
+        const timeVids = allVids.filter(v => _matchesMyDataTimeRange(v.updated_at || v.created_at || p.updated_at || p.created_at));
+        const projInTime = timeVids.length > 0 || (allVids.length === 0 && _matchesMyDataTimeRange(p.updated_at || p.created_at));
+        if (!projInTime) return null;
+        const projTextMatch = hasMatch(p.name, p.niche, p.description);
+        const visibleVids = projTextMatch ? timeVids : timeVids.filter(v => hasMatch(v.title, v.slug, v.engine, v.settings?.template_name));
+        if (!projTextMatch && !visibleVids.length) return null;
+        return { ...p, video_items: visibleVids };
+      }).filter(Boolean);
+      const analyzer = (data.analyzer_runs || []).filter(a => _matchesMyDataTimeRange(a.analyzed_at) && hasMatch(a.title, a.recommended_engine, a.aspect_ratio));
+      const jobs = (data.pipeline_jobs || []).filter(j => _matchesMyDataTimeRange(j.updated_at || j.created_at) && hasMatch(j.topic, j.status, j.visual_mode, j.platform));
+
+      const setCount = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = n; };
+      setCount("myDataCountSearches", `${searches.length + gaps.length}`);
+      setCount("myDataCountProjects", myProjects.length);
+      setCount("myDataCountAnalyzer", analyzer.length);
+      setCount("myDataCountJobs", jobs.length);
+
+      const bWrap = document.getElementById("myDataBadges");
+      if (bWrap) {
+        bWrap.innerHTML = [
+          [`Searches`, searches.length, "text-teal-300"],
+          [`Clicked Gaps`, gaps.length, "text-emerald-300"],
+          [`My Projects`, myProjects.length, "text-sky-300"],
+          [`Analyzer Runs`, analyzer.length, "text-violet-300"],
+          [`Pipeline Runs`, jobs.length, "text-amber-300"]
+        ].map(([lbl, num, cls]) => `<span class="px-2.5 py-1 rounded-lg bg-[#09090b] border border-white/10 text-[11px]"><strong class="${cls}">${num}</strong> <span class="text-zinc-400">${lbl}</span></span>`).join("");
+      }
+      renderMyDataMetricsChart({
+        searches: searches.length,
+        selected_gaps: gaps.length,
+        my_projects: myProjects.length,
+        analyzer_runs: analyzer.length,
+        pipeline_jobs: jobs.length
+      });
+
+      // 1. Searches & Gaps
+      const sWrap = document.getElementById("mydataSearchesWrap");
+      if (sWrap) {
+        sWrap.innerHTML = searches.map(s => `
+          <div class="glass-card-inner p-3 space-y-1.5 ${s.used ? "border-emerald-500/35" : ""}">
+            <div class="flex items-center justify-between gap-2">
+              <div class="font-bold text-white truncate">${escHtml(s.context)}</div>
+              ${s.used ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">✓ Used</span>` : ""}
+            </div>
+            <div class="text-[11px] text-zinc-400">${s.trends_count} trends • ${s.videos_count} videos • ${escHtml(_fmtLibraryDate(s.created_at) || "")}</div>
+            ${(s.top_trends || []).length ? `<div class="text-[10px] text-zinc-400 truncate">${escHtml(s.top_trends.join(" • "))}</div>` : ""}
+            <button onclick="restoreActivity(${s.id}, this)" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-teal-300 font-semibold text-[11px]">Open Search →</button>
+          </div>`).join("") || `<div class="col-span-full text-zinc-500 py-2">No trend searches in ${escHtml(activeRangeLabel)}.</div>`;
+      }
+      const gWrap = document.getElementById("mydataGapsWrap");
+      if (gWrap) {
+        gWrap.innerHTML = gaps.length ? `
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 pt-1">Selected Content Gaps (${gaps.length})</div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+            ${gaps.map(g => `
+              <div class="glass-card-inner p-2.5 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="font-semibold text-zinc-100 truncate">${escHtml(g.title)}</div>
+                  <div class="text-[10px] text-zinc-400 truncate">${escHtml(g.context ? g.context + " • " : "")}${escHtml(g.angle || "")}${g.created_at ? " • " + escHtml(_fmtLibraryDate(g.created_at)) : ""}</div>
+                </div>
+                <button onclick='startTopicFromState(${JSON.stringify(g.title)}, ${JSON.stringify(g.angle || "")})' class="px-2.5 py-1 rounded bg-teal-400 text-zinc-950 font-bold text-[10px] shrink-0">Open Script</button>
+              </div>`).join("")}
+          </div>` : "";
+      }
+
+      // 2. My Projects (User-Created Series + Linked Videos with All Settings)
+      const pWrap = document.getElementById("mydataProjectsWrap");
+      if (pWrap) {
+        pWrap.innerHTML = myProjects.map(p => {
+          const vItems = p.video_items || [];
+          return `
+            <div class="glass-card-inner p-4 space-y-3 border ${p.is_active ? "border-teal-400/45" : "border-white/10"}">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
+                <div class="min-w-0 space-y-0.5">
+                  <div class="flex items-center gap-2">
+                    <span class="font-extrabold text-sm text-white truncate">${escHtml(p.name)}</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded bg-teal-500/15 border border-teal-400/30 text-teal-300 font-semibold">${escHtml(p.niche || "General")}</span>
+                    ${p.is_active ? `<span class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-bold">ACTIVE</span>` : ""}
+                  </div>
+                  <div class="text-[10.5px] text-zinc-400">${vItems.length} video(s) in ${escHtml(activeRangeLabel)}</div>
+                </div>
+                <button type="button" onclick="selectChannelProject(${p.id}); showView('projects');" class="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-[11px] shrink-0">Manage Project →</button>
+              </div>
+              <div class="space-y-2">
+                ${vItems.length ? vItems.map((v, idx) => `
+                  <div class="p-3 rounded-lg bg-[#090b10] border border-white/[0.07] space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-300 font-bold text-[10px]">#${idx + 1}</span>
+                        <span class="font-bold text-white truncate">${escHtml(v.title || v.slug)}</span>
+                        <span class="text-[10px] mono text-zinc-500 truncate">${escHtml(v.slug)}</span>
+                      </div>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        ${v.video_url ? `<button type="button" onclick='previewMyDataVideo(${JSON.stringify(v.video_url)}, ${JSON.stringify(v.title || v.slug)})' class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/15 text-emerald-300 font-semibold text-[10.5px]">▶ Video</button>` : ""}
+                        ${v.can_resume ? `<button type="button" onclick="loadSavedProjectBySlug('${escHtml(v.slug)}', '3', this)" class="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-[10.5px]">Open</button>` : ""}
+                        <button type="button" onclick='discardVideoProject(${JSON.stringify(v.slug)}, ${JSON.stringify(v.video_url || "")}, ${JSON.stringify(v.title || v.slug)}, this)' class="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/35 text-rose-300 font-semibold text-[10.5px]">🗑 Discard</button>
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">${_renderVideoSettingsPills(v)}</div>
+                  </div>`).join("") : `<div class="text-[11px] text-zinc-500 py-1">No videos created under "${escHtml(p.name)}" yet. Click Manage Project → Create Next Video to start.</div>`}
+              </div>
+            </div>`;
+        }).join("") || `<div class="text-zinc-500 py-3">No projects with activity in ${escHtml(activeRangeLabel)}. Switch filter or click <strong class="text-teal-300">+ Create Project</strong> to start one.</div>`;
+      }
+
+      // 3. Analyzer History
+      const aWrap = document.getElementById("mydataAnalyzerWrap");
+      if (aWrap) {
+        window._myDataAnalyzerMap = {};
+        aWrap.innerHTML = analyzer.map((an, idx) => {
+          window._myDataAnalyzerMap[idx] = an.payload;
+          return `
+            <div class="glass-card-inner p-3 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-white truncate">${escHtml(an.title)}</div>
+                <div class="text-[10px] text-zinc-400 truncate">${escHtml(an.aspect_ratio || "")} • ${an.duration || 0}s • ${escHtml(an.recommended_engine || "hyperframes")} • ${escHtml(_fmtLibraryDate(an.analyzed_at) || "")}</div>
+              </div>
+              <button onclick="renderVideoAnalysis(window._myDataAnalyzerMap[${idx}]); showView('analyzer');" class="px-2.5 py-1 rounded bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-semibold text-[11px] shrink-0">Open →</button>
+            </div>`;
+        }).join("") || `<div class="col-span-full text-zinc-500 py-2">No analyzed videos in ${escHtml(activeRangeLabel)}.</div>`;
+      }
+
+      // 4. Pipeline Jobs
+      const jWrap = document.getElementById("mydataJobsWrap");
+      if (jWrap) {
+        jWrap.innerHTML = jobs.map(j => `
+          <div class="glass-card-inner p-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-bold text-white truncate">#${j.id} ${escHtml(j.topic)}</div>
+              <div class="text-[10px] mono text-zinc-400 truncate">${escHtml(String(j.status || "").toUpperCase())} • ${escHtml(j.visual_mode || "hyperframes")} • ${escHtml(j.platform || "both")} • ${escHtml(_fmtLibraryDate(j.updated_at || j.created_at) || "")}</div>
+            </div>
+            <button onclick="selectJobRun(${j.id}); showView('jobs');" class="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-semibold text-[11px] shrink-0">View Run</button>
+          </div>`).join("") || `<div class="col-span-full text-zinc-500 py-2">No automated pipeline runs in ${escHtml(activeRangeLabel)}.</div>`;
+      }
+    }
+
+    function filterMyData() {
+      if (_myDataCache) renderMyData(_myDataCache);
+    }
+
+    async function discardVideoProject(slug, videoUrl = "", label = "", btn = null) {
+      const targetName = label || slug || "this video";
+      const ok = await showConfirmModal({
+        title: "Discard Video & Associated Data?",
+        message: `Permanently delete "${targetName}" along with all project frames, clips, voiceover audio, saved custom templates, and pipeline records?`,
+        confirmText: "🗑 Discard Permanently",
+        cancelText: "Keep",
+        tone: "error"
+      });
+      if (!ok) return;
+      return withBtnLoader(btn, "Discarding...", async () => {
+        const res = await fetch("/api/projects/discard", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-User-Token": getToken() },
+          body: JSON.stringify({ slug: slug || "", video_url: videoUrl || "" })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || `Discard failed (HTTP ${res.status})`);
+
+        const discardedSlug = data.slug || slug;
+        if (state.plan?.slug === discardedSlug && data.mode !== "single_file") {
+          state.plan = null;
+          state.clipItems = [];
+          state.engineRenders = [];
+          state.scenesGenerated = false;
+          state.voiceSegments = [];
+          localStorage.removeItem(`craft_active_slug_${getToken()}`);
+          const badge = document.getElementById("activeSlugBadge");
+          if (badge) badge.textContent = "No active project";
+        }
+        if (state.qaSlug === discardedSlug && data.mode !== "single_file") {
+          state.qaSlug = "";
+        }
+        const mdBox = document.getElementById("myDataVideoPlayer");
+        const mdVid = document.getElementById("myDataVideoEl");
+        if (mdBox && mdVid && videoUrl && (mdVid.getAttribute("src") || "").includes(videoUrl)) {
+          mdVid.pause();
+          mdVid.removeAttribute("src");
+          mdBox.classList.add("hidden");
+        }
+        const simpBox = document.getElementById("simpleResultBox");
+        if (simpBox && (discardedSlug && simpBox.innerHTML.includes(discardedSlug))) {
+          simpBox.innerHTML = "";
+          simpBox.classList.add("hidden");
+        }
+
+        await Promise.allSettled([
+          loadDashboard(),
+          loadJobs(),
+          loadTemplates(),
+          loadMyData(),
+          loadSimpleHistory(),
+          loadSavedProjects(),
+          loadChannelProjects(),
+          loadActivities()
+        ]);
+        showToast(`Discarded "${targetName}" and removed all associated project files.`, "success");
+        log(`🗑 Discarded "${discardedSlug}" (${(data.deleted_dirs || []).length} dir(s), ${(data.deleted_templates || []).length} template(s)).`);
+      }, { swallowError: true });
+    }
+
+    async function loadMyData(btn = null) {
+      return withBtnLoader(btn, "Refreshing...", async () => {
+        const res = await fetch("/api/my-data", { headers: { "X-User-Token": getToken() } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        renderMyData(data);
+        return data;
+      }, { toastError: false, swallowError: true });
+    }
+
+    // ---------- Video Templates (Curated + Custom with 24s Demos) ----------
+    let _templatesCache = [];
+    let _templateCategoryFilter = "All";
+
+    function _renderTemplateTabs() {
+      const baseCats = ["All", "Published YouTube", "Video Analyzer", "Studio Preset", "Instant Video", "Kids & Learning", "Animated Reels", "Saved Custom"];
+      const present = new Set((_templatesCache || []).map(t => t.category).filter(Boolean));
+      const cats = baseCats.filter(c => c === "All" || ["Published YouTube", "Video Analyzer", "Studio Preset", "Saved Custom"].includes(c) || present.has(c));
+      const wrap = document.getElementById("templateCategoryTabs");
+      if (!wrap) return;
+      wrap.innerHTML = cats.map(c => {
+        const active = c === _templateCategoryFilter;
+        return `<button type="button" onclick="_templateCategoryFilter=${JSON.stringify(c)}; _renderTemplatesGrid();" class="px-3 py-1 rounded-lg border text-[11px] font-semibold transition ${active ? "bg-teal-400/20 border-teal-400/50 text-teal-200" : "bg-[#09090b] border-white/10 text-zinc-400 hover:text-white"}">${escHtml(c)}</button>`;
+      }).join("");
+    }
+
+    function _renderActiveTemplateBanner() {
+      const b = document.getElementById("activeTemplateBanner");
+      const pill = document.getElementById("bentoActiveTplPill");
+      const t = state.selectedTemplate;
+      if (pill) {
+        pill.textContent = t ? `${t.name.split(":")[0].slice(0, 24)} (${t.engine})` : "No template";
+      }
+      if (!b) return;
+      if (!t) { b.classList.add("hidden"); b.innerHTML = ""; return; }
+      b.classList.remove("hidden");
+      b.innerHTML = `<span class="text-zinc-400">Active:</span> <strong class="text-white max-w-[220px] truncate">${escHtml(String(t.name || "").replace(/^Distributed Craft:\s*/i, ""))}</strong> <span class="text-teal-300 mono">· ${escHtml(t.engine)} · ${escHtml(t.aspect_ratio)}</span><button type="button" onclick="state.selectedTemplate=null; _renderActiveTemplateBanner(); _renderTemplatesGrid();" class="ml-1 px-1.5 py-0.2 rounded-full bg-black/40 text-zinc-300 hover:text-white" title="Clear active template">✕</button>`;
+    }
+
+    // ---------- Bento Header Search, Notifications, User Profile & Instant Actions ----------
+    let _dashboardCache = null;
+    let _notifReadCount = Number(localStorage.getItem("craft_notif_read") || "0");
+    let _notificationsList = [];
+
+    function closeHeaderPopovers() {
+      document.getElementById("globalSearchResults")?.classList.add("hidden");
+      document.getElementById("notifPopover")?.classList.add("hidden");
+      document.getElementById("userMenuPopover")?.classList.add("hidden");
+    }
+
+    document.addEventListener("click", (ev) => {
+      const tgt = ev.target;
+      if (!tgt.closest("#globalSearchInput") && !tgt.closest("#globalSearchResults")) {
+        document.getElementById("globalSearchResults")?.classList.add("hidden");
+      }
+      if (!tgt.closest("#btnNotifications") && !tgt.closest("#notifPopover")) {
+        document.getElementById("notifPopover")?.classList.add("hidden");
+      }
+      if (!tgt.closest("#btnUserMenu") && !tgt.closest("#userMenuPopover")) {
+        document.getElementById("userMenuPopover")?.classList.add("hidden");
+      }
+    });
+
+    document.addEventListener("keydown", (ev) => {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") {
+        ev.preventDefault();
+        const inp = document.getElementById("globalSearchInput");
+        if (inp) { inp.focus(); openGlobalSearch(); }
+      } else if (ev.key === "Escape") {
+        closeHeaderPopovers();
+      }
+    });
+
+    function openGlobalSearch() {
+      const box = document.getElementById("globalSearchResults");
+      if (!box) return;
+      box.classList.remove("hidden");
+      renderGlobalSearch(document.getElementById("globalSearchInput")?.value || "");
+    }
+
+    function renderGlobalSearch(query = "") {
+      const box = document.getElementById("globalSearchResults");
+      if (!box) return;
+      const q = String(query || "").trim().toLowerCase();
+      const items = [];
+
+      [...PRIMARY_NAV, ...PIPELINE_MODS, { id: "jobs", label: "Automated Pipeline" }].forEach(v => {
+        if (!q || v.label.toLowerCase().includes(q)) {
+          items.push({ kind: "View", title: v.label, sub: "Navigate", act: () => showView(v.id) });
+        }
+      });
+      (_templatesCache || []).forEach(t => {
+        if (!q || (t.name + " " + t.category + " " + t.engine).toLowerCase().includes(q)) {
+          items.push({ kind: "Template", title: t.name, sub: `${t.category} • ${t.engine} • ${t.aspect_ratio}`, act: () => applyTemplate(t.id, "studio") });
+        }
+      });
+      ((_dashboardCache && _dashboardCache.recent_topics) || []).forEach(t => {
+        if (!q || (t.topic + " " + t.slug).toLowerCase().includes(q)) {
+          items.push({ kind: "Project", title: t.topic, sub: `${t.scene_count} scenes`, act: () => loadSavedProjectBySlug(t.slug, "3") });
+        }
+      });
+      ((_dashboardCache && _dashboardCache.live_videos) || []).forEach(lv => {
+        if (!q || (lv.title + " " + lv.slug).toLowerCase().includes(q)) {
+          items.push({ kind: "Live Video", title: lv.title, sub: lv.youtube_url ? "YouTube Live" : "Approved", act: () => showView("mydata") });
+        }
+      });
+
+      const sliced = items.slice(0, 8);
+      window._searchHitActions = sliced.map(it => it.act);
+      box.innerHTML = sliced.length
+        ? sliced.map((it, idx) => `
+          <button type="button" onclick="window._searchHitActions[${idx}](); closeHeaderPopovers();" class="w-full text-left px-2.5 py-2 rounded-lg hover:bg-white/[0.06] flex items-center justify-between gap-2 transition">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-white truncate">${escHtml(it.title)}</div>
+              <div class="text-[10px] text-zinc-400 truncate">${escHtml(it.sub)}</div>
+            </div>
+            <span class="text-[9px] mono px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-300 border border-teal-500/25 shrink-0">${escHtml(it.kind)}</span>
+          </button>`).join("")
+        : `<div class="p-3 text-center text-xs text-zinc-500">No matches for "${escHtml(query)}"</div>`;
+    }
+
+    function _renderNotificationsFromDashboard(d) {
+      const list = [];
+      (d?.achievements?.recent_fixes || []).slice(0, 3).forEach(fx => {
+        list.push({ icon: "✓", tone: "text-emerald-300", title: `QA Fixed: ${fx.title}`, sub: `${fx.issues_count} issue(s) resolved`, view: "7" });
+      });
+      (d?.live_videos || []).slice(0, 2).forEach(lv => {
+        list.push({ icon: "●", tone: "text-rose-300", title: `Live: ${lv.title}`, sub: lv.updated_at || "Published", view: "mydata" });
+      });
+      (cachedJobs || []).filter(j => j.status === "done" || j.status === "running").slice(0, 2).forEach(j => {
+        list.push({ icon: "⚡", tone: "text-teal-300", title: `Pipeline #${j.id}: ${j.topic}`, sub: String(j.status || "").toUpperCase(), view: "jobs" });
+      });
+      if (!list.length) {
+        list.push({ icon: "✦", tone: "text-teal-300", title: "CraftStudio Workspace Ready", sub: "Create from a prompt or clone any video via Analyzer", view: "dashboard" });
+      }
+      _notificationsList = list;
+      const badge = document.getElementById("notifBadgeCount");
+      const unread = Math.max(0, list.length - _notifReadCount);
+      if (badge) {
+        badge.textContent = String(unread);
+        badge.classList.toggle("hidden", unread <= 0);
+      }
+      const el = document.getElementById("notifList");
+      if (el) {
+        el.innerHTML = list.map(n => `
+          <button type="button" onclick="closeHeaderPopovers(); showView('${n.view}');" class="w-full text-left p-2 rounded-lg bg-[#080a0f] hover:bg-white/[0.06] border border-white/[0.06] flex items-start gap-2 transition">
+            <span class="${n.tone} font-bold text-xs mt-0.5">${n.icon}</span>
+            <div class="min-w-0">
+              <div class="font-semibold text-zinc-100 truncate">${escHtml(n.title)}</div>
+              <div class="text-[10px] text-zinc-400 truncate">${escHtml(n.sub)}</div>
+            </div>
+          </button>`).join("");
+      }
+    }
+
+    function toggleNotificationsMenu() {
+      const pop = document.getElementById("notifPopover");
+      if (!pop) return;
+      const willOpen = pop.classList.contains("hidden");
+      closeHeaderPopovers();
+      if (willOpen) {
+        pop.classList.remove("hidden");
+        markNotificationsRead();
+      }
+    }
+
+    function markNotificationsRead() {
+      _notifReadCount = _notificationsList.length;
+      localStorage.setItem("craft_notif_read", String(_notifReadCount));
+      const badge = document.getElementById("notifBadgeCount");
+      if (badge) badge.classList.add("hidden");
+    }
+
+    function _syncHeaderUserBadge() {
+      const tok = getToken();
+      const lbl = document.getElementById("userMenuLabel");
+      const act = document.getElementById("userMenuActiveToken");
+      const av = document.getElementById("userAvatarBadge");
+      const inp = document.getElementById("headerUserTokenInput");
+      if (lbl) lbl.textContent = tok;
+      if (act) act.textContent = tok;
+      if (av) av.textContent = (tok.slice(0, 2) || "DC").toUpperCase();
+      if (inp && !inp.value) inp.value = tok;
+    }
+
+    function toggleUserMenu() {
+      const pop = document.getElementById("userMenuPopover");
+      if (!pop) return;
+      const willOpen = pop.classList.contains("hidden");
+      closeHeaderPopovers();
+      if (willOpen) {
+        _syncHeaderUserBadge();
+        pop.classList.remove("hidden");
+      }
+    }
+
+    async function switchHeaderToken(btn = null) {
+      const hInp = document.getElementById("headerUserTokenInput");
+      const sInp = document.getElementById("userTokenInput");
+      if (hInp && sInp) sInp.value = hInp.value.trim() || "default";
+      await applyToken(btn);
+      _syncHeaderUserBadge();
+      closeHeaderPopovers();
+    }
+
+    async function launchBentoPromptVideo(btn = null, mode = "automate") {
+      const topic = (document.getElementById("bentoPromptInput")?.value || "").trim();
+      if (!topic) return showToast("Enter a topic or prompt first (e.g. Distributed Locks with Redis).", "warning");
+      const platform = document.getElementById("bentoPromptRatio")?.value || "youtube";
+      const tpl = state.selectedTemplate;
+      const chosenEng = document.getElementById("bentoPromptEngine")?.value;
+      const engine = chosenEng || (tpl && tpl.engine) || "hyperframes";
+      const voice = (tpl && tpl.voice) || "en-US-AndrewNeural";
+      const angle = (tpl && tpl.visual_prompt_style) || "Obsidian 8-slide architecture breakdown";
+
+      if (mode === "draft") {
+        if (engine === "explainroo") {
+          document.getElementById("simpleTopicInput").value = topic;
+          document.getElementById("simpleAngleInput").value = angle;
+          document.getElementById("simpleAspectSelect").value = platform === "reel" ? "9:16" : "16:9";
+          showView("simple");
+          await previewSimpleScript();
+          return;
+        }
+        document.getElementById("topicInput").value = topic;
+        document.getElementById("angleInput").value = angle;
+        const arSel = document.getElementById("renderAspectSelect");
+        if (arSel) arSel.value = platform === "reel" ? "9:16" : "16:9";
+        const engSel = document.getElementById("renderEngineSelect");
+        if (engSel && engine) {
+          engSel.value = engine;
+          syncEngineSelection(engine);
+        }
+        showView("3");
+        await runBox3();
+        return;
+      }
+
+      if (engine === "explainroo") {
+        return withBtnLoader(btn, "Starting Explainroo...", async () => {
+          const ar = platform === "reel" ? "9:16" : "16:9";
+          const res = await api("/api/simple-video/start", {
+            topic,
+            angle,
+            engine: "explainroo",
+            aspectRatio: ar,
+            target_seconds: 90,
+            theme: "studio",
+            quality: "fast"
+          });
+          document.getElementById("bentoPromptInput").value = "";
+          document.getElementById("simpleTopicInput").value = topic;
+          document.getElementById("simpleAngleInput").value = angle;
+          document.getElementById("simpleAspectSelect").value = ar;
+          showView("simple");
+          _setSimpleBusy(true, "⏳ Rendering Instant Video...");
+          _pollSimpleRun(res.run_id);
+          showToast(`Started Instant Video run #${res.run_id} for "${topic}"`, "success");
+        }, { swallowError: true });
+      }
+
+      return withBtnLoader(btn, "Queuing...", async () => {
+        const isAiAnim = ["comfyui_wan22", "fal_ai"].includes(engine);
+        const res = await api("/api/jobs/automate", {
+          topic,
+          angle,
+          target_minutes: isAiAnim ? 1 : 2,
+          platform,
+          renderEngine: engine,
+          visual_mode: engine,
+          voice,
+          template_id: isAiAnim ? "animated_character_reel" : (tpl?.id || null),
+          story_mode: isAiAnim ? "animated_reel" : null,
+          audio_mode: isAiAnim ? "music_only" : null,
+          channel_project_id: state.activeSeriesProject?.id || null
+        });
+        document.getElementById("bentoPromptInput").value = "";
+        selectedJobId = res.job.id;
+        selectedJobStepFilter = "all";
+        showView("jobs");
+        startJobsPoller();
+        showToast(`Queued automated 8-stage pipeline #${res.job.id} for "${topic}"`, "success");
+      }, { swallowError: true });
+    }
+
+    async function runBentoAnalyzer() {
+      const url = (document.getElementById("bentoAnalyzerUrl")?.value || "").trim();
+      if (!url) return showToast("Paste a YouTube or Instagram link first.", "warning");
+      const aInp = document.getElementById("analyzerUrlInput");
+      if (aInp) aInp.value = url;
+      showView("analyzer");
+      await runVideoAnalyzerUrl();
+    }
+
+    async function uploadBentoAnalyzerFile(input) {
+      if (!input?.files?.[0]) return;
+      showView("analyzer");
+      await uploadVideoToAnalyzer(input);
+    }
+
+    async function uploadBentoVideoForCritic(inputOrFile) {
+      const file = inputOrFile?.files ? inputOrFile.files[0] : inputOrFile;
+      if (!file) return;
+      showView("7");
+      await _handleQaVideoUploadFile(file, "btnUploadCritic");
+      if (inputOrFile?.value !== undefined) inputOrFile.value = "";
+    }
+
+    function handleBentoQaDrop(ev) {
+      ev.preventDefault();
+      document.getElementById("bentoQaDropzone")?.classList.remove("border-teal-400/70", "bg-teal-500/5");
+      const file = ev.dataTransfer?.files?.[0];
+      if (file) uploadBentoVideoForCritic(file);
+    }
+
+    function _pickDashboardTemplates(all) {
+      const list = Array.isArray(all) ? all : [];
+      if (!list.length) return [];
+      const picked = [];
+      const seenCats = new Set();
+      for (const t of list) {
+        const cat = t.category || "Other";
+        if (!seenCats.has(cat)) {
+          seenCats.add(cat);
+          picked.push(t);
+          if (picked.length >= 4) break;
+        }
+      }
+      for (const t of list) {
+        if (picked.length >= 4) break;
+        if (!picked.some(p => p.id === t.id)) picked.push(t);
+      }
+      return picked;
+    }
+
+    function pickUsedGapOption(idxStr) {
+      const idx = parseInt(idxStr, 10);
+      const item = (window._usedGapsDropdownList || [])[idx];
+      if (!item) return;
+      pickGap(item.title || "", item.angle || "");
+    }
+
+    function _detectTemplateEngine(tpl) {
+      if (!tpl) return "hyperframes";
+      const explicit = String(tpl.detected_engine || tpl.engine || "").trim().toLowerCase();
+      const blob = [explicit, tpl.technology_label, tpl.name, tpl.category, tpl.source_label, tpl.dimension, tpl.diagrams, tpl.visual_prompt_style]
+        .filter(Boolean).join(" ").toLowerCase();
+      if (explicit === "explainroo" || /\b(explainroo|instant video|rough\.js|kokoro 82m|hand-drawn|chalkboard)\b/.test(blob)) return "explainroo";
+      if (explicit === "comfyui_wan22" || /\b(comfyui_wan22|wan 2\.2|wan22|pixar)\b/.test(blob)) return "comfyui_wan22";
+      if (explicit === "fal_ai" || /\b(fal_ai|fal\.ai|veo3|kling|hailuo)\b/.test(blob)) return "fal_ai";
+      if (explicit === "revideo" || /\brevideo\b/.test(blob)) return "revideo";
+      if (explicit === "inhouse_animated" || /\b(inhouse_animated|2\.5d|isometric)\b/.test(blob)) return "inhouse_animated";
+      if (explicit === "hyperframes" || /\b(hyperframes?|obsidian|8-slide|2d flat|2d vector)\b/.test(blob)) return "hyperframes";
+      return explicit || "hyperframes";
+    }
+
+    function _extractTemplateTopic(tpl) {
+      if (!tpl) return "";
+      if (tpl.default_topic) return String(tpl.default_topic).trim();
+      if (tpl.topic) return String(tpl.topic).trim();
+      const sl = String(tpl.source_label || "");
+      if (sl.includes("•")) return sl.split("•").slice(1).join("•").trim();
+      return String(tpl.name || "").replace(/^Distributed Craft:\s*/i, "").trim();
+    }
+
+    function _tickTemplate10sLoop(v) {
+      if (!v) return;
+      const startAt = Number(v.dataset.clipStart || 3);
+      const endAt = Number(v.dataset.clipEnd || 13);
+      if (v.currentTime >= endAt) {
+        try { v.currentTime = startAt; } catch {}
+      }
+    }
+
+    function toggleTemplate10sPreview(triggerEl) {
+      const wrap = triggerEl?.closest ? triggerEl.closest("[data-tpl-preview]") : null;
+      const v = wrap?.querySelector("video");
+      const badge = wrap?.querySelector("[data-tpl-play-badge]");
+      if (!v) return;
+
+      document.querySelectorAll("#dashTemplatesGrid video").forEach(other => {
+        if (other !== v && !other.paused) {
+          other.pause();
+          const ob = other.closest("[data-tpl-preview]")?.querySelector("[data-tpl-play-badge]");
+          if (ob) ob.textContent = "▶ 10s";
+        }
+      });
+
+      const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 24;
+      const startAt = dur > 14 ? 3 : 0;
+      const endAt = Math.min(dur, startAt + 10);
+      v.dataset.clipStart = String(startAt);
+      v.dataset.clipEnd = String(endAt);
+
+      if (v.paused || v.ended) {
+        if (v.currentTime < startAt || v.currentTime >= endAt - 0.2) {
+          try { v.currentTime = startAt; } catch {}
+        }
+        v.muted = false;
+        const p = v.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            if (badge) badge.textContent = "⏸ 10s";
+          }).catch(() => {
+            v.muted = true;
+            v.play().then(() => {
+              if (badge) badge.textContent = "⏸ 10s";
+            }).catch(() => {});
+          });
+        } else if (badge) {
+          badge.textContent = "⏸ 10s";
+        }
+      } else {
+        v.pause();
+        if (badge) badge.textContent = "▶ 10s";
+      }
+    }
+
+    function _renderDashboardTemplates() {
+      const grid = document.getElementById("dashTemplatesGrid");
+      if (!grid) return;
+      const picked = _pickDashboardTemplates(_templatesCache);
+      if (!picked.length) {
+        grid.innerHTML = `<div class="col-span-full text-xs text-zinc-500 py-4 text-center">Loading templates...</div>`;
+        return;
+      }
+      const engLabels = {
+        hyperframes: "HyperFrames 2D",
+        explainroo: "Instant Video",
+        inhouse_animated: "2.5D Isometric",
+        revideo: "Revideo TS",
+        comfyui_wan22: "Wan 2.2 AI",
+        fal_ai: "fal.ai AI"
+      };
+      grid.innerHTML = picked.map(t => {
+        const isSel = state.selectedTemplate && state.selectedTemplate.id === t.id;
+        const cleanName = String(t.name || "").replace(/^Distributed Craft:\s*/i, "");
+        const detEng = _detectTemplateEngine(t);
+        const techBadge = t.technology_label || engLabels[detEng] || detEng;
+        return `
+          <div class="glass-card-inner p-3 space-y-2 ${isSel ? "border-teal-400/60" : "border-white/10"}">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[11px] text-teal-300 font-medium truncate">${escHtml(t.category || "Template")}</span>
+              <span class="text-[11px] text-zinc-400 shrink-0">10s · ${escHtml(t.aspect_ratio || "16:9")}</span>
+            </div>
+            <div class="font-semibold text-white text-xs truncate" title="${escHtml(t.name)}">${escHtml(cleanName)}</div>
+            <div data-tpl-preview class="relative group cursor-pointer" onclick="toggleTemplate10sPreview(this)">
+              <video playsinline preload="metadata" ontimeupdate="_tickTemplate10sLoop(this)" onpause="const b=this.closest('[data-tpl-preview]')?.querySelector('[data-tpl-play-badge]'); if(b)b.textContent='▶ 10s';" onplay="const b=this.closest('[data-tpl-preview]')?.querySelector('[data-tpl-play-badge]'); if(b)b.textContent='⏸ 10s';" class="w-full aspect-video rounded-lg bg-black object-cover border border-white/10" src="${escHtml(t.demo_url)}"></video>
+              <button type="button" data-tpl-play-badge onclick="event.stopPropagation(); toggleTemplate10sPreview(this);" class="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded bg-black/85 hover:bg-teal-500/25 border border-teal-400/40 text-[10px] font-semibold text-teal-300 transition">▶ 10s</button>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <span class="text-[11px] text-zinc-400 font-medium truncate" title="Detected technology: ${escHtml(techBadge)}">${escHtml(techBadge)}</span>
+              <button type="button" onclick="applyTemplate('${escHtml(t.id)}', 'studio')" class="px-2.5 py-1 rounded-md bg-teal-400 hover:bg-teal-300 text-zinc-950 font-bold text-[11px] shrink-0">Use →</button>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    let _detailTemplateId = null;
+
+    function selectTemplateDetails(templateId) {
+      _detailTemplateId = (_detailTemplateId === templateId) ? null : templateId;
+      _renderTemplatesGrid();
+    }
+
+    function _renderTemplateDetailPanel() {
+      const panel = document.getElementById("templateDetailPanel");
+      const grid = document.getElementById("templatesGrid");
+      if (!panel || !grid) return;
+      const t = (_templatesCache || []).find(x => x.id === _detailTemplateId);
+      if (!t) {
+        panel.classList.add("hidden");
+        panel.innerHTML = "";
+        grid.className = "lg:col-span-12 glass-card overflow-hidden";
+        return;
+      }
+      grid.className = "lg:col-span-7 glass-card overflow-hidden";
+      panel.classList.remove("hidden");
+      panel.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5 mb-1">
+              ${t.is_default ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/45">★ DEFAULT</span>` : ""}
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/15 text-teal-300 border border-teal-500/30">${escHtml(t.category || "Template")}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] mono bg-sky-500/15 text-sky-300 border border-sky-500/30">${escHtml(t.aspect_ratio || "16:9")}</span>
+            </div>
+            <h4 class="text-sm font-extrabold text-white leading-snug">${escHtml(t.name)}</h4>
+            <div class="text-[11px] text-zinc-400 mt-0.5 flex flex-wrap items-center gap-2">
+              <span>${escHtml(t.source_label || "")}</span>
+              ${t.youtube_url ? `<a href="${escHtml(t.youtube_url)}" target="_blank" rel="noopener" class="text-rose-300 hover:underline">YouTube ↗</a>` : ""}
+            </div>
+          </div>
+          <button type="button" onclick="selectTemplateDetails(null)" class="px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white text-xs shrink-0" title="Close details">✕</button>
+        </div>
+        <video controls preload="metadata" class="w-full max-h-52 rounded-xl bg-black border border-white/10" src="${escHtml(t.demo_url)}"></video>
+        <p class="text-[11px] text-zinc-300 leading-relaxed">${escHtml(t.description || "")}</p>
+        <div class="grid grid-cols-2 gap-2 text-[11px]">
+          <div class="glass-card-inner p-2"><span class="text-zinc-500 block text-[10px] uppercase">Engine</span><strong class="text-teal-300 mono">${escHtml(t.engine)}</strong></div>
+          <div class="glass-card-inner p-2"><span class="text-zinc-500 block text-[10px] uppercase">Voiceover</span><strong class="text-sky-300 mono truncate block">${escHtml(t.voice)}</strong></div>
+          <div class="glass-card-inner p-2"><span class="text-zinc-500 block text-[10px] uppercase">2D/3D &amp; Camera</span><strong class="text-zinc-100 block truncate" title="${escHtml((t.dimension || "") + " • " + (t.camera_angle || ""))}">${escHtml(t.dimension || "2D")}</strong></div>
+          <div class="glass-card-inner p-2"><span class="text-zinc-500 block text-[10px] uppercase">Background</span><strong class="text-emerald-300 block truncate" title="${escHtml(t.background || "")}">${escHtml(t.background || "")}</strong></div>
+          <div class="glass-card-inner p-2 col-span-2"><span class="text-zinc-500 block text-[10px] uppercase">Diagrams &amp; Visual Style</span><span class="text-zinc-200">${escHtml(t.diagrams || "")}</span></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button type="button" onclick="applyTemplate('${escHtml(t.id)}', 'studio')" class="flex-1 px-3 py-2 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold text-xs">⚡ Use in Studio Pro</button>
+          <button type="button" onclick="applyTemplate('${escHtml(t.id)}', 'automate')" class="px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs">🚀 Auto-Run</button>
+          ${!t.is_default ? `<button type="button" onclick="setDefaultTemplate('${escHtml(t.id)}', this)" class="px-2.5 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold text-[11px]">★ Set Default</button>` : ""}
+        </div>`;
+    }
+
+    function _renderTemplatesGrid() {
+      _renderTemplateTabs();
+      _renderActiveTemplateBanner();
+      _renderDashboardTemplates();
+      const grid = document.getElementById("templatesGrid");
+      if (!grid) return;
+      const list = (_templatesCache || []).filter(t => _templateCategoryFilter === "All" || t.category === _templateCategoryFilter);
+      if (!list.length) {
+        _detailTemplateId = null;
+        _renderTemplateDetailPanel();
+        grid.innerHTML = `<div class="p-6 text-center text-zinc-400">No templates in this category yet. Click <strong>+ Save Active Project</strong> above to add one.</div>`;
+        return;
+      }
+      const engLabels = {
+        hyperframes: "HyperFrames",
+        explainroo: "Instant Video",
+        inhouse_animated: "2.5D Isometric",
+        revideo: "Revideo TS",
+        comfyui_wan22: "Wan 2.2 AI",
+        fal_ai: "fal.ai AI"
+      };
+      grid.innerHTML = `
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-white/10 bg-white/[0.03] text-[10px] uppercase tracking-wider text-zinc-400">
+                <th class="py-2 px-3 w-24">Preview</th>
+                <th class="py-2 px-3">Template</th>
+                <th class="py-2 px-3 whitespace-nowrap">Engine · Format</th>
+                <th class="py-2 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-white/[0.06]">
+              ${list.map(t => {
+                const isSel = state.selectedTemplate && state.selectedTemplate.id === t.id;
+                const isDet = _detailTemplateId === t.id;
+                const cleanName = String(t.name || "").replace(/^Distributed Craft:\s*/i, "");
+                const detEng = _detectTemplateEngine(t);
+                const engTxt = engLabels[detEng] || detEng;
+                return `
+                  <tr onclick="selectTemplateDetails('${escHtml(t.id)}')" class="cursor-pointer transition ${isDet ? "bg-teal-500/10" : (isSel ? "bg-white/[0.04]" : "hover:bg-white/[0.03]")}">
+                    <td class="py-2 px-3">
+                      <div data-tpl-preview onclick="event.stopPropagation(); toggleTemplate10sPreview(this);" class="relative w-20 h-11 rounded overflow-hidden bg-black border border-white/15 shrink-0 cursor-pointer" title="Play 10s preview">
+                        <video playsinline preload="metadata" ontimeupdate="_tickTemplate10sLoop(this)" onpause="const b=this.closest('[data-tpl-preview]')?.querySelector('[data-tpl-play-badge]'); if(b)b.textContent='▶';" onplay="const b=this.closest('[data-tpl-preview]')?.querySelector('[data-tpl-play-badge]'); if(b)b.textContent='⏸';" class="w-full h-full object-cover" src="${escHtml(t.demo_url)}"></video>
+                        <button type="button" data-tpl-play-badge onclick="event.stopPropagation(); toggleTemplate10sPreview(this);" class="absolute bottom-0.5 right-0.5 px-1 py-0 rounded bg-black/80 text-[9px] font-bold text-teal-300">▶</button>
+                      </div>
+                    </td>
+                    <td class="py-2 px-3 min-w-[200px]">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-bold text-white text-xs">${escHtml(cleanName)}</span>
+                        ${t.is_default ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[9px] font-extrabold">★ DEFAULT</span>` : ""}
+                        ${isSel ? `<span class="px-1.5 py-0.5 rounded bg-teal-500/15 border border-teal-400/35 text-teal-300 text-[9px] font-bold">ACTIVE</span>` : ""}
+                      </div>
+                      <div class="text-[10px] text-zinc-400 mt-0.5">${escHtml(t.category || "Template")}</div>
+                    </td>
+                    <td class="py-2 px-3 whitespace-nowrap text-[11px]">
+                      <span class="text-teal-300 font-semibold">${escHtml(engTxt)}</span>
+                      <span class="text-zinc-500 mx-1">·</span>
+                      <span class="text-sky-300 mono">${escHtml(t.aspect_ratio || "16:9")}</span>
+                    </td>
+                    <td class="py-2 px-3 text-right whitespace-nowrap" onclick="event.stopPropagation()">
+                      <div class="inline-flex items-center gap-1">
+                        <button type="button" onclick="selectTemplateDetails('${escHtml(t.id)}')" class="px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-[10px] font-semibold">${isDet ? "Hide" : "Details"}</button>
+                        <button type="button" onclick="applyTemplate('${escHtml(t.id)}', 'studio')" class="px-2.5 py-1 rounded bg-teal-400 hover:bg-teal-300 text-zinc-950 text-[10px] font-extrabold">Use</button>
+                        <button type="button" onclick="applyTemplate('${escHtml(t.id)}', 'automate')" class="px-2 py-1 rounded bg-amber-400/90 hover:bg-amber-300 text-zinc-950 text-[10px] font-bold" title="Launch Auto Pipeline">Auto</button>
+                        ${!t.is_default ? `<button type="button" onclick="setDefaultTemplate('${escHtml(t.id)}', this)" class="px-1.5 py-1 rounded bg-white/5 hover:bg-white/10 text-amber-300 text-[10px]" title="Set as default">★</button>` : ""}
+                        ${!t.is_builtin ? `<button type="button" onclick="deleteCustomTemplate('${escHtml(t.id)}')" class="px-1.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10px]" title="Delete">✕</button>` : ""}
+                      </div>
+                    </td>
+                  </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>`;
+      _renderTemplateDetailPanel();
+    }
+
+    async function applyTemplate(templateId, target = "studio") {
+      const tpl = (_templatesCache || []).find(t => t.id === templateId);
+      if (!tpl) return;
+      const detectedEng = _detectTemplateEngine(tpl);
+      const tplTopic = _extractTemplateTopic(tpl);
+      const techLabel = tpl.technology_label || detectedEng;
+      state.selectedTemplate = { ...tpl, engine: detectedEng, detected_engine: detectedEng };
+      _renderActiveTemplateBanner();
+
+      // Sync Studio Engine, Voiceover, Aspect Ratio, Story Mode & Style Prompt
+      const engEl = document.getElementById("renderEngineSelect");
+      if (engEl && ["hyperframes", "revideo", "comfyui_wan22", "pixabay", "stock_bay", "gemini_veo", "fal_ai", "inhouse_animated"].includes(detectedEng)) {
+        engEl.value = detectedEng;
+      }
+      const bentoEngEl = document.getElementById("bentoPromptEngine");
+      if (bentoEngEl && ["hyperframes", "explainroo", "comfyui_wan22", "fal_ai", "revideo", "inhouse_animated"].includes(detectedEng)) {
+        bentoEngEl.value = detectedEng;
+      }
+      const arEl = document.getElementById("renderAspectSelect");
+      if (arEl && ["16:9", "9:16"].includes(tpl.aspect_ratio)) arEl.value = tpl.aspect_ratio;
+      const smEl = document.getElementById("storyModeSelect");
+      if (smEl && tpl.story_mode && ["auto", "tech", "paper_sketch", "kids_learning", "animated_reel"].includes(tpl.story_mode)) smEl.value = tpl.story_mode;
+      const amEl = document.getElementById("audioModeSelect");
+      if (amEl && tpl.audio_mode && ["narration", "music_only", "native_audio"].includes(tpl.audio_mode)) amEl.value = tpl.audio_mode;
+      const vEl = document.getElementById("voiceSelect");
+      if (vEl && tpl.voice) {
+        if (!Array.from(vEl.options).some(o => o.value === tpl.voice)) {
+          const opt = document.createElement("option");
+          opt.value = tpl.voice;
+          opt.textContent = tpl.voice;
+          vEl.appendChild(opt);
+        }
+        vEl.value = tpl.voice;
+      }
+      const tIn = document.getElementById("topicInput");
+      if (tIn && tplTopic) tIn.value = tplTopic;
+      const angEl = document.getElementById("angleInput");
+      if (angEl && (tpl.visual_prompt_style || tpl.diagrams)) angEl.value = tpl.visual_prompt_style || tpl.diagrams;
+
+      syncEngineSelection(detectedEng);
+
+      if (target === "automate") {
+        openCreateModal("automate");
+        const qTop = document.getElementById("qlTopicInput");
+        if (qTop && tplTopic) qTop.value = tplTopic;
+        const qEng = document.getElementById("qlEngineSelect");
+        if (qEng && ["hyperframes", "explainroo", "revideo", "comfyui_wan22", "fal_ai", "inhouse_animated"].includes(detectedEng)) qEng.value = detectedEng;
+        const qPlat = document.getElementById("qlPlatformSelect");
+        if (qPlat) qPlat.value = tpl.aspect_ratio === "9:16" ? "reel" : "youtube";
+        const qAng = document.getElementById("qlAngleInput");
+        if (qAng) qAng.value = tpl.visual_prompt_style || tpl.name;
+        log(`Applied template "${tpl.name}" (${techLabel}) to Auto-Run modal.`);
+        return;
+      }
+
+      if (detectedEng === "explainroo") {
+        const sTop = document.getElementById("simpleTopicInput");
+        const sAng = document.getElementById("simpleAngleInput");
+        const sEng = document.getElementById("simpleEngineSelect");
+        const sAr = document.getElementById("simpleAspectSelect");
+        const sVoice = document.getElementById("simpleVoiceSelect");
+        if (sTop && tplTopic) sTop.value = tplTopic;
+        if (sAng) sAng.value = tpl.visual_prompt_style || tpl.diagrams || "";
+        if (sEng) sEng.value = "explainroo";
+        if (sAr && ["16:9", "9:16"].includes(tpl.aspect_ratio)) sAr.value = tpl.aspect_ratio;
+        if (sVoice && tpl.voice && Array.from(sVoice.options).some(o => o.value === tpl.voice)) sVoice.value = tpl.voice;
+        showView("simple");
+        showToast(`Loaded "${tplTopic || tpl.name}" into Instant Video (${techLabel})!`, "success");
+        log(`Applied Instant Video template "${tpl.name}" with topic "${tplTopic}".`);
+        return;
+      }
+
+      // HyperFrames / 2.5D / Revideo / Wan 2.2 / fal.ai -> open Script, Scenes & Prompts (view-3) and load matching project topic/scenes if available
+      if (tpl.source_slug) {
+        try {
+          const resp = await fetch(`/api/projects/${encodeURIComponent(tpl.source_slug)}/detail`, { headers: { "X-User-Token": getToken() } });
+          if (resp.ok) {
+            const snap = await resp.json();
+            applyProjectSnapshot(snap, "3");
+            if (tIn && (tplTopic || snap.topic)) tIn.value = snap.topic || tplTopic;
+            if (engEl && ["hyperframes", "revideo", "comfyui_wan22", "pixabay", "stock_bay", "gemini_veo", "fal_ai", "inhouse_animated"].includes(detectedEng)) {
+              engEl.value = detectedEng;
+              syncEngineSelection(detectedEng);
+            }
+            if (arEl && ["16:9", "9:16"].includes(tpl.aspect_ratio)) arEl.value = tpl.aspect_ratio;
+            if (smEl && tpl.story_mode && ["auto", "tech", "paper_sketch", "kids_learning", "animated_reel"].includes(tpl.story_mode)) smEl.value = tpl.story_mode;
+            showToast(`Loaded "${snap.topic || tplTopic}" script, scenes & prompts (${techLabel})!`, "success");
+            log(`Applied template "${tpl.name}" (${techLabel}) and loaded project "${tpl.source_slug}" in Script & Prompts.`);
+            return;
+          }
+        } catch {}
+      }
+
+      showView("3");
+      showToast(`Loaded "${tplTopic || tpl.name}" in Script & Prompts (${techLabel}, ${tpl.aspect_ratio}).`, "success");
+      log(`Applied template "${tpl.name}" (${techLabel}) into Script & Prompts.`);
+    }
+
+    async function saveActiveProjectAsTemplate(btn = null) {
+      const slug = state.plan?.slug || state.qaSlug || "";
+      const defaultName = state.plan?.topic ? `${state.plan.topic} Style` : (slug ? `${slug} Style` : "Custom Distributed Craft Style");
+      const modalRes = await showConfirmModal({
+        title: "Save Reusable Template",
+        message: slug ? `Save "${defaultName}" (with a 24s demo clip from ${slug}) as a reusable template?` : "Save your current Studio Engine, Voice & Aspect as a reusable template:",
+        confirmText: "Save Template",
+        cancelText: "Cancel",
+        tone: "info",
+        showPrompt: true,
+        promptLabel: "Template Name",
+        promptValue: defaultName,
+        promptPlaceholder: "e.g. Obsidian 2D Microservices Style",
+        returnPromptObject: true
+      });
+      if (!modalRes || !modalRes.confirmed) return;
+      const name = (modalRes.prompt || "").trim() || defaultName;
+      return withBtnLoader(btn, "Saving...", async () => {
+        const res = await api("/api/templates/save", {
+          name,
+          slug,
+          default_topic: state.plan?.topic || document.getElementById("topicInput")?.value?.trim() || "",
+          engine: document.getElementById("renderEngineSelect")?.value || state.plan?.renderEngine || "hyperframes",
+          voice: document.getElementById("voiceSelect")?.value || state.plan?.voice || "en-US-AndrewNeural",
+          aspect_ratio: document.getElementById("renderAspectSelect")?.value || state.plan?.aspectRatio || "16:9",
+          story_mode: document.getElementById("storyModeSelect")?.value || state.plan?.story_mode || "",
+          audio_mode: document.getElementById("audioModeSelect")?.value || state.plan?.audio_mode || "",
+          dimension: (document.getElementById("renderEngineSelect")?.value === "inhouse_animated") ? "2.5D Isometric 3D Cubes" : "2D Flat Vector",
+          camera_angle: "Wide Stage + Smooth Crossfades",
+          diagrams: state.plan?.context || "Architecture flow & explainer cards",
+          background: "#07080c Obsidian Grid",
+          visual_prompt_style: document.getElementById("angleInput")?.value || state.plan?.context || name,
+          description: `Custom template saved from ${slug || "Studio settings"}.`
+        });
+        showToast(`Saved template "${res.template.name}"!`, "success");
+        await loadTemplates();
+        showView("templates");
+      }, { swallowError: true });
+    }
+
+    async function saveAnalyzerAsTemplate(btn = null) {
+      if (!lastAnalysisData) return showToast("Analyze a video first.", "warning");
+      const meta = lastAnalysisData.meta || {};
+      const tel = lastAnalysisData.telemetry || {};
+      const an = lastAnalysisData.analysis || {};
+      const vs = an.videography_style || {};
+      const rec = an.recreate_in_craftstudio || {};
+      const name = `Analyzer: ${(rec.suggested_topic || meta.title || lastAnalysisData.slug).slice(0, 44)}`;
+      return withBtnLoader(btn, "Saving...", async () => {
+        const res = await api("/api/templates/save", {
+          name,
+          slug: lastAnalysisData.slug || "",
+          engine: document.getElementById("recEngineSelect")?.value || rec.recommended_engine || "hyperframes",
+          voice: rec.recommended_voice || "en-US-AndrewNeural",
+          aspect_ratio: document.getElementById("recAspectSelect")?.value || rec.recommended_aspect_ratio || tel.aspect_ratio || "16:9",
+          dimension: (an.tech_stack_estimate?.uses_threejs_or_3d) ? "3D Motion Graphics" : "2D Flat Vector",
+          camera_angle: vs.camera_motion || "Cut-to-Beat Explainer",
+          diagrams: (an.visual_components || []).slice(0, 2).join(", ") || "Vector diagrams & connectors",
+          background: vs.lighting_and_palette || "Reference Palette",
+          visual_prompt_style: rec.recreation_prompt || vs.lighting_and_palette || "",
+          youtube_url: meta.url && meta.url.startsWith("http") ? meta.url : "",
+          description: `Saved from Video Analyzer (${meta.title || lastAnalysisData.slug}).`
+        });
+        showToast(`Saved Analyzer template "${res.template.name}" (24s demo ready)!`, "success");
+        await loadTemplates();
+      }, { swallowError: true });
+    }
+
+    async function deleteCustomTemplate(templateId) {
+      const ok = await showConfirmModal({ title: "Delete Custom Template?", message: "Remove this saved template?", confirmText: "Delete", tone: "error" });
+      if (!ok) return;
+      await fetch(`/api/templates/${encodeURIComponent(templateId)}`, { method: "DELETE", headers: { "X-User-Token": getToken() } });
+      await loadTemplates();
+    }
+
+    async function setDefaultTemplate(templateId, btn = null) {
+      return withBtnLoader(btn, "Saving...", async () => {
+        const res = await api(`/api/templates/set-default/${encodeURIComponent(templateId)}`, {});
+        if (res && res.template) {
+          state.selectedTemplate = res.template;
+          showToast(`Set "${res.template.name}" as your Go-To Main Default template!`, "success");
+        }
+        await loadTemplates();
+      }, { swallowError: true });
+    }
+
+    async function loadTemplates(btn = null) {
+      return withBtnLoader(btn, "Loading...", async () => {
+        const res = await fetch("/api/templates", { headers: { "X-User-Token": getToken() } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        _templatesCache = data.templates || [];
+        if (!state.selectedTemplate && _templatesCache.length) {
+          state.selectedTemplate = _templatesCache.find(t => t.is_default) || _templatesCache[0];
+        }
+        _renderTemplatesGrid();
+        return data;
+      }, { toastError: false, swallowError: true });
+    }
+
+    // ---------- Series / Channel Projects (Create Project + My Projects) ----------
+    let _channelProjectsCache = [];
+    let _channelAvailVideos = [];
+    let _selectedChannelProjectId = null;
+
+    function openCreateProjectModal() {
+      const m = document.getElementById("createProjectModal");
+      if (!m) return;
+      m.classList.remove("hidden");
+      setTimeout(() => document.getElementById("cpNameInput")?.focus(), 40);
+    }
+
+    function closeCreateProjectModal() {
+      document.getElementById("createProjectModal")?.classList.add("hidden");
+    }
+
+    function _syncHeaderSeriesProjectPill() {
+      const lbl = document.getElementById("activeSeriesProjectLabel");
+      if (lbl) lbl.textContent = state.activeSeriesProject ? state.activeSeriesProject.name : "No Series";
+    }
+
+    function applySeriesProjectDefaults(proj) {
+      if (!proj) return;
+      state.activeSeriesProject = proj;
+      _syncHeaderSeriesProjectPill();
+      const defs = proj.defaults || {};
+      if (defs.template_id) {
+        const tpl = (_templatesCache || []).find(t => t.id === defs.template_id);
+        if (tpl) {
+          state.selectedTemplate = tpl;
+          _renderActiveTemplateBanner();
+        }
+      }
+      if (defs.engine) {
+        const bEng = document.getElementById("bentoPromptEngine");
+        if (bEng && Array.from(bEng.options).some(o => o.value === defs.engine)) bEng.value = defs.engine;
+        const rEng = document.getElementById("renderEngineSelect");
+        if (rEng && Array.from(rEng.options).some(o => o.value === defs.engine)) {
+          rEng.value = defs.engine;
+          syncEngineSelection(defs.engine);
+        }
+        const scEng = document.getElementById("scriptEngineSelect");
+        if (scEng && Array.from(scEng.options).some(o => o.value === defs.engine)) scEng.value = defs.engine;
+        const sEng = document.getElementById("simpleEngineSelect");
+        if (sEng && Array.from(sEng.options).some(o => o.value === defs.engine)) sEng.value = defs.engine;
+      }
+      if (defs.aspect_ratio) {
+        const bRat = document.getElementById("bentoPromptRatio");
+        if (bRat) bRat.value = defs.aspect_ratio === "9:16" ? "reel" : "youtube";
+        const rAr = document.getElementById("renderAspectSelect");
+        if (rAr) rAr.value = defs.aspect_ratio;
+        const sAr = document.getElementById("simpleAspectSelect");
+        if (sAr) sAr.value = defs.aspect_ratio;
+      }
+      if (defs.default_hook) {
+        const ang = document.getElementById("angleInput");
+        if (ang) ang.value = defs.default_hook;
+        const sAng = document.getElementById("simpleAngleInput");
+        if (sAng) sAng.value = defs.default_hook;
+      }
+      if (defs.story_mode && document.getElementById("storyModeSelect")) {
+        document.getElementById("storyModeSelect").value = defs.story_mode;
+      }
+      if (defs.voice && document.getElementById("voiceSelect")) {
+        const vSel = document.getElementById("voiceSelect");
+        if (Array.from(vSel.options).some(o => o.value === defs.voice)) vSel.value = defs.voice;
+      }
+    }
+
+    async function submitCreateProject() {
+      const name = (document.getElementById("cpNameInput")?.value || "").trim();
+      const niche = (document.getElementById("cpNicheInput")?.value || "").trim() || "System Design";
+      const description = (document.getElementById("cpDescInput")?.value || "").trim();
+      if (!name) return showToast("Enter a Project Name first.", "warning");
+      return withBtnLoader("cpSubmitBtn", "Creating...", async () => {
+        const res = await api("/api/channel-projects", { name, niche, description });
+        document.getElementById("cpNameInput").value = "";
+        document.getElementById("cpNicheInput").value = "";
+        document.getElementById("cpDescInput").value = "";
+        closeCreateProjectModal();
+        const proj = res.project;
+        _selectedChannelProjectId = proj.id;
+        applySeriesProjectDefaults(proj);
+        await loadChannelProjects();
+        showView("projects");
+        showToast(`Created "${proj.name}" (${proj.niche}). Configure its default settings below!`, "success");
+      }, { swallowError: true });
+    }
+
+    function selectChannelProject(projectId) {
+      _selectedChannelProjectId = projectId;
+      _renderChannelProjectsUI();
+    }
+
+    function _renderChannelProjectsUI() {
+      const listEl = document.getElementById("myProjectsList");
+      const cntEl = document.getElementById("myProjectsCountBadge");
+      const emptyEl = document.getElementById("myProjectEmptyNotice");
+      const detailEl = document.getElementById("myProjectDetailCard");
+      if (!listEl) return;
+
+      const list = _channelProjectsCache || [];
+      if (cntEl) cntEl.textContent = String(list.length);
+      if (!list.length) {
+        listEl.innerHTML = `<div class="text-zinc-500 py-4 text-center">No series projects yet. Click <strong>+ Create Project</strong> above to start one.</div>`;
+        if (emptyEl) emptyEl.classList.remove("hidden");
+        if (detailEl) detailEl.classList.add("hidden");
+        return;
+      }
+
+      if (!_selectedChannelProjectId || !list.some(p => p.id === _selectedChannelProjectId)) {
+        _selectedChannelProjectId = (list.find(p => p.is_active) || list[0]).id;
+      }
+      const sel = list.find(p => p.id === _selectedChannelProjectId) || list[0];
+
+      listEl.innerHTML = list.map(p => {
+        const isSel = p.id === sel.id;
+        return `
+          <div onclick="selectChannelProject(${p.id})" class="glass-card-inner p-3 space-y-1.5 cursor-pointer transition ${isSel ? "border-teal-400/70 ring-1 ring-teal-400/35" : "border-white/10 hover:border-white/20"}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-white truncate">${escHtml(p.name)}</span>
+              ${p.is_active ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[9px] font-bold shrink-0">ACTIVE</span>` : ""}
+            </div>
+            <div class="flex items-center justify-between gap-2 text-[10px] text-zinc-400">
+              <span class="truncate text-teal-300">${escHtml(p.niche || "General")}</span>
+              <span class="mono shrink-0">${p.video_count || 0} video(s)</span>
+            </div>
+          </div>`;
+      }).join("");
+
+      if (emptyEl) emptyEl.classList.add("hidden");
+      if (detailEl) detailEl.classList.remove("hidden");
+
+      const defs = sel.defaults || {};
+      const titleEl = document.getElementById("projDetailHeaderTitle");
+      if (titleEl) titleEl.textContent = `${sel.name} (${sel.niche || "General"})`;
+      document.getElementById("projEditName").value = sel.name || "";
+      document.getElementById("projEditNiche").value = sel.niche || "";
+
+      const tplSel = document.getElementById("projDefaultTemplate");
+      if (tplSel) {
+        tplSel.innerHTML = (_templatesCache || []).map(t => `<option value="${escHtml(t.id)}">${escHtml(t.name)} (${escHtml(t.technology_label || t.engine)})</option>`).join("") || `<option value="obsidian_technical_blueprint">8-Slide Obsidian Glass Blueprint</option>`;
+        if (defs.template_id) tplSel.value = defs.template_id;
+      }
+      if (defs.engine) document.getElementById("projDefaultEngine").value = defs.engine;
+      if (defs.aspect_ratio) document.getElementById("projDefaultAspect").value = defs.aspect_ratio;
+      if (defs.camera_fov) {
+        const fovEl = document.getElementById("projDefaultFov");
+        if (!Array.from(fovEl.options).some(o => o.value === defs.camera_fov)) {
+          const opt = document.createElement("option");
+          opt.value = defs.camera_fov;
+          opt.textContent = defs.camera_fov;
+          fovEl.appendChild(opt);
+        }
+        fovEl.value = defs.camera_fov;
+      }
+      document.getElementById("projDefaultStoryMode").value = defs.story_mode || "auto";
+      if (defs.voice) {
+        const pv = document.getElementById("projDefaultVoice");
+        if (Array.from(pv.options).some(o => o.value === defs.voice)) pv.value = defs.voice;
+      }
+      document.getElementById("projDefaultHook").value = defs.default_hook || "";
+
+      const actBtn = document.getElementById("btnActivateSelectedProject");
+      if (actBtn) {
+        actBtn.textContent = sel.is_active ? "✓ Active Workspace" : "Set Active Workspace";
+      }
+
+      const addSel = document.getElementById("projAddExistingSelect");
+      if (addSel) {
+        const linkedSlugs = new Set((sel.video_items || []).map(v => v.slug));
+        const avail = (_channelAvailVideos || []).filter(v => !linkedSlugs.has(v.slug));
+        addSel.innerHTML = avail.length
+          ? avail.map(v => `<option value="${escHtml(v.slug)}" data-title="${escHtml(v.title)}" data-url="${escHtml(v.video_url || "")}" data-eng="${escHtml(v.engine || "")}">${escHtml(v.title)}</option>`).join("")
+          : `<option value="">All videos linked</option>`;
+      }
+
+      const vidsWrap = document.getElementById("projOrderedVideosList");
+      if (vidsWrap) {
+        const items = sel.video_items || [];
+        vidsWrap.innerHTML = items.length ? items.map((v, idx) => `
+          <div class="glass-card-inner p-3 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                <span class="w-6 h-6 rounded-md bg-teal-500/15 border border-teal-400/35 text-teal-300 font-extrabold text-[11px] flex items-center justify-center shrink-0">#${idx + 1}</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-white truncate">${escHtml(v.title || v.slug)}</div>
+                  <div class="text-[10px] mono text-zinc-400 truncate">${escHtml(v.slug)}${v.scene_count ? " • " + v.scene_count + " scenes" : ""}</div>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button type="button" onclick="reorderChannelProjectVideo(${sel.id}, '${escHtml(v.slug)}', 'move_up')" ${idx === 0 ? "disabled" : ""} class="px-2 py-1 rounded bg-white/5 hover:bg-white/15 text-zinc-200 text-[11px]" title="Move Up">↑</button>
+                <button type="button" onclick="reorderChannelProjectVideo(${sel.id}, '${escHtml(v.slug)}', 'move_down')" ${idx === items.length - 1 ? "disabled" : ""} class="px-2 py-1 rounded bg-white/5 hover:bg-white/15 text-zinc-200 text-[11px]" title="Move Down">↓</button>
+                ${v.can_resume ? `<button type="button" onclick="loadSavedProjectBySlug('${escHtml(v.slug)}', '3', this)" class="px-2.5 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-[11px]">Open</button>` : ""}
+                ${v.video_url ? `<a href="${escHtml(v.video_url)}" target="_blank" class="px-2.5 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 font-semibold text-[11px]">▶ MP4</a>` : ""}
+                <button type="button" onclick="reorderChannelProjectVideo(${sel.id}, '${escHtml(v.slug)}', 'remove')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[11px]" title="Remove from series">✕</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 pl-8">${_renderVideoSettingsPills(v)}</div>
+          </div>`).join("") : `<div class="text-zinc-500 py-4 text-center">No videos in this project yet. Click <strong>+ Link Video</strong> or <strong>+ Create Next Video in This Project →</strong>.</div>`;
+      }
+    }
+
+    async function loadChannelProjects(btn = null) {
+      return withBtnLoader(btn, "Loading...", async () => {
+        const res = await fetch("/api/channel-projects", { headers: { "X-User-Token": getToken() } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        _channelProjectsCache = data.projects || [];
+        _channelAvailVideos = data.available_videos || [];
+        if (data.active_project) {
+          applySeriesProjectDefaults(data.active_project);
+        } else {
+          state.activeSeriesProject = null;
+          _syncHeaderSeriesProjectPill();
+        }
+        _renderChannelProjectsUI();
+        return data;
+      }, { toastError: false, swallowError: true });
+    }
+
+    async function saveSelectedChannelProjectDefaults(btn = null) {
+      const sel = (_channelProjectsCache || []).find(p => p.id === _selectedChannelProjectId);
+      if (!sel) return;
+      const payload = {
+        name: document.getElementById("projEditName")?.value.trim() || sel.name,
+        niche: document.getElementById("projEditNiche")?.value.trim() || sel.niche,
+        defaults: {
+          template_id: document.getElementById("projDefaultTemplate")?.value || "obsidian_technical_blueprint",
+          engine: document.getElementById("projDefaultEngine")?.value || "hyperframes",
+          aspect_ratio: document.getElementById("projDefaultAspect")?.value || "16:9",
+          camera_fov: document.getElementById("projDefaultFov")?.value || "",
+          story_mode: document.getElementById("projDefaultStoryMode")?.value || "auto",
+          voice: document.getElementById("projDefaultVoice")?.value || "en-US-AndrewNeural",
+          default_hook: document.getElementById("projDefaultHook")?.value.trim() || ""
+        }
+      };
+      return withBtnLoader(btn, "Saving...", async () => {
+        const res = await fetch(`/api/channel-projects/${sel.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", "X-User-Token": getToken() },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Save failed");
+        if (data.project && data.project.is_active) applySeriesProjectDefaults(data.project);
+        await loadChannelProjects();
+        showToast(`Saved default settings for "${payload.name}"!`, "success");
+      }, { swallowError: true });
+    }
+
+    async function activateSelectedChannelProject(btn = null) {
+      const sel = (_channelProjectsCache || []).find(p => p.id === _selectedChannelProjectId);
+      if (!sel) return;
+      return withBtnLoader(btn, "Activating...", async () => {
+        const res = await api(`/api/channel-projects/${sel.id}/activate`, {});
+        if (res.project) applySeriesProjectDefaults(res.project);
+        await loadChannelProjects();
+        showToast(`Activated "${sel.name}" — its default template, engine, FOV & hooks are now active!`, "success");
+      }, { swallowError: true });
+    }
+
+    async function deleteSelectedChannelProject(btn = null) {
+      const sel = (_channelProjectsCache || []).find(p => p.id === _selectedChannelProjectId);
+      if (!sel) return;
+      const ok = await showConfirmModal({
+        title: "Delete Series Project?",
+        message: `Remove "${sel.name}" series grouping? (Your underlying rendered MP4 files remain safe unless discarded.)`,
+        confirmText: "Delete Series",
+        tone: "error"
+      });
+      if (!ok) return;
+      return withBtnLoader(btn, "Deleting...", async () => {
+        const res = await fetch(`/api/channel-projects/${sel.id}`, { method: "DELETE", headers: { "X-User-Token": getToken() } });
+        if (!res.ok) throw new Error("Delete failed");
+        _selectedChannelProjectId = null;
+        await loadChannelProjects();
+        showToast(`Deleted series "${sel.name}".`, "success");
+      }, { swallowError: true });
+    }
+
+    async function linkExistingVideoToSelectedProject(btn = null) {
+      const sel = (_channelProjectsCache || []).find(p => p.id === _selectedChannelProjectId);
+      const addSel = document.getElementById("projAddExistingSelect");
+      if (!sel || !addSel || !addSel.value) return showToast("Select a video to link first.", "warning");
+      const opt = addSel.options[addSel.selectedIndex];
+      return withBtnLoader(btn, "Linking...", async () => {
+        await api(`/api/channel-projects/${sel.id}/videos`, {
+          action: "add",
+          slug: addSel.value,
+          title: opt?.dataset?.title || addSel.value,
+          video_url: opt?.dataset?.url || "",
+          engine: opt?.dataset?.eng || ""
+        });
+        await loadChannelProjects();
+        showToast(`Linked "${opt?.dataset?.title || addSel.value}" to "${sel.name}"!`, "success");
+      }, { swallowError: true });
+    }
+
+    async function reorderChannelProjectVideo(projectId, slug, action) {
+      await api(`/api/channel-projects/${projectId}/videos`, { action, slug });
+      await loadChannelProjects();
+    }
+
+    function startFreshStudioVideo(opts = {}) {
+      const keepSeries = Boolean(opts.keepSeries);
+      const sel = opts.series || null;
+      const niche = (opts.context || "").trim();
+
+      state.context = niche;
+      state.plan = null;
+      state.trends = [];
+      state.videos = [];
+      state.gaps = [];
+      state.voiceSegments = [];
+      state.clipItems = [];
+      state.engineRenders = [];
+      state.scenesGenerated = false;
+      state.issues = [];
+      state.plannedFixes = [];
+      state.qaSlug = "";
+      state.sourceUrl = "";
+      state.sourceNotes = "";
+      state.studioStepErrors = {};
+      state.sceneErrors = {};
+      _lastSynthesizedScriptSig = "";
+      localStorage.removeItem(`craft_active_slug_${getToken()}`);
+
+      const ctxEl = document.getElementById("ctxInput");
+      if (ctxEl) ctxEl.value = niche;
+      const topEl = document.getElementById("topicInput");
+      if (topEl) topEl.value = "";
+      const angEl = document.getElementById("angleInput");
+      if (angEl) angEl.value = "";
+      const notesEl = document.getElementById("storyNotesInput");
+      if (notesEl) notesEl.value = "";
+      ["trendsList", "videosList", "gapsList", "scriptEditor", "voiceList", "clipsGrid", "qaVideoPreview", "criticOutput", "publishVideoPreviewBox"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = "";
+      });
+      ["scriptRetentionBadge", "scriptSaveState"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = "";
+      });
+      ["btnToVoice", "btnToRender", "btnToQA", "btnToPackage", "btnFixSelected", "scriptSummaryPanel", "voiceResultBox", "comparisonSection", "renderResultBox", "qaResultBox", "fixResultBox"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add("hidden");
+      });
+      const badge = document.getElementById("activeSlugBadge");
+      if (badge) badge.textContent = keepSeries && sel ? `New in ${sel.name}` : "New video (fresh draft)";
+
+      if (typeof syncRunScriptButtonState === "function") syncRunScriptButtonState();
+      if (typeof renderVoiceSegments === "function") renderVoiceSegments([]);
+      if (typeof renderQueueSummaryUI === "function") renderQueueSummaryUI();
+      if (typeof renderComparisonGridUI === "function") renderComparisonGridUI();
+      if (typeof syncRenderStepButtons === "function") syncRenderStepButtons();
+
+      if (keepSeries && sel && typeof applySeriesProjectDefaults === "function") applySeriesProjectDefaults(sel);
+      _studioNavOrigin = "create";
+      showView("1");
+      setTimeout(() => document.getElementById("ctxInput")?.focus(), 80);
+      if (!opts.silent) {
+        showToast(
+          keepSeries && sel
+            ? `Started new video in "${sel.name}" (Niche: ${niche}) — Step 01: Research & Content Gaps.`
+            : "Started a fresh video — Step 01: Research & Content Gaps is active and all other steps are reset.",
+          "success"
+        );
+      }
+    }
+
+    async function createNextVideoInProject() {
+      const sel = (_channelProjectsCache || []).find(p => p.id === _selectedChannelProjectId);
+      if (sel) {
+        try { await api(`/api/channel-projects/${sel.id}/activate`, {}); } catch {}
+      }
+      const niche = (sel?.niche || "").trim() || "System Design";
+      startFreshStudioVideo({ keepSeries: true, series: sel, context: niche });
+    }
+
+    document.getElementById("userTokenInput").value = getToken();
+    _syncHeaderUserBadge();
+    _applyDesktopSidebarState();
+    renderNav();
+    loadTemplates().then(() => loadChannelProjects());
+    loadDashboard();
+    loadJobs();
+    loadActivities();
+    loadSettings();
+    loadLexicon();
+    loadBgmStatus();
+    restoreLastActiveProject();
+    const _initView = new URLSearchParams(window.location.search).get("view");
+    if (_initView) showView(_initView);
+  </script>
+</body>
+</html>

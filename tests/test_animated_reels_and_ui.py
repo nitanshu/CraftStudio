@@ -290,6 +290,8 @@ class TestAnimatedReelsAndUi(unittest.TestCase):
             "dashActiveRunsTitle",
             "btnStartNewVideoCreate",
             "function startFreshStudioVideo(",
+            "btnMoveToCriticUnderVideo",
+            "function moveRenderedVideoToCritic(",
         ):
             self.assertIn(marker, html)
         self.assertNotIn("VRAM (6 GB)", html)
@@ -299,6 +301,11 @@ class TestAnimatedReelsAndUi(unittest.TestCase):
         nav_block = html.split("const PRIMARY_NAV = [", 1)[1].split("];", 1)[0]
         self.assertNotIn('{ id: "7"', nav_block)
         self.assertNotIn('"Creator Tools"', nav_block)
+        self.assertIn('{ id: "create", label: "Studio Pro"', nav_block)
+        self.assertLess(nav_block.index('id: "dashboard"'), nav_block.index('id: "simple"'))
+        self.assertLess(nav_block.index('id: "simple"'), nav_block.index('id: "create"'))
+        create_block = html.split("const CREATE_HUB_MODS = [", 1)[1].split("];", 1)[0]
+        self.assertIn('{ id: "3", label: "Studio Pro"', create_block)
         tools_block = html.split("const TOOL_MODS = [", 1)[1].split("];", 1)[0]
         self.assertIn('{ id: "1", label: "Research & Content Gaps"', tools_block)
         self.assertIn('{ id: "7", label: "Critic & Prompt Fixer"', tools_block)

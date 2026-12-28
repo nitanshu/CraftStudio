@@ -25,6 +25,13 @@ from core.db import (
 router = APIRouter(tags=["auth_activities"])
 
 
+def _extract_youtube_vid_id(url: str) -> str:
+    """Extract canonical YouTube video ID from a watch, short, or embed URL."""
+    u = (url or "").strip()
+    m = re.search(r"(?:v=|youtu\.be/|/embed/|/shorts/)([A-Za-z0-9_-]{6,})", u)
+    return m.group(1) if m else ""
+
+
 class TokenReq(BaseModel):
     token: str
     display_name: str = ""
@@ -641,7 +648,37 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
             )
     states = get_project_states(tok, limit=50)
 
-    live_states = [s for s in states if s["status"] == "live"]
+    from modules.module_social import get_formatted_social_status
+    social_stats = get_formatted_social_status(tok)
+    yt_info = social_stats.get("youtube") or {}
+    yt_recent = yt_info.get("recent_videos") or []
+    yt_by_id = {rv.get("id"): rv for rv in yt_recent if rv.get("id")}
+    yt_connected = bool(yt_info.get("connected") and yt_by_id)
+
+    raw_live_states = [s for s in states if s["status"] == "live"]
+    if yt_connected:
+        verified_live = [
+            s for s in raw_live_states
+            if _extract_youtube_vid_id(s.get("youtube_url") or "") in yt_by_id
+        ]
+        state_by_yt_id = {_extract_youtube_vid_id(s.get("youtube_url") or ""): s for s in verified_live}
+        live_states = []
+        for rv in yt_recent:
+            vid = rv.get("id") or ""
+            st_match = state_by_yt_id.get(vid)
+            live_states.append(st_match or {
+                "slug": f"yt_{vid}",
+                "title": rv.get("title") or "YouTube Upload",
+                "status": "live",
+                "last_module": "youtube_oauth",
+                "last_action": "youtube_channel",
+                "video_url": "",
+                "youtube_url": rv.get("url") or "",
+                "meta": {"views": rv.get("views")},
+                "updated_at": rv.get("published_at") or "",
+            })
+    else:
+        live_states = raw_live_states
     working_states = [s for s in states if s["status"] in ("working_on", "qa_fixed")]
     next_states = [s for s in states if s["status"] == "next_to_work_on"]
 
@@ -660,7 +697,7 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
             "updated_at": ls0["updated_at"],
             "size_mb": "",
         }
-    if not live_vid and not working_states:
+    if not live_vid and not working_states and not yt_connected:
         live_vid = next((v for v in built_videos if v["filename"] == "redis_cluster_final.mp4"), None)
 
     fixed_vid = next((v for v in built_videos if v["kind"] == "Fixed QA"), None)
@@ -750,9 +787,6 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
         "scripts": [buckets[k]["scripts"] for k in days_sorted] if days_sorted else [len(recent_topics)],
         "fixes": [buckets[k]["fixes"] for k in days_sorted] if days_sorted else [achievements["videos_fixed"]],
     }
-
-    from modules.module_social import get_formatted_social_status
-    social_stats = get_formatted_social_status(tok)
 
     return {
         "user": user,
@@ -979,51 +1013,70 @@ def get_my_data(x_user_token: Optional[str] = Header(default="default")):
     # 3. Generated Videos across projects, simple_videos & output
     generated_videos = _collect_all_generated_videos()
 
-    # 3b. Live / Approved Videos (marked live or published to YouTube)
+    # 3b. Live / Approved Videos — verify strictly against YouTube OAuth when connected
     live_videos = []
-    seen_live_keys = set()
-    for st in states:
-        if st.get("status") != "live":
-            continue
-        snap = saved_map.get(st["slug"]) or {}
-        v_url = st.get("video_url") or snap.get("video_16x9") or snap.get("video_9x16") or ""
-        yt_url = st.get("youtube_url") or ""
-        key = (st["slug"], yt_url or v_url)
-        if key in seen_live_keys:
-            continue
-        seen_live_keys.add(key)
-        live_videos.append({
-            "slug": st["slug"],
-            "title": st.get("title") or snap.get("topic") or st["slug"].replace("_", " ").title(),
-            "video_url": v_url,
-            "youtube_url": yt_url,
-            "last_action": st.get("last_action") or "live",
-            "updated_at": st.get("updated_at") or "",
-            "can_resume": bool(snap),
-            "source": "YouTube Live" if yt_url else "Approved Release",
-        })
+    yt_recent = []
+    yt_connected = False
     try:
         from modules.module_social import get_formatted_social_status
-        yt_recent = (get_formatted_social_status(tok).get("youtube") or {}).get("recent_videos") or []
-        seen_yt_urls = {lv["youtube_url"] for lv in live_videos if lv.get("youtube_url")}
-        for rv in yt_recent:
-            rv_url = (rv.get("url") or "").strip()
-            if not rv_url or rv_url in seen_yt_urls:
+        yt_info = get_formatted_social_status(tok).get("youtube") or {}
+        yt_recent = yt_info.get("recent_videos") or []
+        yt_connected = bool(yt_info.get("connected") and yt_recent)
+    except Exception:
+        yt_recent = []
+        yt_connected = False
+
+    if yt_connected:
+        state_by_yt_id = {}
+        for st in states:
+            if st.get("status") != "live":
                 continue
-            seen_yt_urls.add(rv_url)
+            vid_id = _extract_youtube_vid_id(st.get("youtube_url") or "")
+            if vid_id and vid_id not in state_by_yt_id:
+                state_by_yt_id[vid_id] = st
+        for rv in yt_recent:
+            rv_id = (rv.get("id") or "").strip()
+            rv_url = (rv.get("url") or "").strip()
+            if not rv_url:
+                continue
+            st_match = state_by_yt_id.get(rv_id)
+            snap = saved_map.get(st_match["slug"]) if st_match else None
+            v_url = ""
+            if st_match:
+                v_url = st_match.get("video_url") or (snap or {}).get("video_16x9") or (snap or {}).get("video_9x16") or ""
             live_videos.append({
-                "slug": f"yt_{rv.get('id') or ''}",
-                "title": rv.get("title") or "YouTube Upload",
-                "video_url": "",
+                "slug": st_match["slug"] if st_match else f"yt_{rv_id}",
+                "title": rv.get("title") or (st_match or {}).get("title") or "YouTube Upload",
+                "video_url": v_url,
                 "youtube_url": rv_url,
                 "last_action": "youtube_channel",
-                "updated_at": rv.get("published_at") or "",
-                "can_resume": False,
+                "updated_at": rv.get("published_at") or (st_match or {}).get("updated_at") or "",
+                "can_resume": bool(snap),
                 "source": "YouTube Channel",
                 "views": rv.get("views"),
             })
-    except Exception:
-        pass
+    else:
+        seen_live_keys = set()
+        for st in states:
+            if st.get("status") != "live":
+                continue
+            snap = saved_map.get(st["slug"]) or {}
+            v_url = st.get("video_url") or snap.get("video_16x9") or snap.get("video_9x16") or ""
+            yt_url = st.get("youtube_url") or ""
+            key = (st["slug"], yt_url or v_url)
+            if key in seen_live_keys:
+                continue
+            seen_live_keys.add(key)
+            live_videos.append({
+                "slug": st["slug"],
+                "title": st.get("title") or snap.get("topic") or st["slug"].replace("_", " ").title(),
+                "video_url": v_url,
+                "youtube_url": yt_url,
+                "last_action": st.get("last_action") or "live",
+                "updated_at": st.get("updated_at") or "",
+                "can_resume": bool(snap),
+                "source": "YouTube Live" if yt_url else "Approved Release",
+            })
 
     # 4. Video Analyzer History
     analyzer_runs = []

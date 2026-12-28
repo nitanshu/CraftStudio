@@ -61,6 +61,36 @@ class TestModule3ScriptAndPrompts(unittest.TestCase):
             self.assertEqual(len(p2["scenes"]), 5)
             self.assertEqual(p2["scenes"][0]["scene_title"], "CACHE BEAT 1")
             self.assertIn("#07080c", p2["scenes"][0]["visual_prompt"])
+            self.assertIn("Topic: Custom LLM Cache Video", p2["youtube_description"])
+            self.assertIn("Hook / Focus:", p2["youtube_description"])
+            self.assertIn("Length:", p2["youtube_description"])
+            self.assertIn("Hook/Focus:", p2["scenes"][0]["visual_prompt"])
+
+            # 3. Archetype enum names returned as scene_title by LLM must never leak into headers
+            bad_titles_plan = {
+                "header_title": "INDEXING",
+                "youtube_title": "Cluster vs Non-Cluster",
+                "youtube_description": "Overview",
+                "scenes": [
+                    {"id": 1, "scene_title": "cluster_hub", "key_points": ["Primary Key Order", "Sorted Disk Rows"], "narration": "Clustered index sorts rows cleanly on disk.", "visual_prompt": "Diagram 1"},
+                    {"id": 2, "scene_title": "concept_pill_flow", "key_points": ["Separate Pointer Tree"], "narration": "Non-clustered stores pointers separately.", "visual_prompt": "Diagram 2"},
+                    {"id": 3, "scene_title": "offset_timeline", "key_points": ["Fast Range Scans"], "narration": "Range queries scan sequentially.", "visual_prompt": "Diagram 3"},
+                ],
+            }
+            with patch("modules.module3_script.call_llm", return_value=json.dumps(bad_titles_plan)):
+                r3 = client.post("/api/module3/script", headers={"X-User-Token": "test_m3_tok"}, json={
+                    "context": "Database",
+                    "gap_angle": "When to choose which",
+                    "topic": "Cluster Indexing Guard",
+                    "target_minutes": 1,
+                })
+            self.assertEqual(r3.status_code, 200)
+            p3 = r3.json()
+            slugs_to_clean.append(p3["slug"])
+            for sc in p3["scenes"]:
+                self.assertNotIn(sc["scene_title"], ("CLUSTER_HUB", "CONCEPT_PILL_FLOW", "OFFSET_TIMELINE", "OUTRO_SUMMARY"))
+            self.assertIn("Hook / Focus: When to choose which", p3["youtube_description"])
+            self.assertIn("Hook/Focus: When to choose which", p3["scenes"][0]["visual_prompt"])
         finally:
             for s in slugs_to_clean:
                 shutil.rmtree(os.path.join(PROJECTS_DIR, s), ignore_errors=True)

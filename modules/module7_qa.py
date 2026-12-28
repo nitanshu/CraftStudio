@@ -41,6 +41,16 @@ def _find_project_video(pdir: str, slug: str) -> Optional[str]:
         for f in sorted(os.listdir(pdir)):
             if f.endswith(".mp4"):
                 return os.path.join(pdir, f)
+    from core.config import SIMPLE_VIDEOS_DIR
+    sdir = os.path.join(SIMPLE_VIDEOS_DIR, slug)
+    if os.path.isdir(sdir):
+        for f in sorted(os.listdir(sdir)):
+            if f.endswith(".mp4") and not f.startswith("_"):
+                src_mp4 = os.path.join(sdir, f)
+                os.makedirs(pdir, exist_ok=True)
+                dst_mp4 = os.path.join(pdir, "uploaded.mp4")
+                shutil.copy2(src_mp4, dst_mp4)
+                return dst_mp4
     return None
 
 

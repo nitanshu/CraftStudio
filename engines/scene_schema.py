@@ -41,6 +41,60 @@ _PLACEHOLDER_RE = re.compile(
     re.IGNORECASE,
 )
 
+_ARCHETYPE_ENUM_NAMES = {
+    "intro_hero",
+    "cluster_hub",
+    "roadmap",
+    "concept_pill_flow",
+    "stacked_anatomy",
+    "partition_grid",
+    "offset_timeline",
+    "comparison_split",
+    "outro_summary",
+    "components",
+    "kids_math_add",
+    "kids_alphabet_cards",
+    "kids_counting_grid",
+    "kids_english_speak",
+}
+
+_GENERIC_HEADER_NAMES = {
+    "introduction",
+    "overview",
+    "conclusion",
+    "timeline",
+    "summary",
+}
+
+
+def _is_archetype_or_generic_title(text: str) -> bool:
+    clean = re.sub(r"\s*\(\d+\)\s*$", "", (text or "").strip().lower())
+    clean_u = clean.replace("-", "_").replace(" ", "_")
+    return clean_u in _ARCHETYPE_ENUM_NAMES or clean in _GENERIC_HEADER_NAMES
+
+
+def _derive_scene_title(raw_title: str, sc: dict, fallback_topic: str, idx: int) -> str:
+    """Guarantee a real UPPERCASE slide title and never leak archetype enum names."""
+    cand = str(raw_title or "").strip()
+    if cand and not _is_archetype_or_generic_title(cand) and not _is_placeholder_text(cand):
+        return cand.upper()[:56]
+    sub = cap_label_words(sc.get("subtitle") or "", max_words=5)
+    if sub and not _is_archetype_or_generic_title(sub) and not _is_placeholder_text(sub):
+        return sub.upper()[:56]
+    for raw_kp in (sc.get("key_points") or sc.get("keyPoints") or []):
+        kp = raw_kp.get("label") if isinstance(raw_kp, dict) else str(raw_kp or "")
+        kp = cap_label_words(kp, max_words=5)
+        if kp and not _is_archetype_or_generic_title(kp) and not _is_placeholder_text(kp):
+            return kp.upper()[:56]
+    narr_words = [
+        w.strip(".,!?:;\"'()")
+        for w in str(sc.get("narration") or sc.get("caption") or "").split()
+        if len(w.strip(".,!?:;\"'()")) >= 3
+    ]
+    if narr_words:
+        return " ".join(narr_words[:4]).upper()[:56]
+    return f"{fallback_topic} PART {idx + 1}".upper()[:56]
+
 
 def normalize_render_engine(engine: Optional[str]) -> str:
     """Normalize UI/API engine aliases into canonical CraftStudio identifiers."""
@@ -82,6 +136,9 @@ def _is_placeholder_text(text: str) -> bool:
     if not s:
         return False
     if s.upper() == "KEY":
+        return True
+    clean_u = re.sub(r"\s*\(\d+\)\s*$", "", s.lower()).replace("-", "_").replace(" ", "_")
+    if clean_u in _ARCHETYPE_ENUM_NAMES:
         return True
     return bool(_PLACEHOLDER_RE.search(s))
 
@@ -380,7 +437,7 @@ def build_scene_payload(
             sp_end = float(sc.get("speechEndSec")) if sc.get("speechEndSec") is not None else max(sp_start + 0.8, end_sec - 0.3)
 
             raw_sc_title = str(sc.get("title") or sc.get("scene_title") or title).strip()
-            norm_title = raw_sc_title.upper()[:56]
+            norm_title = _derive_scene_title(raw_sc_title, sc, title, idx)
             nodes, edges = _extract_generic_nodes(sc)
             kps = _clean_key_points(sc, fallback_title=norm_title if not nodes else "")
             narration = str(sc.get("narration") or sc.get("caption") or "").strip()

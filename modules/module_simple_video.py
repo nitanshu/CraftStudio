@@ -225,6 +225,9 @@ def _run_craft_engine_simple(
     else:
         if log_cb:
             log_cb(f"Generating script & storyboard ({eff_lang.upper()}) via {eng}...", 15)
+        is_paper_theme = (req.theme or "").strip().lower() == "paper"
+        tpl_id = "paper_drawn_sketch" if is_paper_theme else ("obsidian_technical_blueprint" if eng == "hyperframes" else "")
+        s_mode = "paper_sketch" if is_paper_theme else ""
         plan = _run_module3_script(
             ScriptReq(
                 context=req.angle or "Explainer",
@@ -236,6 +239,8 @@ def _run_craft_engine_simple(
                 engine=eng,
                 aspect_ratio=ar,
                 voice=edge_voice,
+                template_id=tpl_id,
+                story_mode=s_mode,
             ),
             x_user_token=token,
         )
@@ -283,13 +288,30 @@ def _run_craft_engine_simple(
         RenderReq(slug=actual_slug, renderEngine=eng, aspectRatio=ar, master_audio=True, use_bgm=True),
         x_user_token=token,
     )
-    vurl = render_res.get("youtube_url") or render_res.get("reels_url") or ""
+    vurl = (
+        render_res.get("video_16x9")
+        or render_res.get("video_9x16")
+        or render_res.get("youtube_url")
+        or render_res.get("reels_url")
+        or ""
+    )
     out_file = os.path.join(PROJECTS_DIR, actual_slug, os.path.basename(vurl)) if vurl else ""
     dur = round(ffprobe_duration(out_file), 2) if out_file and os.path.exists(out_file) else float(render_res.get("duration") or 0)
     w, h = (1080, 1920) if ar == "9:16" else (1920, 1080)
+    scene_prompts = [
+        {
+            "id": sc.get("id") or i + 1,
+            "title": sc.get("scene_title") or f"Scene {i + 1}",
+            "duration_sec": sc.get("duration_sec") or 10,
+            "prompt": sc.get("visual_prompt") or "",
+        }
+        for i, sc in enumerate(plan.get("scenes") or [])
+    ]
     return {
         "slug": actual_slug,
         "topic": req.topic,
+        "angle": req.angle,
+        "target_seconds": req.target_seconds,
         "engine": eng,
         "theme": req.theme,
         "aspectRatio": ar,
@@ -298,6 +320,8 @@ def _run_craft_engine_simple(
         "voice": edge_voice,
         "duration": dur,
         "video_url": vurl,
+        "youtube_description": plan.get("youtube_description") or "",
+        "scene_prompts": scene_prompts,
         "stills": [],
         "verify": {"ok": True, "issues": []},
     }
@@ -399,6 +423,10 @@ def preview_simple_video_script(req: SimplePreviewReq, x_user_token: Optional[st
     return {
         "slug": slugify(topic),
         "topic": topic,
+        "angle": req.angle,
+        "target_seconds": req.target_seconds,
+        "youtube_description": built.get("youtube_description") or "",
+        "scene_prompts": built.get("scene_prompts") or [],
         "script_md": built["script_md"],
         "scenes_js": built["scenes_js"],
     }
@@ -445,7 +473,7 @@ def generate_simple_video(req: SimpleGenerateReq, x_user_token: Optional[str] = 
     log_activity(
         x_user_token,
         "module_simple_video",
-        "generate_explainroo",
+        f"generate_{eng}",
         topic_or_context=topic,
         slug=slug,
         payload=res,
@@ -525,7 +553,7 @@ def _launch_simple_worker(run_id: str, req: SimpleGenerateReq, slug: str, tok: s
             log_activity(
                 tok,
                 "module_simple_video",
-                "generate_explainroo",
+                f"generate_{eng}",
                 topic_or_context=topic,
                 slug=slug,
                 payload=res,

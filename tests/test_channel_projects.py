@@ -112,9 +112,11 @@ class TestChannelProjects(unittest.TestCase):
         ):
             self.assertIn(marker, html)
         cnv_block = html.split("async function createNextVideoInProject()", 1)[1].split("document.getElementById(\"userTokenInput\")", 1)[0]
-        self.assertIn('_studioNavOrigin = "create"', cnv_block)
-        self.assertIn('showView("1")', cnv_block)
-        self.assertIn('ctxInput', cnv_block)
+        self.assertIn("startFreshStudioVideo(", cnv_block)
+        fresh_block = html.split("function startFreshStudioVideo(", 1)[1].split("document.getElementById(\"userTokenInput\")", 1)[0]
+        self.assertIn('_studioNavOrigin = "create"', fresh_block)
+        self.assertIn('showView("1")', fresh_block)
+        self.assertIn('ctxInput', fresh_block)
 
 
 if __name__ == "__main__":
