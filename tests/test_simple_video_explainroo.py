@@ -28,7 +28,9 @@ class TestSimpleVideoExplainroo(unittest.TestCase):
         index_html = client.get("/").text
         self.assertIn('id="view-simple"', index_html)
         ql_engine_block = index_html.split('id="qlEngineSelect"')[1].split("</select>")[0]
-        self.assertNotIn('value="explainroo"', ql_engine_block)
+        self.assertIn('value="explainroo"', ql_engine_block)
+        bento_engine_block = index_html.split('id="bentoPromptEngine"')[1].split("</select>")[0]
+        self.assertIn('value="explainroo"', bento_engine_block)
         self.assertIn('id="analyzerRecreateCard"', index_html)
         self.assertIn('id="simpleLivePanel"', index_html)
         self.assertNotIn('requestRenderConfirm(', index_html)

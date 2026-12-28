@@ -1,0 +1,274 @@
+"""Tests for Animated 2D/3D Reels, Wan 2.2 I2V, fal.ai options, audio modes, and 5-Tab UI."""
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from unittest.mock import MagicMock, patch
+
+from core.config import PROJECTS_DIR
+from tests.helpers import client, make_test_mp4
+
+
+class TestAnimatedReelsAndUi(unittest.TestCase):
+    def test_wan22_9x16_preset_and_i2v_workflow(self):
+        from engines.comfyui_wan22.adapter import build_wan22_workflow, get_wan22_preset
+
+        preset = get_wan22_preset("9:16")
+        self.assertEqual(preset, {"gen_w": 480, "gen_h": 832, "out_w": 720, "out_h": 1280})
+
+        graph = build_wan22_workflow(
+            prompt="Cute baby riding a pony",
+            width=preset["gen_w"],
+            height=preset["gen_h"],
+            start_image_name="character_ref.png",
+        )
+        self.assertEqual(graph["3"]["inputs"]["device"], "cpu")
+        self.assertEqual(graph["11"]["class_type"], "LoadImage")
+        self.assertEqual(graph["11"]["inputs"]["image"], "character_ref.png")
+        self.assertEqual(graph["12"]["class_type"], "ImageScale")
+        self.assertEqual(graph["12"]["inputs"]["width"], 480)
+        self.assertEqual(graph["12"]["inputs"]["height"], 832)
+        self.assertEqual(graph["7"]["inputs"]["start_image"], ["12", 0])
+
+    def test_fal_ai_dynamic_aspect_models_and_i2v(self):
+        from modules.module4_visuals import _render_fal_ai_clip
+
+        captured = []
+
+        def _fake_urlopen(req, timeout=30):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            resp = MagicMock()
+            if "queue.fal.run" in url and not url.endswith("/status") and not url.endswith("/result"):
+                body = json.loads(req.data.decode("utf-8"))
+                captured.append({"url": url, "body": body})
+                resp.read.return_value = json.dumps({
+                    "status_url": "https://queue.fal.run/req/1/status",
+                    "response_url": "https://queue.fal.run/req/1/result",
+                }).encode()
+            elif url.endswith("/status"):
+                resp.read.return_value = json.dumps({"status": "COMPLETED"}).encode()
+            else:
+                resp.read.return_value = json.dumps({"video": {"url": "https://cdn.example/out.mp4"}}).encode()
+            resp.__enter__ = lambda s: s
+            resp.__exit__ = lambda *a: False
+            return resp
+
+        with tempfile.TemporaryDirectory() as td:
+            out_mp4 = os.path.join(td, "clip.mp4")
+            with patch("modules.module4_visuals.urllib.request.urlopen", side_effect=_fake_urlopen), \
+                 patch("modules.module4_visuals.urllib.request.urlretrieve", side_effect=lambda u, p: open(p, "wb").write(b"MP4")), \
+                 patch("modules.module4_visuals.time.sleep"):
+                res = _render_fal_ai_clip(
+                    prompt="Baby riding pony in meadow",
+                    out_mp4=out_mp4,
+                    fal_key="test_fal_key",
+                    aspect_ratio="9:16",
+                    model="kling-video",
+                    image_url="https://cdn.example/pony.png",
+                )
+        self.assertEqual(res["model"], "kling-video")
+        self.assertEqual(res["aspect_ratio"], "9:16")
+        self.assertEqual(res["mode"], "i2v")
+        self.assertIn("kling-video", captured[0]["url"])
+        self.assertIn("image-to-video", captured[0]["url"])
+        self.assertEqual(captured[0]["body"]["aspect_ratio"], "9:16")
+        self.assertEqual(captured[0]["body"]["image_url"], "https://cdn.example/pony.png")
+
+    def test_module3_animated_reel_story_mode(self):
+        h = {"X-User-Token": "anim_reel_tok"}
+        with patch("modules.module3_script.call_llm", return_value=None):
+            r = client.post("/api/module3/script", headers=h, json={
+                "topic": "Baby Riding a Happy Pony",
+                "context": "3D Pixar Kids Short",
+                "target_minutes": 1,
+                "story_mode": "animated_reel",
+            })
+        self.assertEqual(r.status_code, 200, r.text)
+        plan = r.json()
+        slug = plan["slug"]
+        try:
+            self.assertEqual(plan["story_mode"], "animated_reel")
+            self.assertEqual(plan["audio_mode"], "music_only")
+            self.assertIn("character_bible", plan)
+            self.assertIn("character_look", plan["character_bible"])
+            self.assertGreaterEqual(len(plan["scenes"]), 4)
+            self.assertLessEqual(len(plan["scenes"]), 6)
+            for sc in plan["scenes"]:
+                self.assertEqual(sc.get("duration_sec"), 5.0)
+                self.assertIn("locked character continuity", sc["visual_prompt"])
+        finally:
+            shutil.rmtree(os.path.join(PROJECTS_DIR, slug), ignore_errors=True)
+
+    def test_module6_music_only_and_native_audio_modes(self):
+        slug = "test_reel_audio_modes"
+        pdir = os.path.join(PROJECTS_DIR, slug)
+        cdir = os.path.join(pdir, "clips")
+        os.makedirs(cdir, exist_ok=True)
+        try:
+            for i in range(2):
+                make_test_mp4(os.path.join(cdir, f"{i + 1}.mp4"), width=720, height=1280, duration_s=2, with_audio=True)
+            plan = {
+                "slug": slug,
+                "topic": "Baby Pony Reel",
+                "context": "Animated Reel",
+                "renderEngine": "comfyui_wan22",
+                "clips_engine": "comfyui_wan22",
+                "clips_aspect": "9:16",
+                "aspectRatio": "9:16",
+                "story_mode": "animated_reel",
+                "audio_mode": "music_only",
+                "scenes": [
+                    {"id": 1, "clip": "1.mp4", "scene_title": "SHOT 1", "narration": "Shot 1"},
+                    {"id": 2, "clip": "2.mp4", "scene_title": "SHOT 2", "narration": "Shot 2"},
+                ],
+            }
+            with open(os.path.join(pdir, "plan.json"), "w") as f:
+                json.dump(plan, f)
+
+            with patch("modules.module6_render.synthesize_edge_tts", side_effect=AssertionError("Edge-TTS should not run")):
+                r1 = client.post("/api/module6/render", headers={"X-User-Token": "anim_tok"}, json={
+                    "slug": slug,
+                    "renderEngine": "comfyui_wan22",
+                    "aspectRatio": "9:16",
+                    "audio_mode": "music_only",
+                    "use_gpu": False,
+                    "magic_shorts": False,
+                })
+                self.assertEqual(r1.status_code, 200, r1.text)
+                self.assertEqual(r1.json()["audio_mode"], "music_only")
+                self.assertTrue(r1.json()["video_9x16"])
+
+                r2 = client.post("/api/module6/render", headers={"X-User-Token": "anim_tok"}, json={
+                    "slug": slug,
+                    "renderEngine": "comfyui_wan22",
+                    "aspectRatio": "9:16",
+                    "audio_mode": "native_audio",
+                    "use_gpu": False,
+                    "magic_shorts": False,
+                })
+                self.assertEqual(r2.status_code, 200, r2.text)
+                self.assertEqual(r2.json()["audio_mode"], "native_audio")
+                self.assertEqual(r2.json()["native_tracks_used"], 2)
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
+    def test_analyzer_routes_animated_cartoon_with_bible(self):
+        from modules.module_analyzer import _build_recreation_blueprint
+
+        fake_ai = {
+            "visual_style_category": "3d_pixar",
+            "is_animated_reel": True,
+            "content_summary": "A 3D Pixar animated baby riding a fluffy brown pony.",
+            "videography_style": {"camera_motion": "Smooth tracking follow", "lighting_and_palette": "Golden meadow"},
+            "character_art_bible": {
+                "character_name": "Toddler on Pony",
+                "character_look": "Chubby cheerful toddler with curly hair",
+                "outfit": "Sky-blue overalls and tiny yellow boots",
+                "art_style": "3D Pixar stylized animation",
+                "colors": "Emerald grass, warm sunlight",
+                "lighting": "Soft rim sunbeams",
+                "camera_moves": "Lateral tracking pan",
+                "shot_pacing": "5s cuts",
+            },
+            "shot_prompts": [
+                {"shot": 1, "duration_sec": 5, "scene_title": "GALLOP", "motion_prompt": "Toddler giggling on trotting pony"},
+                {"shot": 2, "duration_sec": 5, "scene_title": "WAVE", "motion_prompt": "Close-up waving at butterflies"},
+            ],
+            "tech_stack_estimate": {"uses_threejs_or_3d": False},
+            "recreate_in_craftstudio": {"suggested_topic": "Toddler Pony Adventure", "suggested_angle": "3D Pixar Short"},
+        }
+        with patch("modules.module_analyzer.get_user_keys", return_value={"fal_api_key": ""}):
+            bp_local = _build_recreation_blueprint(
+                ai=fake_ai,
+                meta={"title": "Baby Riding Pony"},
+                telemetry={"aspect_ratio": "9:16", "speaking_wpm": 0, "has_audio": True},
+                transcript="",
+                visual_style={"is_flat_diagram": False},
+                token="tok_local",
+            )
+        self.assertTrue(bp_local["is_animated_reel"])
+        self.assertEqual(bp_local["recommended_engine"], "comfyui_wan22")
+        self.assertEqual(bp_local["story_mode"], "animated_reel")
+        self.assertEqual(bp_local["scenes"][0]["duration_sec"], 5)
+        self.assertEqual(bp_local["character_art_bible"]["outfit"], "Sky-blue overalls and tiny yellow boots")
+
+        with patch("modules.module_analyzer.get_user_keys", return_value={"fal_api_key": "fal_live_key"}):
+            bp_fal = _build_recreation_blueprint(
+                ai=fake_ai,
+                meta={"title": "Baby Riding Pony"},
+                telemetry={"aspect_ratio": "9:16", "speaking_wpm": 0, "has_audio": True},
+                transcript="",
+                visual_style={"is_flat_diagram": False},
+                token="tok_fal",
+            )
+        self.assertEqual(bp_fal["recommended_engine"], "fal_ai")
+
+    def test_qa_fix_video_pipeline_endpoint(self):
+        from tests.helpers import unique_slug
+
+        slug = unique_slug("qa_pipe")
+        pdir = os.path.join(PROJECTS_DIR, slug)
+        os.makedirs(pdir, exist_ok=True)
+        h = {"X-User-Token": "qa_pipe_tok"}
+        try:
+            make_test_mp4(os.path.join(pdir, "uploaded.mp4"), width=1280, height=720, duration_s=2, with_audio=True)
+            with patch("modules.module_jobs.module7_fixer", return_value={"video_url": f"/projects/{slug}/{slug}_fixed.mp4", "actions_fixed": ["Patched blank gaps"]}), \
+                 patch("modules.module_jobs.suggest_video_metadata", return_value={"detected_topic": "Uploaded QA Video", "titles": [{"title": "Fixed Title"}]}), \
+                 patch("modules.module_jobs.generate_3_thumbnails", return_value={"seed": 1, "headline": "Fixed", "thumbnails": []}):
+                r = client.post("/api/jobs/fix_video", headers=h, json={
+                    "slug": slug,
+                    "title": "uploaded_clip.mp4",
+                    "issues": [{"type": "blank_frames", "detail": "Blank transition gap at 00:05"}],
+                    "planned_fixes": ["Bridge blank gap at 00:05"],
+                    "custom_prompt": "Mix -24dB BGM and add Distributed Craft logo",
+                    "add_bgm_sfx": True,
+                    "add_branding": True,
+                })
+                self.assertEqual(r.status_code, 200, r.text)
+                jid = r.json()["job"]["id"]
+                import time
+                for _ in range(30):
+                    jr = client.get(f"/api/jobs/{jid}", headers=h).json()
+                    if jr["status"] in ("completed", "failed"):
+                        break
+                    time.sleep(0.1)
+                self.assertEqual(jr["status"], "completed", jr)
+                self.assertEqual(jr["result"]["video_fixed"], f"/projects/{slug}/{slug}_fixed.mp4")
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
+    def test_ui_5_tab_consolidation_and_hardware_copy(self):
+        html = client.get("/").text
+        for marker in (
+            "8 GB VRAM (RTX 3050)",
+            "createHubSubNav",
+            "libraryHubSubNav",
+            "Explainroo Studio",
+            "Critic Audit",
+            "Prompt Fixer",
+            "qaUploadDropzone",
+            "btnSendFixToPipeline",
+            "sendFixToAutomationPipeline",
+            "storyModeSelect",
+            "audioModeSelect",
+            "falModelSelect",
+            "refImageFile",
+            "SEO &amp; Thumbs",
+            'option value="explainroo">Explainroo Studio',
+            '{ id: "jobs", label: "Pipeline"',
+            '{ id: "simple", label: "Explainroo Studio"',
+            '{ id: "7", label: "Critic & Prompt Fixer"',
+        ):
+            self.assertIn(marker, html)
+        self.assertNotIn("VRAM (6 GB)", html)
+        lib_block = html.split("const LIBRARY_HUB_MODS = [", 1)[1].split("];", 1)[0]
+        self.assertNotIn('"jobs"', lib_block)
+        nav_block = html.split("const PRIMARY_NAV = [", 1)[1].split("];", 1)[0]
+        self.assertNotIn('{ id: "7"', nav_block)
+        tools_block = html.split("const TOOL_MODS = [", 1)[1].split("];", 1)[0]
+        self.assertIn('{ id: "7", label: "Critic & Prompt Fixer"', tools_block)
+
+
+if __name__ == "__main__":
+    unittest.main()

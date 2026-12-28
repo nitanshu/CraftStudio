@@ -52,11 +52,26 @@ class AutomateJobReq(BaseModel):
     preseeded_slug: Optional[str] = None
     preserve_existing_audio: bool = False
     template_id: Optional[str] = None
+    story_mode: Optional[str] = None
+    audio_mode: Optional[str] = None  # narration | music_only | native_audio
+    fal_model: str = "veo3/fast"
 
 
 class RetryJobReq(BaseModel):
     from_step: Optional[str] = None
     resume: bool = True
+
+
+class FixPipelineReq(BaseModel):
+    slug: str
+    title: str = ""
+    issues: list = []
+    planned_fixes: list = []
+    custom_prompt: str = ""
+    add_bgm_sfx: Optional[bool] = None
+    add_branding: Optional[bool] = None
+    remove_blank_frames: bool = True
+    rebuild_blueprint: bool = False
 
 
 _STAGE_KEYS = [k for k, _ in PIPELINE_STAGES]
@@ -127,6 +142,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
     from core.media_accel import detect_video_encoder
 
     start_idx = int((resume_state or {}).get("start_idx") or 0)
+    qa_fix_mode = bool((resume_state or {}).get("qa_fix_mode"))
     steps = _merge_resume_steps((resume_state or {}).get("steps") or [], start_idx) if resume_state else _initial_steps()
     slug = str((resume_state or {}).get("slug") or "").strip()
     result: dict = dict((resume_state or {}).get("result") or {})
@@ -136,7 +152,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
     if start_idx > 0:
         if slug:
             plan = recover_project_plan(slug, token, PROJECTS_DIR)
-        if not plan and slug:
+        if not plan and slug and not qa_fix_mode:
             scenes_prev = ((steps[0].get("trace") or {}).get("scenes_preview")) or []
             if scenes_prev:
                 plan = {
@@ -153,7 +169,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
                         for i, s in enumerate(scenes_prev)
                     ],
                 }
-        if not slug or not plan:
+        if not slug or (not plan and not qa_fix_mode):
             # Cannot safely resume mid-pipeline without project slug & plan; fall back to step 0
             start_idx = 0
             steps = _initial_steps()
@@ -162,9 +178,9 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
             active_idx[0] = 0
         else:
             result["slug"] = slug
-            result["scene_count"] = len(plan.get("scenes") or []) or result.get("scene_count") or 0
+            result["scene_count"] = len((plan or {}).get("scenes") or []) or result.get("scene_count") or 0
             steps[start_idx].setdefault("logs", []).append(
-                f"[{_hms()}] ↻ Resuming pipeline from step '{PIPELINE_STAGES[start_idx][0]}' (preserving {start_idx} completed step(s))"
+                f"[{_hms()}] ↻ {'Starting QA Fixer automation' if qa_fix_mode else 'Resuming pipeline'} from step '{PIPELINE_STAGES[start_idx][0]}'"
             )
 
     def _log(idx: int, msg: str) -> None:
@@ -262,6 +278,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
                         gap_angle=req_data["angle"],
                         target_minutes=req_data["target_minutes"],
                         template_id=req_data.get("template_id"),
+                        story_mode=req_data.get("story_mode"),
                     ),
                     x_user_token=token,
                 )
@@ -301,7 +318,16 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
             else:
                 _log(1, f"Rendering {result['scene_count']} scenes via {eng_mode}...")
             _sync("visuals", "running")
-            vis = module4_generate(GenerateVisualsReq(slug=slug, renderEngine=eng_mode, aspectRatio=vis_ar, mode=vis_mode), x_user_token=token)
+            vis = module4_generate(
+                GenerateVisualsReq(
+                    slug=slug,
+                    renderEngine=eng_mode,
+                    aspectRatio=vis_ar,
+                    mode=vis_mode,
+                    fal_model=req_data.get("fal_model") or "veo3/fast",
+                ),
+                x_user_token=token,
+            )
             clips = vis.get("clips") or []
             for c in clips[:12]:
                 _log(1, f"Saved {c.get('filename')} ({c.get('duration')}s) -> {c.get('url')}")
@@ -311,7 +337,8 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
             }
             _mark(1, "done", f"Prepared {len(clips)} beats ({vis.get('renderEngine', eng_mode)})" if eng_mode == "hyperframes" else f"Saved {len(clips)} clips ({vis.get('renderEngine', eng_mode)})")
 
-        # STEP 3: Voiceover Sync (or preserve extracted reference audio tracks)
+        # STEP 3: Voiceover Sync (or music_only / native_audio / preserve extracted reference audio tracks)
+        eff_audio_mode = (req_data.get("audio_mode") or (plan or {}).get("audio_mode") or "narration").strip().lower()
         if start_idx <= 2:
             segs = []
             audio_dir = os.path.join(PROJECTS_DIR, slug, "audio")
@@ -319,7 +346,10 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
                 req_data.get("preserve_existing_audio")
                 and all(os.path.exists(os.path.join(audio_dir, f"seg_{i}.mp3")) for i in range(len((plan or {}).get("scenes") or [])))
             )
-            if all_preserved:
+            if eff_audio_mode in ("music_only", "native_audio"):
+                steps[2]["trace"] = {"audio_mode": eff_audio_mode, "skipped_tts": True}
+                _mark(2, "done", f"Skipped TTS ({eff_audio_mode} mode)", f"Audio mode '{eff_audio_mode}' active — skipping Edge-TTS narration")
+            elif all_preserved:
                 _mark(2, "running", "Using extracted reference audio tracks...", "Preserving reference audio segments matched to each scene")
                 _sync("voiceover", "running")
                 for idx, sc in enumerate((plan or {}).get("scenes") or []):
@@ -351,7 +381,17 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
             render_audio_desc = "ByteByteGo 2D vector HyperFrames (#212121) • audio-first timing.json • -16 LUFS loudnorm" if eng_mode == "hyperframes" else f"Engine: {eng_mode} ({target_ar}) • Audio: -14 LUFS loudnorm + BGM ducking"
             _mark(3, "running", f"Rendering {target_ar} MP4 ({eng_mode})...", render_audio_desc)
             _sync("render", "running")
-            ren = module6_render(RenderReq(slug=slug, renderEngine=eng_mode, aspectRatio=target_ar, master_audio=True, use_bgm=True), x_user_token=token)
+            ren = module6_render(
+                RenderReq(
+                    slug=slug,
+                    renderEngine=eng_mode,
+                    aspectRatio=target_ar,
+                    audio_mode=eff_audio_mode,
+                    master_audio=True,
+                    use_bgm=True,
+                ),
+                x_user_token=token,
+            )
             result["video_16x9"] = ren.get("video_16x9", "")
             result["video_9x16"] = ren.get("video_9x16", "")
             result["video_review"] = ren.get("video_review") or {}
@@ -397,10 +437,28 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
             critic_data = result.get("critic") or steps[4].get("trace") or {}
             c_issues = critic_data.get("issues") or []
             c_fixes = critic_data.get("planned_fixes") or []
-            if c_issues:
-                _mark(5, "running", f"Applying {len(c_fixes)} QA fix(es)...", f"Executing LLM/FFmpeg Fixer patch on {len(c_issues)} issue(s): {'; '.join(c_fixes[:3])}")
+            fx_opts = dict((resume_state or {}).get("fixer_opts") or {})
+            has_custom_fx = bool(
+                (fx_opts.get("custom_prompt") or "").strip()
+                or fx_opts.get("add_bgm_sfx")
+                or fx_opts.get("add_branding")
+                or fx_opts.get("rebuild_blueprint")
+            )
+            if c_issues or has_custom_fx:
+                _mark(5, "running", f"Applying {max(1, len(c_fixes))} QA fix(es)...", f"Executing LLM/FFmpeg Fixer patch ({len(c_issues)} issue(s), custom prompt: {bool((fx_opts.get('custom_prompt') or '').strip())})")
                 _sync("fixer", "running")
-                fx = module7_fixer(FixerReq(slug=slug, issues=c_issues, add_branding=True), x_user_token=token)
+                fx = module7_fixer(
+                    FixerReq(
+                        slug=slug,
+                        issues=c_issues,
+                        custom_prompt=str(fx_opts.get("custom_prompt") or ""),
+                        add_bgm_sfx=fx_opts.get("add_bgm_sfx"),
+                        add_branding=fx_opts.get("add_branding") if fx_opts.get("add_branding") is not None else True,
+                        remove_blank_frames=bool(fx_opts.get("remove_blank_frames", True)),
+                        rebuild_blueprint=bool(fx_opts.get("rebuild_blueprint", False)),
+                    ),
+                    x_user_token=token,
+                )
                 result["video_fixed"] = fx.get("video_url", "")
                 fx_ren = fx.get("rendered") or {}
                 if fx_ren.get("video_16x9"):
@@ -408,8 +466,8 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
                 if fx_ren.get("video_9x16"):
                     result["video_9x16"] = fx_ren["video_9x16"]
                 _log(5, f"Patched & saved updated video -> {result['video_fixed'] or result['video_16x9']}")
-                steps[5]["trace"] = {"planned_fixes": c_fixes, "video_fixed": result["video_fixed"]}
-                _mark(5, "done", f"Applied {len(c_fixes)} fix(es) & updated render")
+                steps[5]["trace"] = {"planned_fixes": c_fixes or fx.get("actions_fixed") or [], "video_fixed": result["video_fixed"]}
+                _mark(5, "done", f"Applied {max(1, len(c_fixes))} fix(es) & updated render")
             else:
                 steps[5]["trace"] = {"skipped_reason": "Critic passed all 4 levels with 0 issues"}
                 _mark(5, "done", "Clean QA — no fixes needed", "Critic passed all 4 levels; skipped redundant re-encode")
@@ -553,6 +611,9 @@ def start_background_job(token: str, req: AutomateJobReq) -> dict:
         "preseeded_slug": req.preseeded_slug,
         "preserve_existing_audio": bool(req.preserve_existing_audio),
         "template_id": req.template_id,
+        "story_mode": req.story_mode,
+        "audio_mode": req.audio_mode,
+        "fal_model": req.fal_model or "veo3/fast",
     }
     t = threading.Thread(target=_run_pipeline_job, args=(job["id"], tok, req_data), daemon=True)
     t.start()
@@ -564,6 +625,71 @@ def queue_automate_job(req: AutomateJobReq, x_user_token: Optional[str] = Header
     """Queue a full 8-stage video automation run in the background and return immediately."""
     job = start_background_job(x_user_token or "default", req)
     log_activity(x_user_token, "module_jobs", "automate_queued", topic_or_context=job["topic"], payload={"job_id": job["id"]})
+    return {"ok": True, "job": job}
+
+
+@router.post("/api/jobs/fix_video")
+def queue_qa_fix_job(req: FixPipelineReq, x_user_token: Optional[str] = Header(default="default")):
+    """Send an inspected/uploaded video directly from Critic & Prompt Fixer into the Pipeline runner."""
+    tok = (x_user_token or "default").strip() or "default"
+    slug = (req.slug or "").strip()
+    if not slug:
+        raise HTTPException(400, "slug is required to send video to automation pipeline.")
+
+    label = (req.title or slug).strip()
+    steps = _initial_steps()
+    for i in range(4):
+        steps[i]["status"] = "skipped"
+        steps[i]["detail"] = "Uploaded video provided for QA Fixer"
+
+    has_pre_critic = bool(req.issues or req.planned_fixes)
+    if has_pre_critic:
+        steps[4]["status"] = "done"
+        steps[4]["detail"] = f"Listed {len(req.issues)} issue(s) for Fixer"
+        steps[4]["trace"] = {"passed": False, "issues": list(req.issues), "planned_fixes": list(req.planned_fixes)}
+        start_idx = 5
+    else:
+        start_idx = 4
+
+    job = create_automation_job(
+        tok,
+        topic=f"Fix: {label}",
+        angle=(req.custom_prompt or "Critic & Prompt Fixer automation")[:160],
+        target_minutes=2,
+        platform="youtube",
+        visual_mode="hyperframes",
+        voice="en-US-AndrewNeural",
+        steps=steps,
+    )
+    req_data = {
+        "topic": label,
+        "angle": (req.custom_prompt or "Critic & Prompt Fixer automation")[:160],
+        "target_minutes": 2,
+        "platform": "youtube",
+        "render_engine": "hyperframes",
+        "visual_mode": "hyperframes",
+        "voice": "en-US-AndrewNeural",
+    }
+    resume_state = {
+        "start_idx": start_idx,
+        "slug": slug,
+        "qa_fix_mode": True,
+        "steps": steps,
+        "result": {
+            "slug": slug,
+            "critic": steps[4].get("trace") or {},
+        },
+        "fixer_opts": {
+            "custom_prompt": req.custom_prompt,
+            "add_bgm_sfx": req.add_bgm_sfx,
+            "add_branding": req.add_branding,
+            "remove_blank_frames": req.remove_blank_frames,
+            "rebuild_blueprint": req.rebuild_blueprint,
+        },
+    }
+    t = threading.Thread(target=_run_pipeline_job, args=(job["id"], tok, req_data, resume_state), daemon=True)
+    t.start()
+    log_activity(tok, "module_jobs", "qa_fix_queued", topic_or_context=label, slug=slug, payload={"job_id": job["id"]})
     return {"ok": True, "job": job}
 
 

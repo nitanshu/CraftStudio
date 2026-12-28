@@ -81,6 +81,84 @@ def module6_render(req: RenderReq, x_user_token: Optional[str] = Header(default=
             raise HTTPException(499, "Studio render stopped by user.")
 
 
+def _clip_has_audio(clip_path: str) -> bool:
+    if not clip_path or not os.path.exists(clip_path):
+        return False
+    try:
+        out = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_type", "-of", "csv=p=0", clip_path],
+            text=True,
+            timeout=10,
+        )
+        return "audio" in (out or "").lower()
+    except Exception:
+        return False
+
+
+def _build_music_only_track(pdir: str, total_dur: float, use_bgm: bool) -> tuple[str, dict]:
+    """Build a music-only master WAV (uploaded BGM or generated ambient bed) without Edge-TTS."""
+    out_wav = os.path.join(pdir, "_mastered_music_only.wav")
+    bgm_path = _resolve_bgm(pdir) if use_bgm else None
+    if bgm_path and os.path.exists(bgm_path):
+        fade_st = max(0.2, total_dur - 1.8)
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-stream_loop", "-1", "-i", bgm_path,
+                "-t", f"{total_dur:.2f}",
+                "-af", f"afade=t=in:st=0:d=0.6,afade=t=out:st={fade_st:.2f}:d=1.6,loudnorm=I=-16:TP=-1.5:LRA=11",
+                "-ar", "48000", "-ac", "2", out_wav,
+            ],
+            check=True,
+            capture_output=True,
+        )
+        return out_wav, {"audio_mastered": True, "lufs_target": -16, "bgm_ducked": False, "audio_mode": "music_only"}
+
+    from core.qa_fixer_fx import generate_ambient_bgm
+
+    generate_ambient_bgm(out_wav, total_dur, bgm_db=-18.0, fade_out_sec=1.8)
+    return out_wav, {"audio_mastered": True, "lufs_target": -18, "bgm_ducked": False, "audio_mode": "music_only"}
+
+
+def _build_native_audio_track(pdir: str, clips: list[str], starts: list[float], durs: list[float], total_dur: float, use_bgm: bool, bgm_volume: float) -> tuple[str, dict]:
+    """Assemble clips' own native audio tracks cleanly along timeline starts without forced Edge-TTS."""
+    native_wav = os.path.join(pdir, "_native_clips_audio.wav")
+    master = AudioSegment.silent(duration=int(total_dur * 1000) + 120, frame_rate=48000)
+    native_hits = 0
+    for idx, cpath in enumerate(clips):
+        if not _clip_has_audio(cpath):
+            continue
+        tmp_seg = os.path.join(pdir, f"_native_seg_{idx}.wav")
+        try:
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", cpath, "-vn", "-ar", "48000", "-ac", "2", "-t", f"{durs[idx]:.2f}", tmp_seg],
+                check=True,
+                capture_output=True,
+                timeout=30,
+            )
+            seg_audio = AudioSegment.from_file(tmp_seg)
+            master = master.overlay(seg_audio, position=max(0, int(starts[idx] * 1000)))
+            native_hits += 1
+        except Exception:
+            continue
+        finally:
+            if os.path.exists(tmp_seg):
+                os.remove(tmp_seg)
+
+    if native_hits == 0 and use_bgm:
+        wav, info = _build_music_only_track(pdir, total_dur, use_bgm=True)
+        info["audio_mode"] = "native_audio"
+        info["native_tracks_used"] = 0
+        return wav, info
+
+    master.export(native_wav, format="wav")
+    bgm_path = _resolve_bgm(pdir) if use_bgm else None
+    mastered_wav = os.path.join(pdir, "_mastered_narration.wav")
+    info = _master_audio(native_wav, mastered_wav, total_dur, bgm_path, bgm_volume)
+    info["audio_mode"] = "native_audio"
+    info["native_tracks_used"] = native_hits
+    return (mastered_wav if (info.get("audio_mastered") and os.path.exists(mastered_wav)) else native_wav), info
+
+
 def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
     raise_if_cancelled()
     pdir = os.path.join(PROJECTS_DIR, req.slug)
@@ -144,6 +222,9 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
                 durs.append(max(6.0, round(len(sc.get("narration", "").split()) / 2.3 + 1.0, 1)))
 
     # Reuse xfade stitch ONLY when clips match the requested engine (or were custom-uploaded) and aspect.
+    raw_audio_mode = (req.audio_mode or plan.get("audio_mode") or "narration").strip().lower()
+    audio_mode = raw_audio_mode if raw_audio_mode in ("narration", "music_only", "native_audio") else "narration"
+
     # For HyperFrames (unless custom uploaded clips exist), ALWAYS render ONE unified audio-first ByteByteGo composition.
     if render_engine == "hyperframes" and clips_engine != "uploaded":
         use_clip_stitch = False
@@ -165,9 +246,17 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
 
     synced_wav = os.path.join(pdir, "_synced_narration.wav")
     timing_data = None
-    audio_info = {"audio_mastered": False, "lufs_target": None, "bgm_ducked": False}
+    audio_info = {"audio_mastered": False, "lufs_target": None, "bgm_ducked": False, "audio_mode": audio_mode}
 
-    if render_engine == "hyperframes" and not use_clip_stitch:
+    if audio_mode == "music_only" and use_clip_stitch:
+        emit_step_log(f"Building music-only BGM track ({total_dur:.1f}s) — skipping forced Edge-TTS narration...")
+        audio_track, audio_info = _build_music_only_track(pdir, total_dur, use_bgm=req.use_bgm)
+    elif audio_mode == "native_audio" and use_clip_stitch:
+        emit_step_log(f"Assembling native clip audio tracks ({total_dur:.1f}s) without Edge-TTS override...")
+        audio_track, audio_info = _build_native_audio_track(
+            pdir, clips, starts, durs, total_dur, use_bgm=req.use_bgm, bgm_volume=req.bgm_volume
+        )
+    elif render_engine == "hyperframes" and not use_clip_stitch:
         from engines.hyperframes.adapter import build_master_voiceover_and_timing
 
         audio_dir = os.path.join(pdir, "audio")
@@ -271,6 +360,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
                 audio_track = mastered_wav
 
     plan["renderEngine"] = render_engine
+    plan["audio_mode"] = audio_mode
     plan["timeline"] = [
         {"id": sc.get("id", i + 1), "title": sc.get("scene_title") or f"Scene {i + 1}", "start": round(starts[i], 2), "duration": round(durs[i], 2)}
         for i, sc in enumerate(scenes)
@@ -485,6 +575,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         "slug": req.slug,
         "renderEngine": render_engine,
         "aspectRatio": target_ar,
+        "audio_mode": audio_mode,
         "duration": round(total_dur, 2),
         "video_16x9": rendered_16,
         "video_9x16": rendered_9,

@@ -26,11 +26,14 @@ class InitiateSimilarReq(BaseModel):
     analysis_slug: str = ""
     topic: str
     angle: str = ""
-    engine: str = "hyperframes"  # explainroo | hyperframes | revideo | comfyui_wan22 | inhouse_animated
+    engine: str = "hyperframes"  # explainroo | hyperframes | revideo | comfyui_wan22 | fal_ai | inhouse_animated
     aspect_ratio: str = "16:9"
     voice: str = "en-US-AndrewNeural"
-    audio_mode: str = "clone_tts"  # clone_tts | extract_original_audio
+    audio_mode: str = "clone_tts"  # clone_tts | extract_original_audio | music_only | native_audio
     transcript_mode: str = "same_transcript"  # same_transcript | adapted_script
+    story_mode: Optional[str] = None  # tech | kids_learning | animated_reel
+    character_bible: Optional[dict] = None
+    fal_model: str = "veo3/fast"
     script_text: str = ""
     scenes: list[dict] = Field(default_factory=list)
     action: str = "start_automation"  # start_automation | load_studio
@@ -131,31 +134,54 @@ def _transcribe_audio(vid: str, work_dir: str) -> str:
 
 
 def _inspect_visual_style(frame_paths: list[str]) -> dict:
-    """Measure pixel flatness vs 3D shading so flat vector explainers (e.g. ByteByteGo) aren't mistaken for Three.js."""
+    """Measure pixel flatness, colorfulness & scene diversity so cartoons/3D aren't confused with tech diagrams."""
     if not frame_paths:
-        return {"is_flat_diagram": False, "bg_uniformity": 0.0, "summary": "No frames inspected"}
+        return {"is_flat_diagram": False, "bg_uniformity": 0.0, "color_richness": 0.0, "summary": "No frames inspected"}
     try:
         from collections import Counter
         from PIL import Image
 
         fracs = []
+        distinct_ratios = []
+        sats = []
         for fp in frame_paths[:4]:
             im = Image.open(fp).convert("RGB").resize((120, 68))
-            pixels = list(im.getdata())
-            # Quantize to 16-level buckets to measure dominant solid background ratio
+            pixels = list(im.get_flattened_data() if hasattr(im, "get_flattened_data") else im.getdata())
             q = [(r >> 4, g >> 4, b >> 4) for r, g, b in pixels]
-            top_cnt = Counter(q).most_common(1)[0][1]
+            cnt = Counter(q)
+            top_cnt = cnt.most_common(1)[0][1]
             fracs.append(top_cnt / max(1, len(q)))
+            distinct_ratios.append(len(cnt) / max(1, len(q)))
+
+            hsv_pixels = list(im.convert("HSV").get_flattened_data() if hasattr(im, "get_flattened_data") else im.convert("HSV").getdata())
+            sats.append(sum(s for _, s, _ in hsv_pixels) / (255.0 * max(1, len(hsv_pixels))))
+
         avg_bg = round(sum(fracs) / len(fracs), 3)
-        is_flat = avg_bg >= 0.72
-        note = (
-            f"Flat solid-canvas 2D diagram explainer ({int(avg_bg * 100)}% uniform solid background across frames — matches Explainroo 2D studio style, NOT 3D WebGL cubes)"
-            if is_flat
-            else f"Rich textured/gradient/3D scene composition ({int(avg_bg * 100)}% dominant tone)"
-        )
-        return {"is_flat_diagram": is_flat, "bg_uniformity": avg_bg, "summary": note}
+        avg_sat = round(sum(sats) / len(sats), 3)
+        color_richness = round(sum(distinct_ratios) / len(distinct_ratios), 3)
+        # Painterly/3D animated scenes either have low solid-canvas uniformity OR high color richness + saturation
+        is_colorful_scene = avg_sat >= 0.34 and color_richness >= 0.035 and avg_bg < 0.85
+        is_flat = avg_bg >= 0.72 and not is_colorful_scene
+        if is_flat:
+            note = (
+                f"Flat solid-canvas 2D diagram explainer ({int(avg_bg * 100)}% uniform solid background across frames — matches Explainroo 2D studio style, NOT 3D WebGL cubes)"
+            )
+        elif is_colorful_scene or avg_bg < 0.45:
+            note = (
+                f"Rich colorful/illustrated scene composition ({int(avg_bg * 100)}% dominant tone, {int(avg_sat * 100)}% saturation — animated cartoon / 3D visual media)"
+            )
+        else:
+            note = f"Rich textured/gradient/3D scene composition ({int(avg_bg * 100)}% dominant tone)"
+        return {
+            "is_flat_diagram": is_flat,
+            "is_colorful_scene": is_colorful_scene,
+            "bg_uniformity": avg_bg,
+            "mean_saturation": avg_sat,
+            "color_richness": color_richness,
+            "summary": note,
+        }
     except Exception:
-        return {"is_flat_diagram": False, "bg_uniformity": 0.0, "summary": "Visual measurement unavailable"}
+        return {"is_flat_diagram": False, "bg_uniformity": 0.0, "color_richness": 0.0, "summary": "Visual measurement unavailable"}
 
 
 def _clean_transcript_text(transcript: str) -> str:
@@ -205,7 +231,7 @@ def _call_multimodal_analyzer(
 ) -> Optional[dict]:
     keys = get_user_keys(token)
     v_note = (visual_style or {}).get("summary") or "Inspect frames directly"
-    prompt = f"""You are an expert Video Reverse-Engineer, Cinematographer & Creative Technologist.
+    prompt = f"""You are an expert Video Reverse-Engineer, Cinematographer, Character Designer & Creative Technologist.
 Analyze this video thoroughly (including its visual frames if attached, transcript, and measured telemetry).
 
 Title: {meta.get('title', 'Uploaded Video')}
@@ -216,35 +242,58 @@ Measured Frame Style: {v_note}
 Transcript ({len(transcript.split())} words):
 {transcript[:3500]}
 
-User extra focus: {focus_question or 'General breakdown of text, content, videography, components, and likely 3D/JS/animation stack'}
+User extra focus: {focus_question or 'General breakdown of style category (2D cartoon / 3D Pixar / anime / tech diagram), characters, videography, components, and recreation stack'}
 
-IMPORTANT HONESTY RULE:
-- A rendered MP4 does NOT contain compiled source code. When estimating tools/JS libraries, state what visual cues point to them as inferred probabilities.
-- Do NOT claim "Three.js 3D cubes" unless the attached frames visibly contain 3D perspective meshes/depth! Clean 2D icons/arrows/boxes on a solid background (e.g. ByteByteGo diagrams) should set "uses_threejs_or_3d": false and recommend engine "explainroo".
+IMPORTANT HONESTY & CLASSIFICATION RULES:
+- First classify `"visual_style_category"` honestly from the frames: `"2d_cartoon"`, `"3d_pixar"`, `"anime"`, `"tech_diagram"`, or `"live_action"`.
+- If the frames show cartoon/Pixar/anime characters, storytelling scenes, animals, or kids entertainment, set `"is_animated_reel": true`, do NOT default to ByteByteGo tech diagrams, extract a full `"character_art_bible"` (character look, outfit, colors, lighting, camera moves, shot pacing), generate 4-6 short 5-second `"shot_prompts"`, and recommend `"comfyui_wan22"` (or `"fal_ai"` for cloud I2V).
+- Clean 2D tech icons/arrows/boxes on a solid background (e.g. ByteByteGo diagrams) should set `"visual_style_category": "tech_diagram"`, `"is_animated_reel": false`, `"uses_threejs_or_3d": false`, and recommend `"explainroo"`.
 
 Return STRICT valid JSON matching this schema:
 {{
-  "content_summary": "2-3 sentence summary of what the video teaches and why it retains viewers",
+  "visual_style_category": "tech_diagram | 2d_cartoon | 3d_pixar | anime | live_action",
+  "is_animated_reel": false,
+  "content_summary": "2-3 sentence summary of what the video shows/teaches and why it retains viewers",
   "hook_analysis": "Exact analysis of the opening 0-3s hook and narrative structure",
   "videography_style": {{
-    "camera_motion": "e.g. Flat 2D animated canvas / 3D orbit / subtle punch-in",
-    "lighting_and_palette": "Actual colors observed",
-    "caption_and_typography": "Actual typography style observed",
+    "camera_motion": "e.g. Smooth character follow pan / 3D orbit / Flat 2D animated canvas",
+    "lighting_and_palette": "Actual colors and lighting observed",
+    "caption_and_typography": "Actual typography or subtitle style observed (or none)",
     "editing_pace": "Assessment of cut frequency and WPM cadence"
   }},
+  "character_art_bible": {{
+    "character_name": "Main character / subject",
+    "character_look": "Facial features, hair, proportions, expression",
+    "outfit": "Exact clothing, colors, and props held",
+    "art_style": "e.g. 2D Cel-Shaded Cartoon / 3D Pixar / Anime / Tech Vector",
+    "colors": "Dominant environment & character palette",
+    "lighting": "Lighting mood observed",
+    "camera_moves": "Recurring camera framing & transitions",
+    "shot_pacing": "Typical seconds per cut",
+    "consistent_keyframe_prompt": "Single keyframe character sheet prompt for Image-to-Video lock"
+  }},
+  "shot_prompts": [
+    {{
+      "shot": 1,
+      "duration_sec": 5,
+      "scene_title": "OPENING SHOT",
+      "motion_prompt": "5-second visual motion prompt preserving exact character appearance & camera move",
+      "narration": "Optional short caption/dialogue beat"
+    }}
+  ],
   "visual_components": [
-    "Concrete visual building blocks observed (e.g. flat vector icons, dashed flow arrows, labeled subsystem boxes)"
+    "Concrete visual building blocks observed"
   ],
   "tech_stack_estimate": {{
     "confidence_note": "Inferred from rendered frames & motion (source project files are not embedded in MP4).",
     "uses_threejs_or_3d": false,
-    "threejs_animation_breakdown": "Accurate description of whether animations are 2D vector diagrams/icons or genuine 3D WebGL geometry",
+    "threejs_animation_breakdown": "Accurate description of 2D cartoon rigging vs 3D Pixar CGI vs 2D vector diagrams",
     "likely_tools": [
-      {{"tool": "After Effects / SVG Vector Animator / Explainroo Canvas or Three.js", "reason": "Why the visuals look built with this"}}
+      {{"tool": "Adobe Animate / Blender 3D / ComfyUI Wan 2.2 / Explainroo Canvas", "reason": "Why the visuals look built with this"}}
     ]
   }},
   "recreate_in_craftstudio": {{
-    "recommended_engine": "explainroo",
+    "recommended_engine": "explainroo | hyperframes | revideo | comfyui_wan22 | fal_ai",
     "recommended_caption_style": "auto",
     "suggested_topic": "Clean topic title to build in CraftStudio",
     "suggested_angle": "Focused 1-line creative angle",
@@ -252,29 +301,16 @@ Return STRICT valid JSON matching this schema:
   }}
 }}"""
 
-    g_key = keys.get("google_ai_studio_key", "")
-    if g_key and frame_paths:
-        try:
-            from google import genai
-            from google.genai import types
-            from PIL import Image
+    from core.llm import call_llm, call_llm_vision
 
-            client = genai.Client(api_key=g_key)
-            contents: list = [prompt]
-            for fp in frame_paths[:4]:
-                contents.append(Image.open(fp))
-            resp = client.models.generate_content(
-                model="gemini-2.5-flash",
-                contents=contents,
-                config=types.GenerateContentConfig(response_mime_type="application/json"),
-            )
-            txt = getattr(resp, "text", "") or ""
-            if txt:
-                return json.loads(txt)
-        except Exception:
-            pass
+    if frame_paths:
+        vis_raw, _provider = call_llm_vision(prompt, frame_paths[:4], json_mode=True, token=token)
+        if vis_raw:
+            try:
+                return json.loads(vis_raw)
+            except Exception:
+                pass
 
-    from core.llm import call_llm
     raw = call_llm(prompt, json_mode=True, token=token)
     if raw:
         try:
@@ -282,6 +318,73 @@ Return STRICT valid JSON matching this schema:
         except Exception:
             pass
     return None
+
+
+def _detect_animated_character_reel(
+    ai: dict,
+    meta: dict,
+    transcript: str,
+    focus_question: str,
+    visual_style: Optional[dict],
+) -> tuple[bool, str]:
+    """Detect whether the analyzed video is a 2D cartoon / 3D Pixar / anime animated character reel."""
+    cat = str(ai.get("visual_style_category") or "").strip().lower()
+    if ai.get("is_animated_reel") is True or cat in ("2d_cartoon", "3d_pixar", "anime"):
+        return True, (cat if cat in ("2d_cartoon", "3d_pixar", "anime") else "2d_cartoon")
+    if cat == "tech_diagram" or bool((visual_style or {}).get("is_flat_diagram")):
+        return False, "tech_diagram"
+
+    blob = " ".join([
+        str(meta.get("title") or ""),
+        str(meta.get("uploader") or ""),
+        str(meta.get("description") or ""),
+        str(focus_question or ""),
+        str(ai.get("content_summary") or ""),
+        str(transcript or "")[:600],
+    ]).lower()
+    tech_terms = ("kafka", "redis", "postgres", "kubernetes", "docker", "microservice", "system design", "database", "sql", "api", "latency")
+    if any(t in blob for t in tech_terms):
+        return False, "tech_diagram"
+
+    cartoon_terms = ("2d cartoon", "cartoon", "pixar", "3d animation", "anime", "kahani", "kahaniya", "story", "toons", "baby riding", "animated reel", "animated short", "fairytale", "village story")
+    if any(c in blob for c in cartoon_terms):
+        if "pixar" in blob or "3d" in blob:
+            return True, "3d_pixar"
+        if "anime" in blob:
+            return True, "anime"
+        return True, "2d_cartoon"
+    return False, cat or "tech_diagram"
+
+
+def _extract_character_bible(ai: dict, topic: str, style_cat: str, palette: str) -> dict:
+    raw = ai.get("character_art_bible") if isinstance(ai.get("character_art_bible"), dict) else {}
+    vstyle = ai.get("videography_style") or {}
+    art_map = {
+        "2d_cartoon": "Stylized 2D Storybook Cartoon Animation",
+        "3d_pixar": "3D Pixar-Style Stylized CGI Character Animation",
+        "anime": "Expressive Cel-Shaded Anime Character Animation",
+    }
+    art_style = str(raw.get("art_style") or art_map.get(style_cat, "Stylized Animated Character Art")).strip()
+    char_look = str(raw.get("character_look") or f"Expressive animated protagonist inspired by '{topic[:48]}'").strip()
+    outfit = str(raw.get("outfit") or "Consistent signature outfit & accessories held cleanly across all shots").strip()
+    colors = str(raw.get("colors") or palette).strip()
+    lighting = str(raw.get("lighting") or "Warm storybook key light with crisp silhouette separation").strip()
+    camera_moves = str(raw.get("camera_moves") or vstyle.get("camera_motion") or "Smooth follow pans, medium close-ups & establishing shots").strip()
+    shot_pacing = str(raw.get("shot_pacing") or vstyle.get("editing_pace") or "5s crisp visual beats").strip()
+    return {
+        "character_name": str(raw.get("character_name") or topic[:32]).strip(),
+        "character_look": char_look,
+        "outfit": outfit,
+        "art_style": art_style,
+        "colors": colors,
+        "lighting": lighting,
+        "camera_moves": camera_moves,
+        "shot_pacing": shot_pacing,
+        "consistent_keyframe_prompt": str(
+            raw.get("consistent_keyframe_prompt")
+            or f"{art_style}, {char_look}, wearing {outfit}, {lighting}, {colors}, clean single character reference frame."
+        ).strip(),
+    }
 
 
 def _split_transcript_into_scenes(
@@ -364,20 +467,27 @@ def _build_recreation_blueprint(
     telemetry: dict,
     transcript: str,
     visual_style: Optional[dict] = None,
+    focus_question: str = "",
+    token: Optional[str] = None,
 ) -> dict:
-    """Enrich analysis output with an honest engine recommendation, cleaned transcript & tight <=12s scene pacing."""
+    """Enrich analysis output with honest engine routing (Explainroo / HyperFrames / Wan 2.2 / fal.ai) + Character Bible for Reels."""
     rec = dict(ai.get("recreate_in_craftstudio") or {})
     tech = ai.get("tech_stack_estimate") or {}
     vstyle = ai.get("videography_style") or {}
     comps = ai.get("visual_components") or []
 
-    is_flat = bool((visual_style or {}).get("is_flat_diagram"))
+    is_animated, style_cat = _detect_animated_character_reel(ai, meta, transcript, focus_question, visual_style)
+    is_flat = bool((visual_style or {}).get("is_flat_diagram")) and not is_animated
     uses_3d = tech.get("uses_threejs_or_3d")
     raw_eng = str(rec.get("recommended_engine") or "").strip().lower()
+    keys = get_user_keys(token)
+    has_fal = bool((keys.get("fal_api_key") or "").strip())
 
-    if is_flat or uses_3d is False:
+    if is_animated:
+        rec_engine = "fal_ai" if has_fal else "comfyui_wan22"
+    elif is_flat or uses_3d is False:
         rec_engine = "explainroo"
-    elif raw_eng in ("explainroo", "hyperframes", "revideo", "comfyui_wan22", "inhouse_animated"):
+    elif raw_eng in ("explainroo", "hyperframes", "revideo", "comfyui_wan22", "fal_ai", "inhouse_animated"):
         rec_engine = raw_eng
     else:
         rec_engine = "hyperframes"
@@ -385,23 +495,56 @@ def _build_recreation_blueprint(
     ar = "9:16" if telemetry.get("aspect_ratio") == "9:16" else "16:9"
     wpm = int(telemetry.get("speaking_wpm") or 145)
     topic = rec.get("suggested_topic") or meta.get("title") or "Explainer Breakdown"
-    palette = vstyle.get("lighting_and_palette") or "Clean dark slate #18181b canvas with bright accent icons"
-    recreation_prompt = rec.get("recreation_prompt") or f"Animated {ar} explainer on '{topic}' with synchronized diagrams and narration."
+    palette = vstyle.get("lighting_and_palette") or (
+        "Warm stylized animated palette with expressive character lighting"
+        if is_animated
+        else "Clean dark slate #18181b canvas with bright accent icons"
+    )
+    recreation_prompt = rec.get("recreation_prompt") or f"Animated {ar} reel on '{topic}' with synchronized motion beats."
 
     cleaned_transcript = _clean_transcript_text(transcript)
-    scenes = _split_transcript_into_scenes(
-        transcript=cleaned_transcript,
-        topic=topic,
-        visual_components=comps,
-        style_prompt=recreation_prompt,
-        palette=palette,
-    )
-    # Build a crisp ~60-90s adapted summary (6 scenes) if source transcript is very long (>150 words)
-    if len(cleaned_transcript.split()) > 150:
-        step = max(1, len(scenes) // 6)
-        adapted_scenes = [dict(scenes[i], id=idx + 1, clip=f"{idx + 1}.mp4") for idx, i in enumerate(range(0, len(scenes), step)[:6])]
+    character_bible = _extract_character_bible(ai, topic, style_cat, palette) if is_animated else None
+
+    if is_animated:
+        ai_shots = [s for s in (ai.get("shot_prompts") or []) if isinstance(s, dict)]
+        locked_desc = (
+            f"{character_bible['art_style']}. Character: {character_bible['character_look']}. "
+            f"Outfit: {character_bible['outfit']}. Lighting: {character_bible['lighting']}."
+        )
+        if ai_shots:
+            scenes = []
+            for idx, sh in enumerate(ai_shots[:6], 1):
+                mp = str(sh.get("motion_prompt") or f"5s animated motion shot {idx} for {topic}").strip()
+                scenes.append({
+                    "id": idx,
+                    "clip": f"{idx}.mp4",
+                    "scene_title": str(sh.get("scene_title") or f"SHOT {idx}")[:36],
+                    "key_points": [character_bible["character_name"][:24], f"Shot {idx} (5s)"],
+                    "narration": str(sh.get("narration") or f"Beat {idx} of {topic}.").strip(),
+                    "diagram_type": style_cat,
+                    "visual_prompt": f"5-second animated motion shot: {mp} Consistent reference — {locked_desc}",
+                    "duration_sec": 5,
+                })
+        else:
+            from modules.module3_script import _animated_reel_fallback
+
+            scenes = _animated_reel_fallback(topic, focus_question or style_cat, 1, char_bible_override=character_bible)["scenes"]
+            for s in scenes:
+                s["diagram_type"] = style_cat
+        adapted_scenes = scenes[:5]
     else:
-        adapted_scenes = scenes
+        scenes = _split_transcript_into_scenes(
+            transcript=cleaned_transcript,
+            topic=topic,
+            visual_components=comps,
+            style_prompt=recreation_prompt,
+            palette=palette,
+        )
+        if len(cleaned_transcript.split()) > 150:
+            step = max(1, len(scenes) // 6)
+            adapted_scenes = [dict(scenes[i], id=idx + 1, clip=f"{idx + 1}.mp4") for idx, i in enumerate(range(0, len(scenes), step)[:6])]
+        else:
+            adapted_scenes = scenes
 
     full_script = "\n\n".join(s["narration"] for s in scenes)
     adapted_script = "\n\n".join(s["narration"] for s in adapted_scenes)
@@ -411,22 +554,36 @@ def _build_recreation_blueprint(
         "explainroo": "Explainroo (Kokoro + 2D Studio Diagrams)",
         "hyperframes": "HyperFrames (HTML + GSAP)",
         "revideo": "Revideo (TS Scene2D)",
+        "comfyui_wan22": "ComfyUI Wan 2.2 TI2V-5B + I2V (Local RTX 3050 8 GB)",
+        "fal_ai": "fal.ai Cloud Video (Veo 3 / Kling / Hailuo I2V)",
         "inhouse_animated": "Fast 2.5D CPU Animator",
     }
+
+    feasibility_summary = (
+        f"Animated {style_cat.replace('_', ' ')} detected — routed to {engine_names.get(rec_engine, rec_engine)} ({ar}, "
+        f"{len(scenes)}×5s shots with Character & Art-Style Bible; note: multi-character frame-accurate lip-sync requires dedicated 2D puppet rigs)."
+        if is_animated
+        else f"Yes — {engine_names.get(rec_engine, rec_engine)} is the closest match ({ar}, "
+        f"{len(scenes)} visual beats at ~10-12s/scene; {visual_style.get('summary') if visual_style else 'clean synced diagrams & voiceover'})."
+    )
 
     return {
         **rec,
         "can_recreate": True,
-        "feasibility_summary": (
-            f"Yes — {engine_names.get(rec_engine, rec_engine)} is the closest match ({ar}, "
-            f"{len(scenes)} visual beats at ~10-12s/scene; {visual_style.get('summary') if visual_style else 'clean synced diagrams & voiceover'})."
-        ),
+        "is_animated_reel": is_animated,
+        "visual_style_category": style_cat,
+        "story_mode": "animated_reel" if is_animated else "tech",
+        "character_art_bible": character_bible,
+        "feasibility_summary": feasibility_summary,
         "recommended_engine": rec_engine,
         "recommended_aspect_ratio": ar,
         "recommended_voice": rec_voice,
+        "recommended_audio_mode": "music_only" if is_animated else "clone_tts",
         "recommended_caption_style": "auto" if rec_engine == "explainroo" else (rec.get("recommended_caption_style") or "Obsidian"),
         "recommended_audio_profile": (
-            f"{'Kokoro af_heart' if rec_engine == 'explainroo' else 'Edge-TTS Neural'} (~{wpm} WPM) + -14 LUFS mastering"
+            "Music-Only / Native Audio + I2V shot flow"
+            if is_animated
+            else f"{'Kokoro af_heart' if rec_engine == 'explainroo' else 'Edge-TTS Neural'} (~{wpm} WPM) + -14 LUFS mastering"
         ),
         "can_reuse_source_audio": bool(telemetry.get("has_audio")),
         "suggested_topic": topic,
@@ -515,7 +672,9 @@ def _run_analysis(
         tech = ai.setdefault("tech_stack_estimate", {})
         tech["uses_threejs_or_3d"] = False
 
-    ai["recreate_in_craftstudio"] = _build_recreation_blueprint(ai, meta, telemetry, transcript, visual_style=visual_style)
+    ai["recreate_in_craftstudio"] = _build_recreation_blueprint(
+        ai, meta, telemetry, transcript, visual_style=visual_style, focus_question=focus_question, token=token
+    )
 
     result = {
         "slug": slug,
@@ -744,18 +903,32 @@ def initiate_from_analysis(req: InitiateSimilarReq, x_user_token: Optional[str] 
             preserve_audio = sliced_ok and all(os.path.exists(os.path.join(pdir, "audio", f"seg_{i}.mp3")) for i in range(len(norm_scenes)))
 
     voice_id = req.voice if (req.voice or "").startswith("en-") else "en-US-AndrewNeural"
+    eff_story_mode = (req.story_mode or ("animated_reel" if eng in ("comfyui_wan22", "fal_ai") else "tech")).strip().lower()
+    eff_audio_mode = "music_only" if req.audio_mode == "music_only" else ("native_audio" if req.audio_mode == "native_audio" else ("narration" if eff_story_mode != "animated_reel" else "music_only"))
+    ref_frame = os.path.join(PROJECTS_DIR, req.analysis_slug, "frame_1.png") if req.analysis_slug else ""
+    copied_ref = ""
+    if eff_story_mode == "animated_reel" and ref_frame and os.path.exists(ref_frame):
+        import shutil
+        copied_ref = os.path.join(pdir, "character_ref.png")
+        shutil.copy2(ref_frame, copied_ref)
+
     plan = {
         "slug": target_slug,
         "topic": topic,
         "context": req.angle or "Analyzed Video Recreation",
         "gap_angle": req.angle or "Recreated from Video Analyzer",
+        "story_mode": eff_story_mode,
+        "audio_mode": eff_audio_mode,
+        "fal_model": req.fal_model or "veo3/fast",
+        "character_bible": dict(req.character_bible or {}) if req.character_bible else None,
+        "reference_image_path": copied_ref,
         "renderEngine": norm_eng,
         "aspectRatio": ar,
         "voice": voice_id,
         "source_analysis_slug": req.analysis_slug,
         "transcript_mode": req.transcript_mode,
         "header_title": topic.upper()[:24],
-        "header_badge": f"RECREATION  •  {ar}",
+        "header_badge": f"{'ANIMATED REEL' if eff_story_mode == 'animated_reel' else 'RECREATION'}  •  {ar}",
         "scenes": norm_scenes,
         "retention": simulate_retention_logic(topic, full_script, "YouTube" if ar == "16:9" else "Reels", token=tok),
     }
@@ -770,7 +943,7 @@ def initiate_from_analysis(req: InitiateSimilarReq, x_user_token: Optional[str] 
         status="working_on",
         last_module="module_analyzer",
         last_action="recreation_blueprint_initiated",
-        meta={"source_analysis_slug": req.analysis_slug, "engine": norm_eng, "aspectRatio": ar},
+        meta={"source_analysis_slug": req.analysis_slug, "engine": norm_eng, "aspectRatio": ar, "story_mode": eff_story_mode},
     )
 
     if req.action == "load_studio":
@@ -789,6 +962,9 @@ def initiate_from_analysis(req: InitiateSimilarReq, x_user_token: Optional[str] 
             voice=voice_id,
             preseeded_slug=target_slug,
             preserve_existing_audio=preserve_audio,
+            story_mode=eff_story_mode,
+            audio_mode=eff_audio_mode,
+            fal_model=req.fal_model or "veo3/fast",
         ),
     )
     return {

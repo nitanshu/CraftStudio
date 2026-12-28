@@ -1,5 +1,6 @@
-"""ComfyUI Wan 2.2 (Wan2.2-TI2V-5B-Q8_0.gguf) local video clip generator for CraftStudio."""
+"""ComfyUI Wan 2.2 (Wan2.2-TI2V-5B-Q8_0.gguf) local T2V + I2V clip generator for CraftStudio."""
 import json
+import mimetypes
 import os
 import random
 import shutil
@@ -8,6 +9,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from typing import Any, Optional
 
 COMFYUI_DIR = os.environ.get("CRAFTSTUDIO_COMFYUI_DIR", "/mnt/models/comfyui")
@@ -17,10 +19,23 @@ COMFYUI_START_SCRIPT = os.path.join(COMFYUI_DIR, "start_comfyui.sh")
 DEFAULT_UNET = "Wan2.2-TI2V-5B-Q8_0.gguf"
 DEFAULT_CLIP = "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
 DEFAULT_VAE = "wan2.2_vae.safetensors"
+DEFAULT_CLIP_DEVICE = "cpu"  # Keeps RTX 3050 8 GB VRAM free for diffusion denoising
 DEFAULT_NEGATIVE_PROMPT = (
     "blurry, distorted, low quality, overexposed, messy text, watermark, artifacts, "
     "flickering, jitter, static freeze, deformed hands, ugly"
 )
+
+# Tuned for NVIDIA GeForce RTX 3050 (8 GB VRAM, divisible by 32 for Wan 2.2 5B stride 16)
+WAN22_PRESETS: dict[str, dict[str, int]] = {
+    "16:9": {"gen_w": 832, "gen_h": 480, "out_w": 1280, "out_h": 720},
+    "9:16": {"gen_w": 480, "gen_h": 832, "out_w": 720, "out_h": 1280},
+}
+
+
+def get_wan22_preset(aspect_ratio: str = "16:9") -> dict[str, int]:
+    """Return generation & export resolution preset tuned for RTX 3050 8 GB VRAM."""
+    ar = "9:16" if (aspect_ratio or "").strip() == "9:16" else "16:9"
+    return dict(WAN22_PRESETS[ar])
 
 
 def _http_json(url: str, data: Optional[dict] = None, timeout: int = 15) -> dict:
@@ -29,6 +44,55 @@ def _http_json(url: str, data: Optional[dict] = None, timeout: int = 15) -> dict
     req = urllib.request.Request(url, data=body, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+def upload_comfyui_image(image_path: str, timeout: int = 30) -> str:
+    """Upload a local reference image to ComfyUI /upload/image for I2V workflows."""
+    if not image_path or not os.path.exists(image_path):
+        raise FileNotFoundError(f"Wan 2.2 start_image not found: {image_path}")
+
+    boundary = f"----CraftStudioI2V{uuid.uuid4().hex}"
+    fname = os.path.basename(image_path)
+    mime = mimetypes.guess_type(fname)[0] or "image/png"
+    with open(image_path, "rb") as f:
+        img_bytes = f.read()
+
+    parts = [
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"overwrite\"\r\n\r\ntrue\r\n".encode("utf-8"),
+        (
+            f"--{boundary}\r\n"
+            f"Content-Disposition: form-data; name=\"image\"; filename=\"{fname}\"\r\n"
+            f"Content-Type: {mime}\r\n\r\n"
+        ).encode("utf-8"),
+        img_bytes,
+        f"\r\n--{boundary}--\r\n".encode("utf-8"),
+    ]
+    body = b"".join(parts)
+    req = urllib.request.Request(
+        f"{COMFYUI_URL}/upload/image",
+        data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        info = json.loads(resp.read().decode("utf-8"))
+    up_name = info.get("name") or fname
+    up_sub = (info.get("subfolder") or "").strip("/")
+    return f"{up_sub}/{up_name}" if up_sub else up_name
+
+
+def extract_reference_frame(video_path: str, out_png: str, offset_sec: float = 0.25) -> str:
+    """Extract a clean reference frame from a rendered clip so subsequent shots stay character-locked."""
+    if not video_path or not os.path.exists(video_path):
+        raise FileNotFoundError(f"Source clip not found for keyframe extraction: {video_path}")
+    os.makedirs(os.path.dirname(os.path.abspath(out_png)), exist_ok=True)
+    subprocess.run(
+        ["ffmpeg", "-y", "-ss", f"{max(0.0, float(offset_sec)):.2f}", "-i", video_path, "-frames:v", "1", "-q:v", "2", out_png],
+        check=True,
+        capture_output=True,
+        timeout=30,
+    )
+    return out_png
 
 
 def check_comfyui_wan22_ready() -> dict[str, Any]:
@@ -120,16 +184,24 @@ def build_wan22_workflow(
     shift: float = 8.0,
     seed: Optional[int] = None,
     filename_prefix: str = "craftstudio_wan22",
-    clip_device: str = "cpu",
+    clip_device: str = DEFAULT_CLIP_DEVICE,
+    start_image_name: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Build a ComfyUI API prompt graph for Wan2.2-TI2V-5B-Q8_0.gguf (RTX 3050 8GB friendly)."""
+    """Build a ComfyUI API prompt graph for Wan2.2-TI2V-5B-Q8_0.gguf (T2V or I2V, RTX 3050 8 GB friendly)."""
     # Wan 2.2 5B latent uses stride 16 spatially and 4*n+1 temporally
     w = max(256, int(round(width / 32) * 32))
     h = max(256, int(round(height / 32) * 32))
     n_frames = max(9, ((int(length) - 1) // 4) * 4 + 1)
     use_seed = int(seed if seed is not None else random.randint(1, 2**31 - 1))
 
-    return {
+    latent_inputs: dict[str, Any] = {
+        "vae": ["6", 0],
+        "width": w,
+        "height": h,
+        "length": n_frames,
+        "batch_size": 1,
+    }
+    graph: dict[str, Any] = {
         "1": {
             "class_type": "UnetLoaderGGUF",
             "inputs": {"unet_name": DEFAULT_UNET},
@@ -160,13 +232,7 @@ def build_wan22_workflow(
         },
         "7": {
             "class_type": "Wan22ImageToVideoLatent",
-            "inputs": {
-                "vae": ["6", 0],
-                "width": w,
-                "height": h,
-                "length": n_frames,
-                "batch_size": 1,
-            },
+            "inputs": latent_inputs,
         },
         "8": {
             "class_type": "KSampler",
@@ -204,6 +270,25 @@ def build_wan22_workflow(
         },
     }
 
+    if start_image_name and str(start_image_name).strip():
+        graph["11"] = {
+            "class_type": "LoadImage",
+            "inputs": {"image": str(start_image_name).strip()},
+        }
+        graph["12"] = {
+            "class_type": "ImageScale",
+            "inputs": {
+                "image": ["11", 0],
+                "width": w,
+                "height": h,
+                "upscale_method": "lanczos",
+                "crop": "center",
+            },
+        }
+        latent_inputs["start_image"] = ["12", 0]
+
+    return graph
+
 
 def _find_output_file(history_entry: dict) -> Optional[dict]:
     outputs = history_entry.get("outputs") or {}
@@ -227,18 +312,24 @@ def render_wan22_clip(
     cfg: float = 5.0,
     seed: Optional[int] = None,
     timeout_sec: int = 1200,
+    start_image_path: Optional[str] = None,
+    clip_device: str = DEFAULT_CLIP_DEVICE,
 ) -> dict[str, Any]:
-    """Generate an MP4 clip via local ComfyUI Wan2.2-TI2V-5B-Q8_0 and save to out_mp4."""
+    """Generate an MP4 clip via local ComfyUI Wan2.2-TI2V-5B-Q8_0 (T2V or I2V) and save to out_mp4."""
     ensure_comfyui_running()
 
-    is_vertical = (aspect_ratio or "").strip() == "9:16"
-    # Safe 8GB VRAM resolution for Wan 2.2 5B (divisible by 32)
-    width, height = (480, 832) if is_vertical else (832, 480)
+    preset = get_wan22_preset(aspect_ratio)
+    width, height = preset["gen_w"], preset["gen_h"]
+    target_w, target_h = preset["out_w"], preset["out_h"]
     # 49 native frames (~2s @ 24fps) keeps RTX 3050 8GB generation ~3-4 min per clip
     raw_frames = max(17, min(49, int(round(max(1.5, min(2.0, dur_s)) * fps)) + 1))
     n_frames = ((raw_frames - 1) // 4) * 4 + 1
 
-    prefix = f"cs_wan22_{int(time.time())}"
+    start_image_name: Optional[str] = None
+    if start_image_path and os.path.exists(start_image_path):
+        start_image_name = upload_comfyui_image(start_image_path)
+
+    prefix = f"cs_wan22_{'i2v' if start_image_name else 't2v'}_{int(time.time())}"
     workflow = build_wan22_workflow(
         prompt=prompt,
         width=width,
@@ -249,6 +340,8 @@ def render_wan22_clip(
         cfg=cfg,
         seed=seed,
         filename_prefix=prefix,
+        clip_device=clip_device,
+        start_image_name=start_image_name,
     )
 
     queued = _http_json(f"{COMFYUI_URL}/prompt", data={"prompt": workflow}, timeout=30)
@@ -285,7 +378,6 @@ def render_wan22_clip(
     os.makedirs(os.path.dirname(out_abs), exist_ok=True)
 
     # Upscale/standardize cleanly to 1280x720 (or 720x1280) 30fps h264 yuv420p for CraftStudio xfade compatibility
-    target_w, target_h = (720, 1280) if is_vertical else (1280, 720)
     if os.path.exists(src_local):
         source_path = src_local
     else:
@@ -318,6 +410,9 @@ def render_wan22_clip(
 
     return {
         "engine": "comfyui_wan22",
+        "mode": "i2v" if start_image_name else "t2v",
+        "start_image": start_image_name or "",
+        "clip_device": clip_device,
         "output": out_abs,
         "raw_comfy_output": src_local if os.path.exists(src_local) else src_name,
         "gen_resolution": f"{width}x{height}",

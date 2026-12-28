@@ -241,8 +241,14 @@
       <div id="pipelineFlowMeta"></div>
     </div>
 
-    <!-- Creator Tools Horizontal Sub-Tab Bar -->
+    <!-- Create Hub Sub-Tab Bar (Consolidates Studio Editor, Explainroo, Analyzer & Templates) -->
+    <div id="createHubSubNav" class="hidden border-b border-white/[0.08] bg-[#0d0d11] px-4 sm:px-6 py-2 flex flex-wrap items-center gap-1.5 text-xs"></div>
+
+    <!-- Polish & Publish Horizontal Sub-Tab Bar -->
     <div id="creatorToolsSubNav" class="hidden border-b border-white/[0.08] bg-[#0d0d11] px-4 sm:px-6 py-2 flex flex-wrap items-center gap-1.5 text-xs"></div>
+
+    <!-- Library Hub Sub-Tab Bar (My Data Vault, Pipeline Runs & Activity Log) -->
+    <div id="libraryHubSubNav" class="hidden border-b border-white/[0.08] bg-[#0d0d11] px-4 sm:px-6 py-2 flex flex-wrap items-center gap-1.5 text-xs"></div>
 
     <div id="globalTaskBanner" class="hidden border-b border-teal-500/35 bg-teal-950/35 px-5 py-2.5 space-y-1.5">
       <div class="flex items-center justify-between gap-3 text-xs">
@@ -300,10 +306,12 @@
                     <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
                       <button type="button" onclick="document.getElementById('bentoPromptInput').value='How PostgreSQL Indexing Works'" class="px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/10 text-zinc-300">PostgreSQL</button>
                       <button type="button" onclick="document.getElementById('bentoPromptInput').value='How 1 + 2 Adds to 3 for Kids'" class="px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/25 text-amber-200">1+2=3 Math</button>
-                      <button type="button" onclick="document.getElementById('bentoPromptInput').value='Learn ABCD Alphabet and Phonics for Kids'" class="px-2 py-0.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/25 text-sky-200">ABCD Kids</button>
+                      <button type="button" onclick="document.getElementById('bentoPromptInput').value='A tiny baby riding a brown pony across a sunny meadow (3D Pixar animated reel)'; document.getElementById('bentoPromptEngine').value='comfyui_wan22'; document.getElementById('bentoPromptRatio').value='reel';" class="px-2 py-0.5 rounded-md bg-fuchsia-500/15 hover:bg-fuchsia-500/25 border border-fuchsia-400/25 text-fuchsia-200">🎬 Animated Reel</button>
                       <select id="bentoPromptEngine" class="px-2 py-0.5 rounded-md bg-[#05070b] border border-white/10 text-zinc-200 text-[11px] ml-auto" title="Select Render Engine">
                         <option value="hyperframes" selected>HyperFrames 2D</option>
-                        <option value="comfyui_wan22">Wan 2.2 AI (ComfyUI)</option>
+                        <option value="explainroo">Explainroo Studio ($0 Diagrams)</option>
+                        <option value="comfyui_wan22">Wan 2.2 AI (ComfyUI + I2V)</option>
+                        <option value="fal_ai">fal.ai (Veo3 / Kling / Hailuo)</option>
                         <option value="revideo">Revideo Canvas</option>
                         <option value="inhouse_animated">2.5D Isometric</option>
                       </select>
@@ -558,12 +566,18 @@
             </div>
             <div id="ingestStatus" class="text-[11px] text-zinc-400 hidden"></div>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <input id="topicInput" type="text" placeholder="Topic (e.g. Redis Cluster Architecture)" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs" />
-            <input id="angleInput" type="text" placeholder="Focus angle (optional)" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs" />
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+            <input id="topicInput" type="text" placeholder="Topic (e.g. Redis Cluster Architecture or Baby Riding a Pony)" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs" />
+            <input id="angleInput" type="text" placeholder="Focus angle / art style (optional)" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs" />
+            <select id="storyModeSelect" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-teal-200">
+              <option value="auto" selected>Story Mode: Auto-Detect</option>
+              <option value="tech">Tech 8-Slide Obsidian Blueprint</option>
+              <option value="kids_learning">Kids Learning (1+2=3 / ABCD / English)</option>
+              <option value="animated_reel">Animated 2D/3D Reel (Character Bible + 5s Shots)</option>
+            </select>
             <select id="lenSelect" class="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs">
-              <option value="1">~1 min (6 × 10s scenes)</option>
-              <option value="2" selected>~2 min (12 × 10s scenes)</option>
+              <option value="1">~1 min (5–6 scenes / Reel)</option>
+              <option value="2" selected>~2 min (8–12 scenes)</option>
               <option value="3">~3 min (18 × 10s scenes)</option>
               <option value="5">~5 min (30 × 10s scenes)</option>
             </select>
@@ -662,16 +676,16 @@
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-              <div class="md:col-span-5">
+              <div class="md:col-span-4">
                 <label class="block text-[10px] uppercase font-bold text-zinc-400 mb-1">1. Scene &amp; Render Engine</label>
                 <select id="renderEngineSelect" onchange="syncEngineSelection(this.value)" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100">
                   <option value="hyperframes" selected>hyperframes — HyperFrames HTML/CSS + GSAP ($0 Free)</option>
                   <option value="revideo">revideo — Revideo TypeScript Scene2D ($0 Free)</option>
-                  <option value="comfyui_wan22">comfyui_wan22 — Wan 2.2 AI Video (Local ComfyUI / VideoGraphics $0)</option>
+                  <option value="comfyui_wan22">comfyui_wan22 — Wan 2.2 AI Video (Local ComfyUI I2V $0)</option>
                   <option value="pixabay">pixabay — Pixabay Stock Clips</option>
                   <option value="stock_bay">stock_bay — Stock Bay / Pexels Clips</option>
                   <option value="gemini_veo">gemini_veo — Gemini / Vertex AI Veo</option>
-                  <option value="fal_ai">fal_ai — fal.ai Veo 3 / Kling</option>
+                  <option value="fal_ai">fal_ai — fal.ai (Veo 3 / Kling / Hailuo I2V)</option>
                   <option value="inhouse_animated">inhouse_animated — Fast 2.5D CPU Animator ($0 Free)</option>
                   <option value="manual">manual — Manual Video Clips (Upload Your Own MP4s)</option>
                 </select>
@@ -683,16 +697,44 @@
                   <option value="9:16">9:16 Reels / Shorts Only</option>
                 </select>
               </div>
-              <div class="md:col-span-4 flex flex-wrap items-center gap-3 md:pt-4">
+              <div class="md:col-span-3">
+                <label class="block text-[10px] uppercase font-bold text-zinc-400 mb-1">3. Audio Track Mode</label>
+                <select id="audioModeSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100">
+                  <option value="narration" selected>Narration TTS + BGM Mix</option>
+                  <option value="music_only">Music Only (No Forced Edge-TTS)</option>
+                  <option value="native_audio">Native Clip Audio (+ Optional BGM)</option>
+                </select>
+              </div>
+              <div class="md:col-span-2 flex flex-wrap items-center gap-2.5 md:pt-4">
                 <label class="flex items-center gap-1.5 text-zinc-200 cursor-pointer">
                   <input id="masterAudioChk" type="checkbox" checked class="accent-teal-400" />
                   <span>-14 LUFS</span>
                 </label>
                 <label class="flex items-center gap-1.5 text-zinc-200 cursor-pointer">
                   <input id="useBgmChk" type="checkbox" checked class="accent-teal-400" />
-                  <span>BGM Duck</span>
+                  <span>BGM</span>
                 </label>
-                <span id="bgmStatusBadge" class="text-[11px] text-zinc-400">No BGM</span>
+                <span id="bgmStatusBadge" class="text-[10px] text-zinc-400 truncate">No BGM</span>
+              </div>
+            </div>
+
+            <!-- Animated I2V Keyframe & fal.ai Cloud Model Bar -->
+            <div id="i2vControlsBar" class="hidden grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center pt-2 border-t border-white/10">
+              <div id="falModelWrap" class="md:col-span-4 hidden">
+                <label class="block text-[10px] uppercase font-bold text-fuchsia-300 mb-1">fal.ai Video Model</label>
+                <select id="falModelSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-fuchsia-400/30 text-xs text-zinc-100">
+                  <option value="veo3/fast" selected>veo3/fast — Google Veo 3 Fast</option>
+                  <option value="kling-video">kling-video — Kling v2 Master (Great Character Motion)</option>
+                  <option value="hailuo">hailuo — MiniMax Hailuo-02</option>
+                </select>
+              </div>
+              <div class="md:col-span-5">
+                <label class="block text-[10px] uppercase font-bold text-sky-300 mb-1">Character Reference Still (I2V Consistency URL or Upload)</label>
+                <input id="refImageUrlInput" type="url" placeholder="Optional https://... image URL (or upload PNG/JPG on right)" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100" />
+              </div>
+              <div class="md:col-span-3 md:pt-4 flex items-center gap-2">
+                <input id="refImageFile" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadReferenceCharacterImage()" />
+                <button id="btnUploadRefImg" type="button" onclick="document.getElementById('refImageFile').click()" class="px-3 py-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold text-xs">🖼 Upload Character Keyframe</button>
               </div>
             </div>
 
@@ -741,26 +783,35 @@
           </div>
         </div>
 
-        <!-- VIEW 7: Critic & Fixer (Open Quality Vault Tool) -->
+        <!-- VIEW 7: Critic & Prompt Fixer (Tool under Creator Tools — Strictly 2 Tabs: Critic Audit & Prompt Fixer) -->
         <div id="view-7" class="view hidden glass-card p-5 space-y-4">
-          <div class="glass-card-inner p-3.5 space-y-2.5">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <div class="text-xs font-bold text-teal-300 uppercase tracking-wider">Open Video Critic (4-Level Inspection)</div>
-                <div class="text-[11px] text-zinc-400">Upload any MP4 or inspect your active project across Diagrams, Voiceover Sync, Content Accuracy, and Motion vs Voice.</div>
-              </div>
-              <span id="qaTargetSlug" class="text-[11px] mono text-zinc-400">Target: Active Project</span>
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
+            <div class="flex items-center gap-1.5">
+              <button id="qaTabCriticBtn" type="button" onclick="switchQaSubTab('critic')" class="px-3.5 py-1.5 rounded-lg border text-xs font-semibold transition subtab-active text-teal-300 border-teal-400/35">Critic Audit</button>
+              <button id="qaTabFixerBtn" type="button" onclick="switchQaSubTab('fixer')" class="px-3.5 py-1.5 rounded-lg border border-transparent text-zinc-400 hover:text-white hover:bg-white/[0.04] text-xs font-semibold transition">Prompt Fixer</button>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <input id="qaUploadFile" type="file" accept="video/mp4" class="hidden" onchange="uploadVideoForCritic()" />
-              <button id="btnUploadCritic" onclick="document.getElementById('qaUploadFile').click()" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-xs">⬆ Upload Video for Critic</button>
+              <span id="qaTargetSlug" class="text-[11px] mono text-zinc-400">Target: Active Project</span>
+              <input id="qaUploadFile" type="file" accept="video/mp4" class="hidden" onchange="uploadVideoForCritic(this)" />
+              <button id="btnUploadCritic" onclick="document.getElementById('qaUploadFile').click()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-xs">⬆ Upload MP4</button>
             </div>
-            <div id="qaVideoPreview"></div>
           </div>
 
-          <div class="glass-card-inner p-3.5 space-y-2.5 border border-sky-500/20">
+          <div id="qaCriticPanel" class="space-y-3">
+            <div id="qaUploadDropzone" onclick="document.getElementById('qaUploadFile').click()" ondragover="event.preventDefault(); this.classList.add('border-teal-400/70','bg-teal-500/5');" ondragleave="this.classList.remove('border-teal-400/70','bg-teal-500/5');" ondrop="handleQaDrop(event)" class="rounded-xl border border-dashed border-white/15 bg-[#07090e] hover:border-teal-400/50 transition cursor-pointer flex flex-col items-center justify-center p-5 text-center space-y-1.5">
+              <div class="w-9 h-9 rounded-lg bg-violet-500/15 border border-violet-400/30 text-violet-300 flex items-center justify-center">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </div>
+              <div class="text-xs font-semibold text-zinc-100">Drop MP4 or Click to Upload — Automatically Runs 4-Level Critic Inspection</div>
+              <div class="text-[11px] text-zinc-400">Audits Visual Diagrams, Voiceover Sync, Content Accuracy &amp; Motion, then lets you send fixes straight to Automation Pipeline</div>
+            </div>
+          </div>
+
+          <div id="qaVideoPreview"></div>
+
+          <div id="qaFixerPanel" class="hidden glass-card-inner p-3.5 space-y-2.5 border border-sky-500/20">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <label for="fixerCustomPrompt" class="text-xs font-bold text-sky-300 uppercase tracking-wider">Fixer Prompt &amp; Channel Polish (Optional — Paste Prompt or Run Direct)</label>
+              <label for="fixerCustomPrompt" class="text-xs font-bold text-sky-300 uppercase tracking-wider">Prompt Fixer &amp; Channel Polish (Paste Prompt or Run Direct)</label>
               <button type="button" onclick="fillKafkaQaTemplate()" class="text-[11px] px-2.5 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-200 font-semibold">✨ Insert Branding + BGM Preset</button>
             </div>
             <textarea id="fixerCustomPrompt" rows="3" oninput="updateFixerButtonState()" placeholder='Optional: Paste your multi-point QA prompt, timestamp voiceover rewrites (e.g. 02:34-02:44: "..."), or direct commands like "Add Distributed Craft bottom logo and Subscribe CTA in outro, mix -26dB ambient BGM..."' class="w-full p-2.5 rounded-lg bg-[#09090b] border border-white/10 focus:border-sky-400/50 text-xs text-zinc-100 placeholder:text-zinc-500"></textarea>
@@ -787,6 +838,7 @@
           <div class="flex flex-wrap gap-2">
             <button id="btnRunCritic" onclick="runCritic()" class="px-4 py-2 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs hover:bg-amber-300">1. Run Critic AI Check</button>
             <button id="btnRunFixer" onclick="runFixer()" disabled class="px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-semibold text-xs opacity-40 cursor-not-allowed">2. Run Fixer Agent</button>
+            <button id="btnSendFixToPipeline" type="button" onclick="sendFixToAutomationPipeline(this)" disabled class="px-4 py-2 rounded-lg bg-teal-400 text-zinc-950 font-extrabold text-xs opacity-40 cursor-not-allowed">🚀 I Want to Fix This → Pipeline</button>
             <button id="btnStopQa" type="button" onclick="stopQaAction()" class="hidden px-3.5 py-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 font-bold text-xs">⏹ Stop QA</button>
             <button id="btnApproveUnlock" onclick="approveProject(this)" disabled class="px-4 py-2 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs opacity-40 cursor-not-allowed">3. Approve &amp; Unlock Publish</button>
           </div>
@@ -1909,6 +1961,7 @@
             <label class="block font-medium text-zinc-300 mb-1">Visual Style</label>
             <select id="qlEngineSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10">
               <option value="hyperframes" selected>Motion Graphics Web (HyperFrames)</option>
+              <option value="explainroo">Explainroo Studio ($0 Diagrams)</option>
               <option value="revideo">Animated Scene Canvas (Revideo)</option>
               <option value="comfyui_wan22">Wan 2.2 AI Video (Local ComfyUI / VideoGraphics $0)</option>
               <option value="inhouse_animated">Fast 2.5D CPU Animator</option>
@@ -1950,7 +2003,7 @@
       <div class="flex items-center justify-between border-b border-white/10 pb-3">
         <div>
           <h3 class="text-base font-extrabold text-amber-300">⚠️ Confirm Scene Generation &amp; Render</h3>
-          <p class="text-[11px] text-zinc-400 mt-0.5">Approval protects your GPU VRAM (6 GB) and system RAM (16 GB)</p>
+          <p class="text-[11px] text-zinc-400 mt-0.5">Approval protects your 8 GB VRAM (RTX 3050) and system RAM (16 GB)</p>
         </div>
         <button onclick="closeRenderConfirm(false)" class="text-zinc-400 hover:text-white text-sm px-2 py-1 rounded bg-white/5">✕</button>
       </div>
@@ -1963,15 +2016,21 @@
   </div>
 
   <script>
+    // Consolidated 5-Tab Navigation ("One Place = One Job")
     const PRIMARY_NAV = [
       { id: "dashboard", label: "Home", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>' },
-      { id: "studio", label: "Studio Editor", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>' },
-      { id: "templates", label: "Templates", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>' },
+      { id: "create", label: "Create", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>' },
       { id: "simple", label: "Explainroo Studio", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>' },
-      { id: "analyzer", label: "Video Analyzer", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>' },
-      { id: "mydata", label: "My Data", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>' },
+      { id: "jobs", label: "Pipeline", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>' },
       { id: "tools", label: "Creator Tools", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>' },
+      { id: "mydata", label: "Library", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>' },
       { id: "settings", label: "Settings", icon: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>' }
+    ];
+    const CREATE_HUB_MODS = [
+      { id: "3", label: "Studio Editor" },
+      { id: "analyzer", label: "Video Analyzer" },
+      { id: "templates", label: "Templates" },
+      { id: "1", label: "Find Ideas / Trends" }
     ];
     const PIPELINE_MODS = [
       { id: "1", label: "Research & Gaps" },
@@ -1982,31 +2041,36 @@
       { id: "8", label: "Publish & Pack" }
     ];
     const TOOL_MODS = [
+      { id: "7", label: "Critic & Prompt Fixer" },
       { id: "tools", label: "Media Tools" },
       { id: "retention", label: "Retention Lab" },
       { id: "seo", label: "Title & SEO" },
       { id: "thumbs", label: "Thumbnails (3×)" },
-      { id: "activities", label: "Activity History" }
+      { id: "8", label: "Publish & Pack" }
+    ];
+    const LIBRARY_HUB_MODS = [
+      { id: "mydata", label: "All Projects & Vault" },
+      { id: "activities", label: "Activity Timeline" }
     ];
     const VIEW_TITLES = {
       dashboard: "Home",
-      jobs: "Pipeline",
-      templates: "Video Templates",
+      jobs: "Pipeline — Automated Creation",
+      templates: "Create — Video Templates",
       simple: "Explainroo Studio",
-      analyzer: "Video Analyzer",
-      mydata: "My Data",
+      analyzer: "Create — Video Analyzer",
+      mydata: "Library — My Data",
       settings: "Settings",
-      "1": "Research & Content Gaps",
-      "3": "Script & Prompts",
-      "5": "Voiceover Sync",
-      "6": "Render Studio",
-      "7": "Critic & Fixer QA",
-      "8": "Publish & Export Pack",
+      "1": "Create — Research & Content Gaps",
+      "3": "Create — Studio Editor (Script)",
+      "5": "Create — Voiceover Sync",
+      "6": "Create — Render Studio",
+      "7": "Creator Tools — Critic & Prompt Fixer",
+      "8": "Creator Tools — Publish & Export Pack",
       tools: "Creator Tools — Media Utilities",
       retention: "Creator Tools — Retention Lab",
       seo: "Creator Tools — Title & SEO",
       thumbs: "Creator Tools — Thumbnail Studio",
-      activities: "Creator Tools — Activity History"
+      activities: "Library — Activity Timeline"
     };
 
     let currentView = "dashboard";
@@ -2293,6 +2357,9 @@
 
     function showView(id) {
       if (String(id) === "4") id = "6";
+      if (String(id) === "create") id = "3";
+      if (String(id) === "polish") id = "7";
+      if (String(id) === "library") id = "mydata";
       if (String(id) === "studio") id = state.plan?.slug ? (lastPipelineStep === "1" ? "3" : lastPipelineStep) : lastPipelineStep;
       currentView = String(id);
       if (["1", "3", "5", "6", "7", "8"].includes(currentView)) lastPipelineStep = currentView;
@@ -2301,7 +2368,9 @@
       if (titleEl) titleEl.textContent = VIEW_TITLES[currentView] || "CraftStudio";
       renderNav();
       updatePipelineFlowBar();
+      renderCreateHubSubNav();
       renderCreatorToolsSubNav();
+      renderLibraryHubSubNav();
       renderStudioStepRetryBanner();
       toggleMobileNav(false);
       if (currentView === "dashboard") loadDashboard();
@@ -2329,15 +2398,39 @@
       }
     }
 
+    function renderCreateHubSubNav() {
+      const bar = document.getElementById("createHubSubNav");
+      if (!bar) return;
+      const inCreate = ["1", "3", "5", "6", "analyzer", "templates"].includes(currentView);
+      bar.classList.toggle("hidden", !inCreate);
+      if (!inCreate) return;
+      bar.innerHTML = `<span class="text-[10px] uppercase tracking-wider font-bold text-zinc-500 mr-1">Create Workspace:</span>` + CREATE_HUB_MODS.map(c => {
+        const active = (c.id === "3" && ["3", "5", "6"].includes(currentView)) || c.id === currentView;
+        return `<button onclick="showView('${c.id}')" class="px-3 py-1.5 rounded-lg border transition ${active ? "subtab-active font-medium text-teal-300 border-teal-400/35" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/[0.04]"}">${c.label}</button>`;
+      }).join("");
+    }
+
     function renderCreatorToolsSubNav() {
       const bar = document.getElementById("creatorToolsSubNav");
       if (!bar) return;
-      const inTools = ["tools", "retention", "seo", "thumbs", "activities"].includes(currentView);
+      const inTools = ["7", "8", "tools", "retention", "seo", "thumbs"].includes(currentView);
       bar.classList.toggle("hidden", !inTools);
       if (!inTools) return;
-      bar.innerHTML = TOOL_MODS.map(t => {
+      bar.innerHTML = `<span class="text-[10px] uppercase tracking-wider font-bold text-zinc-500 mr-1">Creator Tools:</span>` + TOOL_MODS.map(t => {
         const active = t.id === currentView;
         return `<button onclick="showView('${t.id}')" class="px-3 py-1.5 rounded-lg border transition ${active ? "subtab-active font-medium" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/[0.04]"}">${t.label}</button>`;
+      }).join("");
+    }
+
+    function renderLibraryHubSubNav() {
+      const bar = document.getElementById("libraryHubSubNav");
+      if (!bar) return;
+      const inLib = ["mydata", "activities"].includes(currentView);
+      bar.classList.toggle("hidden", !inLib);
+      if (!inLib) return;
+      bar.innerHTML = `<span class="text-[10px] uppercase tracking-wider font-bold text-zinc-500 mr-1">Library:</span>` + LIBRARY_HUB_MODS.map(l => {
+        const active = l.id === currentView;
+        return `<button onclick="showView('${l.id}')" class="px-3 py-1.5 rounded-lg border transition ${active ? "subtab-active font-medium" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/[0.04]"}">${l.label}</button>`;
       }).join("");
     }
 
@@ -2726,6 +2819,10 @@
         mPanel.classList.toggle("border-teal-400/55", val === "manual");
         mPanel.classList.toggle("bg-teal-500/[0.06]", val === "manual");
       }
+      const i2vBar = document.getElementById("i2vControlsBar");
+      const falWrap = document.getElementById("falModelWrap");
+      if (i2vBar) i2vBar.classList.toggle("hidden", !["comfyui_wan22", "fal_ai"].includes(val));
+      if (falWrap) falWrap.classList.toggle("hidden", val !== "fal_ai");
       if (val === "manual") {
         const st = document.getElementById("uploadStatus");
         if (st && !state.scenesGenerated) {
@@ -2902,11 +2999,15 @@
     function renderNav() {
       const list = document.getElementById("primaryNavList");
       if (!list) return;
-      const isPipeline = ["1", "3", "5", "6", "7", "8"].includes(currentView);
-      const isTools = ["tools", "retention", "seo", "thumbs", "activities"].includes(currentView);
+      const isCreate = ["1", "3", "5", "6", "analyzer", "templates"].includes(currentView);
+      const isTools = ["7", "8", "tools", "retention", "seo", "thumbs"].includes(currentView);
+      const isLibrary = ["mydata", "activities"].includes(currentView);
       list.innerHTML = PRIMARY_NAV.map(m => {
-        const active = (m.id === "studio" && isPipeline) || (m.id === "tools" && isTools) || m.id === currentView;
-        return `<button onclick="showView('${m.id}')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-[13px] font-medium border transition ${active ? "nav-btn-active" : "bg-transparent border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100"}">${m.icon}<span>${m.label}</span></button>`;
+        const active = (m.id === "create" && isCreate) || (m.id === "tools" && isTools) || (m.id === "mydata" && isLibrary) || m.id === currentView;
+        const jobBadge = (m.id === "jobs" && activeJobsCount > 0)
+          ? `<span class="ml-auto text-[10px] px-1.5 py-0.2 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35 mono">${activeJobsCount}</span>`
+          : "";
+        return `<button onclick="showView('${m.id}')" class="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-lg text-[13px] font-medium border transition ${active ? "nav-btn-active" : "bg-transparent border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100"}">${m.icon}<span>${m.label}</span>${jobBadge}</button>`;
       }).join("");
       const hdrBadge = document.getElementById("headerJobsBadge");
       if (hdrBadge) {
@@ -3045,6 +3146,8 @@
       const gap_angle = document.getElementById("angleInput").value.trim();
       const target_minutes = parseInt(document.getElementById("lenSelect").value, 10);
       const source_url = document.getElementById("sourceUrlInput")?.value.trim() || state.sourceUrl || "";
+      const rawStoryMode = document.getElementById("storyModeSelect")?.value || "auto";
+      const story_mode = rawStoryMode === "auto" ? null : rawStoryMode;
       await runWithBusyLock(
         "btnRunScript",
         "Synthesizing Script...",
@@ -3058,8 +3161,12 @@
             target_minutes,
             source_url,
             source_notes: state.sourceNotes || "",
-            template_id: state.selectedTemplate?.id || null
+            template_id: state.selectedTemplate?.id || null,
+            story_mode
           });
+          if (plan.audio_mode && document.getElementById("audioModeSelect")) {
+            document.getElementById("audioModeSelect").value = plan.audio_mode;
+          }
           state.plan = plan;
           state.scenesGenerated = false;
           state.clipItems = [];
@@ -3204,6 +3311,8 @@
         `Generating Scene ${scNum} clip (${ar}) via ${mode} with voiceover sync preview...`,
         async () => {
           try {
+            const fal_model = document.getElementById("falModelSelect")?.value || "veo3/fast";
+            const image_url = (document.getElementById("refImageUrlInput")?.value || "").trim() || null;
             const data = await api("/api/module4/generate_scene", {
               slug: state.plan.slug,
               scene_index: sceneIdx,
@@ -3212,6 +3321,8 @@
               aspectRatio: ar,
               voice,
               ensure_voiceover: true,
+              fal_model,
+              image_url,
             });
             if (state.sceneErrors) delete state.sceneErrors[sceneIdx];
             const clipObj = data.clip || {};
@@ -3288,12 +3399,16 @@
         skipExisting ? `Generating remaining scene clips (${ar}) via ${mode}...` : `Step 1: Generating ${state.plan.scenes.length} scene clips (${ar}) via ${mode}...`,
         async () => {
           try {
+            const fal_model = document.getElementById("falModelSelect")?.value || "veo3/fast";
+            const image_url = (document.getElementById("refImageUrlInput")?.value || "").trim() || null;
             const data = await api("/api/module4/generate", {
               slug: state.plan.slug,
               mode,
               renderEngine: mode,
               aspectRatio: ar,
               skip_existing: skipExisting,
+              fal_model,
+              image_url,
             });
             state.sceneErrors = {};
             state.scenesGenerated = true;
@@ -3370,6 +3485,23 @@
         },
         { stopBtnId: "btnStopStudioRender", stepViewId: "6", actionName: "3-Engine Comparison", retryFn: () => compareAll3Engines() }
       );
+    }
+
+    async function uploadReferenceCharacterImage() {
+      if (!state.plan) return showToast("Generate a script in Script & Prompts first.", "warning");
+      const input = document.getElementById("refImageFile");
+      const file = input?.files?.[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("slug", state.plan.slug);
+      fd.append("file", file);
+      await runWithBusyLock("btnUploadRefImg", "Uploading...", `Uploading character keyframe (${file.name})...`, async () => {
+        const res = await uploadApi("/api/module4/upload_reference_image", fd);
+        input.value = "";
+        if (state.plan) state.plan.reference_image_url = res.reference_image_url;
+        showToast("Character keyframe uploaded for I2V consistency!", "success");
+        document.getElementById("uploadStatus").textContent = `✅ Character Keyframe Ready (${file.name}) — Shots will stay anchored to this character via I2V!`;
+      });
     }
 
     async function uploadClips() {
@@ -3464,6 +3596,7 @@
       const rawEngine = document.getElementById("renderEngineSelect")?.value || "hyperframes";
       const renderEngine = rawEngine === "manual" ? "inhouse_animated" : rawEngine;
       const aspectRatio = document.getElementById("renderAspectSelect")?.value || "16:9";
+      const audio_mode = document.getElementById("audioModeSelect")?.value || "narration";
       const statusEl = document.getElementById("uploadStatus");
       if (statusEl) {
         statusEl.className = "text-xs text-teal-300";
@@ -3474,12 +3607,13 @@
         `Stitching ${aspectRatio}...`,
         `Step 2: Stitching ${state.plan.scenes?.length || ""} scenes into single ${aspectRatio} output (${renderEngine})...`,
         async () => {
-          log(`Render Studio Step 2 started (${renderEngine} • ${aspectRatio})...`);
+          log(`Render Studio Step 2 started (${renderEngine} • ${aspectRatio} • ${audio_mode})...`);
           try {
             const res = await api("/api/module6/render", {
               slug: state.plan.slug,
               renderEngine,
               aspectRatio,
+              audio_mode,
               master_audio,
               use_bgm,
               magic_shorts: false
@@ -3526,6 +3660,20 @@
       );
     }
 
+    function switchQaSubTab(tab = "critic") {
+      const isFixer = tab === "fixer";
+      document.getElementById("qaCriticPanel")?.classList.toggle("hidden", isFixer);
+      document.getElementById("qaFixerPanel")?.classList.toggle("hidden", !isFixer);
+      const cTab = document.getElementById("qaTabCriticBtn");
+      const fTab = document.getElementById("qaTabFixerBtn");
+      if (cTab) {
+        cTab.className = `px-3.5 py-1.5 rounded-lg border text-xs font-semibold transition ${!isFixer ? "subtab-active text-teal-300 border-teal-400/35" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/[0.04]"}`;
+      }
+      if (fTab) {
+        fTab.className = `px-3.5 py-1.5 rounded-lg border text-xs font-semibold transition ${isFixer ? "subtab-active text-sky-300 border-sky-400/35" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/[0.04]"}`;
+      }
+    }
+
     function _getFixerOptions() {
       const promptText = (document.getElementById("fixerCustomPrompt")?.value || "").trim();
       const addBgmSfx = Boolean(document.getElementById("fixerOptBgmSfx")?.checked);
@@ -3559,11 +3707,17 @@
         fBtn.disabled = !canRunFixer;
         fBtn.className = `px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-semibold text-xs ${canRunFixer ? "hover:bg-sky-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
       }
+      const pBtn = document.getElementById("btnSendFixToPipeline");
+      if (pBtn) {
+        pBtn.disabled = !canRunFixer;
+        pBtn.className = `px-4 py-2 rounded-lg bg-teal-400 text-zinc-950 font-extrabold text-xs ${canRunFixer ? "hover:bg-teal-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
+      }
     }
 
     function setQaButtons(criticEnabled, fixerEnabled, approveEnabled) {
       const cBtn = document.getElementById("btnRunCritic");
       const fBtn = document.getElementById("btnRunFixer");
+      const pBtn = document.getElementById("btnSendFixToPipeline");
       const aBtn = document.getElementById("btnApproveUnlock");
       cBtn.disabled = !criticEnabled;
       cBtn.className = `px-4 py-2 rounded-lg bg-amber-400 text-zinc-950 font-semibold text-xs ${criticEnabled ? "hover:bg-amber-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
@@ -3571,31 +3725,75 @@
       const allowFixer = fixerEnabled || Boolean((state.qaSlug || state.plan?.slug) && (promptText || addBgmSfx || addBranding || rebuildBlueprint));
       fBtn.disabled = !allowFixer;
       fBtn.className = `px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-semibold text-xs ${allowFixer ? "hover:bg-sky-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
+      if (pBtn) {
+        pBtn.disabled = !allowFixer;
+        pBtn.className = `px-4 py-2 rounded-lg bg-teal-400 text-zinc-950 font-extrabold text-xs ${allowFixer ? "hover:bg-teal-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
+      }
       aBtn.disabled = !approveEnabled;
       aBtn.className = `px-4 py-2 rounded-lg bg-emerald-400 text-zinc-950 font-semibold text-xs ${approveEnabled ? "hover:bg-emerald-300 cursor-pointer" : "opacity-40 cursor-not-allowed"}`;
     }
 
-    async function uploadVideoForCritic() {
-      const input = document.getElementById("qaUploadFile");
-      const file = input.files[0];
+    async function _handleQaVideoUploadFile(file, btnId = "btnUploadCritic") {
       if (!file) return;
-      return withBtnLoader("btnUploadCritic", "Uploading...", async () => {
+      await withBtnLoader(btnId, "Uploading...", async () => {
         const fd = new FormData();
         fd.append("file", file);
         document.getElementById("qaTargetSlug").textContent = `Uploading ${file.name}...`;
-        log(`Uploading "${file.name}" for 4-level Critic inspection...`);
+        log(`Uploading "${file.name}" for automatic 4-level Critic inspection...`);
         const res = await uploadApi("/api/module7/upload", fd);
-        input.value = "";
         state.qaSlug = res.slug;
         state.qaOriginalUrl = res.video_url;
+        state.qaFilename = res.filename || file.name;
         state.issues = [];
         state.plannedFixes = [];
         setQaButtons(true, false, false);
         document.getElementById("qaTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
         document.getElementById("qaVideoPreview").innerHTML = `<video controls class="w-full max-h-52 rounded-lg bg-black mt-2" src="${res.video_url}"></video>`;
-        document.getElementById("criticOutput").innerHTML = `<div class="glass-card-inner p-3 text-teal-300">Video uploaded. Click <strong>1. Run Critic AI Check</strong> to inspect Diagrams, Voiceover Sync, Content, and Motion.</div>`;
-        showToast(`Uploaded ${res.filename}.`, "success");
+        showToast(`Uploaded ${res.filename} — running Critic inspection...`, "success");
         loadActivities();
+      }, { swallowError: true });
+      if (state.qaSlug) {
+        await runCritic();
+      }
+    }
+
+    async function uploadVideoForCritic(inputOrFile) {
+      const input = inputOrFile?.files ? inputOrFile : document.getElementById("qaUploadFile");
+      const file = input?.files?.[0];
+      if (!file) return;
+      await _handleQaVideoUploadFile(file, "btnUploadCritic");
+      if (input) input.value = "";
+    }
+
+    function handleQaDrop(ev) {
+      ev.preventDefault();
+      document.getElementById("qaUploadDropzone")?.classList.remove("border-teal-400/70", "bg-teal-500/5");
+      const file = ev.dataTransfer?.files?.[0];
+      if (file) _handleQaVideoUploadFile(file, "btnUploadCritic");
+    }
+
+    async function sendFixToAutomationPipeline(btn = null) {
+      const targetSlug = state.qaSlug || state.plan?.slug;
+      if (!targetSlug) return showToast("Upload a video or run Critic first.", "warning");
+      const opts = _getFixerOptions();
+      return withBtnLoader(btn, "Sending to Pipeline...", async () => {
+        const res = await api("/api/jobs/fix_video", {
+          slug: targetSlug,
+          title: state.qaFilename || state.plan?.topic || targetSlug,
+          issues: state.issues || [],
+          planned_fixes: state.plannedFixes || [],
+          custom_prompt: opts.promptText,
+          add_bgm_sfx: opts.addBgmSfx,
+          add_branding: opts.addBranding,
+          remove_blank_frames: opts.removeBlankFrames,
+          rebuild_blueprint: opts.rebuildBlueprint,
+        });
+        selectedJobId = res.job.id;
+        selectedJobStepFilter = "all";
+        showView("jobs");
+        startJobsPoller();
+        showToast(`Sent video to Automation Pipeline (#${res.job.id})!`, "success");
+        log(`Sent QA fix job #${res.job.id} (${targetSlug}) to Automation Pipeline.`);
       }, { swallowError: true });
     }
 
@@ -3695,8 +3893,11 @@
           </div>`).join("");
 
         const planHtml = state.plannedFixes.length ? `
-          <div class="glass-card-inner p-3 space-y-2">
-            <div class="font-bold text-sky-300">Fixer Agent Plan (${state.plannedFixes.length} step(s) — will run one by one):</div>
+          <div class="glass-card-inner p-3 space-y-2.5 border border-teal-500/30">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-bold text-sky-300">Critic Found ${state.issues.length} Issue(s) — Fixer Plan (${state.plannedFixes.length} step(s)):</div>
+              <button type="button" onclick="sendFixToAutomationPipeline(this)" class="px-3.5 py-1.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold text-xs">🚀 I Want to Fix This → Automation Pipeline</button>
+            </div>
             <div id="fixStepsList" class="space-y-1.5">
               ${state.plannedFixes.map((f, idx) => `
                 <div id="fixStep-${idx}" class="flex items-center justify-between gap-2 p-2 rounded bg-[#09090b] border border-white/5">
@@ -3704,7 +3905,7 @@
                   <span id="fixBadge-${idx}" class="text-[11px] mono text-zinc-500 shrink-0">Pending</span>
                 </div>`).join("")}
             </div>
-          </div>` : `<div class="glass-card-inner p-3 text-emerald-400 font-bold">All 4 Critic levels passed! Publish is unlocked.</div>`;
+          </div>` : `<div class="glass-card-inner p-3 flex flex-wrap items-center justify-between gap-2 text-emerald-400 font-bold"><span>All 4 Critic levels passed! Publish is unlocked.</span><button type="button" onclick="switchQaSubTab('fixer')" class="px-3 py-1 rounded bg-sky-500/20 border border-sky-400/40 text-sky-200 text-xs font-semibold">Open Prompt Fixer →</button></div>`;
 
         document.getElementById("criticOutput").innerHTML = summaryHtml + levelsHtml + planHtml;
         setQaButtons(true, !res.passed, res.passed || Boolean(state.plan));
@@ -4103,6 +4304,16 @@
       }
       if (document.getElementById("renderEngineSelect") && snap.render_engine) {
         document.getElementById("renderEngineSelect").value = snap.render_engine;
+        syncEngineSelection(snap.render_engine);
+      }
+      if (document.getElementById("audioModeSelect") && snap.plan.audio_mode) {
+        document.getElementById("audioModeSelect").value = snap.plan.audio_mode;
+      }
+      if (document.getElementById("storyModeSelect") && snap.plan.story_mode) {
+        document.getElementById("storyModeSelect").value = snap.plan.story_mode;
+      }
+      if (document.getElementById("falModelSelect") && snap.plan.fal_model) {
+        document.getElementById("falModelSelect").value = snap.plan.fal_model;
       }
       if (document.getElementById("renderAspectSelect") && ["16:9", "9:16"].includes(snap.aspect_ratio)) {
         document.getElementById("renderAspectSelect").value = snap.aspect_ratio;
@@ -4620,9 +4831,10 @@
                 <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${sl.pill}">${sl.badge}</span>
                 <span class="text-[11px] text-zinc-400 truncate">${ytId ? "YouTube Embed" : (sl.vid.size_mb ? sl.vid.size_mb + " MB" : escHtml(actionLabel || "Ready"))}</span>
               </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                ${sl.key === "working" && projSlug ? `<button onclick='markProjectState(${JSON.stringify(projSlug)}, "live", ${JSON.stringify(sl.vid.title)}, ${JSON.stringify(sl.vid.url || "")}, "", this)' class="text-[11px] px-2.5 py-1 rounded-md bg-emerald-400 text-zinc-950 hover:bg-emerald-300 font-bold">✓ Approve &amp; Live</button>` : ""}
-                ${sl.key === "working" && projSlug ? `<button onclick="loadSavedProjectBySlug('${escHtml(projSlug)}', '7', this)" class="text-[11px] px-2 py-1 rounded-md bg-sky-500/20 border border-sky-400/40 text-sky-200 hover:bg-sky-500/30 font-semibold">QA</button>` : ""}
+              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                ${sl.key === "working" && projSlug ? `<button onclick='markProjectState(${JSON.stringify(projSlug)}, "live", ${JSON.stringify(sl.vid.title)}, ${JSON.stringify(sl.vid.url || "")}, "", this)' class="text-[11px] px-2.5 py-1 rounded-md bg-emerald-400 text-zinc-950 hover:bg-emerald-300 font-bold">✓ Mark Live</button>` : ""}
+                ${projSlug ? `<button onclick="loadSavedProjectBySlug('${escHtml(projSlug)}', '7', this)" class="text-[11px] px-2 py-1 rounded-md bg-sky-500/20 border border-sky-400/40 text-sky-200 hover:bg-sky-500/30 font-semibold">Critic QA</button>` : ""}
+                ${projSlug ? `<button onclick="loadSavedProjectBySlug('${escHtml(projSlug)}', 'thumbs', this)" class="text-[11px] px-2 py-1 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 font-semibold">SEO &amp; Thumbs</button>` : ""}
                 ${actionRight}
               </div>
             </div>
@@ -4964,7 +5176,7 @@
         vOpts.classList.remove("hidden");
         const defTpl = state.selectedTemplate;
         if (defTpl) {
-          if (["hyperframes", "revideo", "comfyui_wan22", "inhouse_animated"].includes(defTpl.engine)) {
+          if (["hyperframes", "explainroo", "revideo", "comfyui_wan22", "inhouse_animated"].includes(defTpl.engine)) {
             document.getElementById("qlEngineSelect").value = defTpl.engine;
           }
           document.getElementById("qlPlatformSelect").value = defTpl.aspect_ratio === "9:16" ? "reel" : "youtube";
@@ -4985,7 +5197,7 @@
         document.getElementById("qlNameInput").placeholder = "e.g. Redis Cluster Sharding Explained";
         vOpts.classList.remove("hidden");
         const defTpl = state.selectedTemplate;
-        document.getElementById("qlEngineSelect").value = (defTpl && ["hyperframes", "revideo", "comfyui_wan22", "inhouse_animated"].includes(defTpl.engine)) ? defTpl.engine : "hyperframes";
+        document.getElementById("qlEngineSelect").value = (defTpl && ["hyperframes", "explainroo", "revideo", "comfyui_wan22", "inhouse_animated"].includes(defTpl.engine)) ? defTpl.engine : "hyperframes";
         document.getElementById("qlPlatformSelect").value = defTpl ? (defTpl.aspect_ratio === "9:16" ? "reel" : "youtube") : "both";
         btn.textContent = "Draft Script →";
       }
@@ -5016,6 +5228,18 @@
       }
 
       if (qlMode === "video") {
+        const pickedEng = document.getElementById("qlEngineSelect")?.value || "hyperframes";
+        if (pickedEng === "explainroo") {
+          const ar = (document.getElementById("qlPlatformSelect")?.value || "youtube") === "reel" ? "9:16" : "16:9";
+          return withBtnLoader("qlSubmitBtn", "Opening Explainroo...", async () => {
+            document.getElementById("simpleTopicInput").value = name;
+            document.getElementById("simpleAngleInput").value = angle;
+            document.getElementById("simpleAspectSelect").value = ar;
+            closeCreateModal();
+            showView("simple");
+            await previewSimpleScript();
+          }, { swallowError: true });
+        }
         return withBtnLoader("qlSubmitBtn", "Drafting...", async () => {
           document.getElementById("topicInput").value = name;
           document.getElementById("angleInput").value = angle;
@@ -5026,9 +5250,32 @@
         }, { swallowError: true });
       }
 
-      // Queue background Automate YouTube Video / Reel job immediately (8-module CraftStudio pipeline)
+      // Queue background Automate YouTube Video / Reel job OR Explainroo Studio run
       const platform = document.getElementById("qlPlatformSelect")?.value || "both";
       const renderEngine = document.getElementById("qlEngineSelect")?.value || "hyperframes";
+      if (renderEngine === "explainroo") {
+        return withBtnLoader("qlSubmitBtn", "Starting Explainroo...", async () => {
+          const ar = platform === "reel" ? "9:16" : "16:9";
+          const res = await api("/api/simple-video/start", {
+            topic: name,
+            angle,
+            engine: "explainroo",
+            aspectRatio: ar,
+            target_seconds: mins * 60,
+            theme: "studio",
+            quality: "fast"
+          });
+          document.getElementById("qlNameInput").value = "";
+          closeCreateModal();
+          document.getElementById("simpleTopicInput").value = name;
+          document.getElementById("simpleAngleInput").value = angle;
+          document.getElementById("simpleAspectSelect").value = ar;
+          showView("simple");
+          _setSimpleBusy(true, "⏳ Rendering Explainroo Studio video...");
+          _pollSimpleRun(res.run_id);
+          showToast(`Started Explainroo Studio run #${res.run_id} for "${name}"`, "success");
+        }, { swallowError: true });
+      }
       return withBtnLoader("qlSubmitBtn", "Queuing...", async () => {
         try {
           const res = await api("/api/jobs/automate", {
@@ -6007,7 +6254,8 @@
                   <option value="explainroo" ${rec.recommended_engine === "explainroo" ? "selected" : ""}>explainroo — Simple YouTube Canvas ${rec.recommended_engine === "explainroo" ? "★ Recommended" : ""}</option>
                   <option value="hyperframes" ${(rec.recommended_engine || "hyperframes") === "hyperframes" ? "selected" : ""}>hyperframes — HTML + GSAP ${(rec.recommended_engine || "hyperframes") === "hyperframes" ? "★ Recommended" : ""}</option>
                   <option value="revideo" ${rec.recommended_engine === "revideo" ? "selected" : ""}>revideo — TS Scene2D ${rec.recommended_engine === "revideo" ? "★ Recommended" : ""}</option>
-                  <option value="comfyui_wan22" ${rec.recommended_engine === "comfyui_wan22" ? "selected" : ""}>comfyui_wan22 — Wan 2.2 AI Video (Local ComfyUI $0) ${rec.recommended_engine === "comfyui_wan22" ? "★ Recommended" : ""}</option>
+                  <option value="comfyui_wan22" ${rec.recommended_engine === "comfyui_wan22" ? "selected" : ""}>comfyui_wan22 — Wan 2.2 I2V (Local RTX 3050 $0) ${rec.recommended_engine === "comfyui_wan22" ? "★ Recommended" : ""}</option>
+                  <option value="fal_ai" ${rec.recommended_engine === "fal_ai" ? "selected" : ""}>fal_ai — fal.ai Cloud (Veo 3 / Kling / Hailuo) ${rec.recommended_engine === "fal_ai" ? "★ Recommended" : ""}</option>
                   <option value="inhouse_animated" ${rec.recommended_engine === "inhouse_animated" ? "selected" : ""}>inhouse_animated — Fast 2.5D CPU</option>
                 </select>
               </div>
@@ -6019,20 +6267,35 @@
                 </select>
               </div>
               <div>
-                <label class="block text-[10px] uppercase font-bold text-zinc-400 mb-1">3. Script / Transcript</label>
+                <label class="block text-[10px] uppercase font-bold text-zinc-400 mb-1">3. Script / Shot Breakdown</label>
                 <select id="recTranscriptMode" onchange="switchRecTranscriptMode(this.value)" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100">
-                  <option value="same_transcript" selected>Use Same Cleaned Transcript (${(rec.scenes || []).length} scenes)</option>
+                  <option value="same_transcript" selected>${rec.is_animated_reel ? `5s Motion Shot Breakdown (${(rec.scenes || []).length} shots)` : `Use Same Cleaned Transcript (${(rec.scenes || []).length} scenes)`}</option>
                   <option value="adapted_script">Concise Adapted Script (${(rec.adapted_scenes || []).length} scenes)</option>
                 </select>
               </div>
               <div>
                 <label class="block text-[10px] uppercase font-bold text-zinc-400 mb-1">4. Voice &amp; Audio Option</label>
                 <select id="recAudioSelect" class="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100">
-                  <option value="clone_tts" selected>Neural AI Voice (${escHtml(rec.recommended_voice || "en-US-AndrewNeural")})</option>
+                  <option value="clone_tts" ${rec.recommended_audio_mode !== "music_only" ? "selected" : ""}>Neural AI Voice (${escHtml(rec.recommended_voice || "en-US-AndrewNeural")})</option>
+                  <option value="music_only" ${rec.recommended_audio_mode === "music_only" ? "selected" : ""}>Music Only BGM (No Forced Edge-TTS)</option>
                   ${rec.can_reuse_source_audio ? `<option value="extract_original_audio">Use Exact Original Video Audio Track</option>` : ""}
                 </select>
               </div>
             </div>
+
+            ${rec.character_art_bible ? `
+              <div class="p-3.5 rounded-xl bg-fuchsia-950/25 border border-fuchsia-400/35 space-y-2 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-fuchsia-300">🎨 Extracted Character &amp; Art-Style Bible (${escHtml((rec.visual_style_category || "animated").replaceAll("_", " ").toUpperCase())})</span>
+                  <span class="text-[10px] mono text-zinc-300">${escHtml(rec.character_art_bible.shot_pacing || "5s beats")}</span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px] text-zinc-200">
+                  <div><strong class="text-fuchsia-200">Character:</strong> ${escHtml(rec.character_art_bible.character_look || "—")}</div>
+                  <div><strong class="text-fuchsia-200">Outfit &amp; Props:</strong> ${escHtml(rec.character_art_bible.outfit || "—")}</div>
+                  <div><strong class="text-fuchsia-200">Art Style &amp; Lighting:</strong> ${escHtml((rec.character_art_bible.art_style || "") + " • " + (rec.character_art_bible.lighting || ""))}</div>
+                  <div><strong class="text-fuchsia-200">Camera Moves:</strong> ${escHtml(rec.character_art_bible.camera_moves || "—")}</div>
+                </div>
+              </div>` : ""}
 
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
               <div>
@@ -6204,6 +6467,8 @@
           voice,
           audio_mode,
           transcript_mode,
+          story_mode: rec.story_mode || null,
+          character_bible: rec.character_art_bible || null,
           script_text,
           scenes: payloadScenes,
           action,
@@ -7355,6 +7620,14 @@
       const angle = (tpl && tpl.visual_prompt_style) || "Obsidian 8-slide architecture breakdown";
 
       if (mode === "draft") {
+        if (engine === "explainroo") {
+          document.getElementById("simpleTopicInput").value = topic;
+          document.getElementById("simpleAngleInput").value = angle;
+          document.getElementById("simpleAspectSelect").value = platform === "reel" ? "9:16" : "16:9";
+          showView("simple");
+          await previewSimpleScript();
+          return;
+        }
         document.getElementById("topicInput").value = topic;
         document.getElementById("angleInput").value = angle;
         const arSel = document.getElementById("renderAspectSelect");
@@ -7369,16 +7642,42 @@
         return;
       }
 
+      if (engine === "explainroo") {
+        return withBtnLoader(btn, "Starting Explainroo...", async () => {
+          const ar = platform === "reel" ? "9:16" : "16:9";
+          const res = await api("/api/simple-video/start", {
+            topic,
+            angle,
+            engine: "explainroo",
+            aspectRatio: ar,
+            target_seconds: 90,
+            theme: "studio",
+            quality: "fast"
+          });
+          document.getElementById("bentoPromptInput").value = "";
+          document.getElementById("simpleTopicInput").value = topic;
+          document.getElementById("simpleAngleInput").value = angle;
+          document.getElementById("simpleAspectSelect").value = ar;
+          showView("simple");
+          _setSimpleBusy(true, "⏳ Rendering Explainroo Studio video...");
+          _pollSimpleRun(res.run_id);
+          showToast(`Started Explainroo Studio run #${res.run_id} for "${topic}"`, "success");
+        }, { swallowError: true });
+      }
+
       return withBtnLoader(btn, "Queuing...", async () => {
+        const isAiAnim = ["comfyui_wan22", "fal_ai"].includes(engine);
         const res = await api("/api/jobs/automate", {
           topic,
           angle,
-          target_minutes: 2,
+          target_minutes: isAiAnim ? 1 : 2,
           platform,
           renderEngine: engine,
           visual_mode: engine,
           voice,
-          template_id: tpl?.id || null
+          template_id: isAiAnim ? "animated_character_reel" : (tpl?.id || null),
+          story_mode: isAiAnim ? "animated_reel" : null,
+          audio_mode: isAiAnim ? "music_only" : null
         });
         document.getElementById("bentoPromptInput").value = "";
         selectedJobId = res.job.id;
@@ -7408,20 +7707,8 @@
       const file = inputOrFile?.files ? inputOrFile.files[0] : inputOrFile;
       if (!file) return;
       showView("7");
-      const fd = new FormData();
-      fd.append("file", file);
-      document.getElementById("qaTargetSlug").textContent = `Uploading ${file.name}...`;
-      const res = await uploadApi("/api/module7/upload", fd);
+      await _handleQaVideoUploadFile(file, "btnUploadCritic");
       if (inputOrFile?.value !== undefined) inputOrFile.value = "";
-      state.qaSlug = res.slug;
-      state.qaOriginalUrl = res.video_url;
-      state.issues = [];
-      state.plannedFixes = [];
-      setQaButtons(true, false, false);
-      document.getElementById("qaTargetSlug").textContent = `Target: ${res.filename} (${res.duration}s)`;
-      document.getElementById("qaVideoPreview").innerHTML = `<video controls class="w-full max-h-52 rounded-lg bg-black mt-2" src="${res.video_url}"></video>`;
-      document.getElementById("criticOutput").innerHTML = `<div class="glass-card-inner p-3 text-teal-300">Uploaded ${escHtml(res.filename)}. Click <strong>1. Run Critic AI Check</strong> to inspect or choose an 8-Slide Rebuild below.</div>`;
-      showToast(`Loaded ${res.filename} into Critic & Fixer.`, "success");
     }
 
     function handleBentoQaDrop(ev) {

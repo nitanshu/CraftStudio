@@ -219,6 +219,33 @@ BUILTIN_TEMPLATES: list[dict] = [
         "blueprint_slides": 6,
         "is_builtin": True,
     },
+    {
+        "id": "animated_character_reel",
+        "name": "Animated Character Reel (2D / 3D Story + Wan 2.2 I2V)",
+        "category": "Animated Reels",
+        "source_label": "Non-Tech Character Storytelling • Local Wan 2.2 I2V / fal.ai",
+        "youtube_url": "",
+        "engine": "comfyui_wan22",
+        "voice": "en-US-AriaNeural",
+        "aspect_ratio": "9:16",
+        "story_mode": "animated_reel",
+        "dimension": "3D Pixar / 2D Cartoon Character Motion",
+        "camera_angle": "Dynamic Follow Cam + Tracking Close-Ups",
+        "diagrams": "Locked Character & Art-Style Bible + 5s shot-by-shot motion prompts + I2V consistency",
+        "background": "Cinematic Storybook / 3D Fantasy Lighting",
+        "audio_profile": "Music-Only BGM or Native Clip Audio (no forced tech TTS)",
+        "visual_prompt_style": (
+            "Warm 3D Pixar-style / storybook 2D animated character reel with locked character appearance, "
+            "expressive facial animation, smooth camera tracking, and 5-second motion beats."
+        ),
+        "description": (
+            "Built for casual animated 9:16 Reels, kids stories, and character shorts — locks a Character & Art-Style Bible, "
+            "renders 5s motion shots via local Wan 2.2 I2V (RTX 3050 8 GB) or fal.ai (Veo 3 / Kling / Hailuo), and mixes music-only audio."
+        ),
+        "demo_url": "/static/templates/vertical_9x16_demo.mp4",
+        "blueprint_slides": 5,
+        "is_builtin": True,
+    },
 ]
 
 

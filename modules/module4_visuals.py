@@ -17,7 +17,7 @@ from core.config import PROJECTS_DIR, ffprobe_duration, synthesize_edge_tts
 from core.db import emit_step_log, get_user_keys, log_activity, recover_project_plan, upsert_project_state
 from core.schemas import GenerateSingleSceneReq, GenerateVisualsReq
 from engines import normalize_render_engine, plan_to_engine_scene, render_with_engine
-from engines.comfyui_wan22 import render_wan22_clip
+from engines.comfyui_wan22 import extract_reference_frame, render_wan22_clip
 
 router = APIRouter(tags=["module4"])
 
@@ -184,10 +184,73 @@ def _render_inhouse_scene_clip(scene: dict, topic: str, out_mp4: str, dur_s: flo
     shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-def _render_fal_ai_clip(prompt: str, out_mp4: str, fal_key: str) -> None:
-    """Generate a scene clip via fal.ai REST queue API (Veo 3 / Kling)."""
-    endpoint = "https://queue.fal.run/fal-ai/veo3/fast"
-    payload = json.dumps({"prompt": prompt, "aspect_ratio": "16:9", "duration": "8s"}).encode("utf-8")
+FAL_AI_MODELS: dict[str, dict[str, str]] = {
+    "veo3/fast": {
+        "t2v": "https://queue.fal.run/fal-ai/veo3/fast",
+        "i2v": "https://queue.fal.run/fal-ai/veo3/fast/image-to-video",
+        "duration": "6s",
+    },
+    "kling-video": {
+        "t2v": "https://queue.fal.run/fal-ai/kling-video/v2/master/text-to-video",
+        "i2v": "https://queue.fal.run/fal-ai/kling-video/v2/master/image-to-video",
+        "duration": "5",
+    },
+    "hailuo": {
+        "t2v": "https://queue.fal.run/fal-ai/minimax/hailuo-02/standard/text-to-video",
+        "i2v": "https://queue.fal.run/fal-ai/minimax/hailuo-02/standard/image-to-video",
+        "duration": "6",
+    },
+}
+
+
+def _resolve_fal_model_key(model: Optional[str]) -> str:
+    raw = (model or "veo3/fast").strip().lower()
+    if "kling" in raw:
+        return "kling-video"
+    if "hailuo" in raw or "minimax" in raw:
+        return "hailuo"
+    return "veo3/fast"
+
+
+def _local_image_to_data_uri(image_path: str) -> str:
+    import base64
+    import mimetypes
+
+    mime = mimetypes.guess_type(image_path)[0] or "image/png"
+    with open(image_path, "rb") as f:
+        b64 = base64.b64encode(f.read()).decode("ascii")
+    return f"data:{mime};base64,{b64}"
+
+
+def _render_fal_ai_clip(
+    prompt: str,
+    out_mp4: str,
+    fal_key: str,
+    aspect_ratio: str = "16:9",
+    model: str = "veo3/fast",
+    image_url: str = "",
+    start_image_path: str = "",
+) -> dict:
+    """Generate a 16:9 or 9:16 T2V/I2V scene clip via fal.ai REST queue API (Veo 3 / Kling / Hailuo)."""
+    ar = "9:16" if (aspect_ratio or "").strip() == "9:16" else "16:9"
+    mkey = _resolve_fal_model_key(model)
+    cfg = FAL_AI_MODELS[mkey]
+
+    resolved_img_url = (image_url or "").strip()
+    if not resolved_img_url and start_image_path and os.path.exists(start_image_path):
+        resolved_img_url = _local_image_to_data_uri(start_image_path)
+
+    is_i2v = bool(resolved_img_url)
+    endpoint = cfg["i2v"] if is_i2v else cfg["t2v"]
+    body: dict = {
+        "prompt": prompt,
+        "aspect_ratio": ar,
+        "duration": cfg["duration"],
+    }
+    if is_i2v:
+        body["image_url"] = resolved_img_url
+
+    payload = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(
         endpoint,
         data=payload,
@@ -203,6 +266,7 @@ def _render_fal_ai_clip(prompt: str, out_mp4: str, fal_key: str) -> None:
         raise RuntimeError(f"Unexpected fal.ai response: {queued}")
 
     for _ in range(90):
+        raise_if_cancelled()
         time.sleep(3)
         s_req = urllib.request.Request(status_url, headers={"Authorization": f"Key {fal_key}"})
         with urllib.request.urlopen(s_req, timeout=20) as sr:
@@ -221,6 +285,7 @@ def _render_fal_ai_clip(prompt: str, out_mp4: str, fal_key: str) -> None:
     if not video_url:
         raise RuntimeError(f"fal.ai missing video URL: {res_data}")
     urllib.request.urlretrieve(video_url, out_mp4)
+    return {"model": mkey, "aspect_ratio": ar, "mode": "i2v" if is_i2v else "t2v", "endpoint": endpoint}
 
 
 def _render_gemini_veo_clip(prompt: str, out_mp4: str, gemini_key: str, vertex_project_id: str = "") -> None:
@@ -330,8 +395,8 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
             raise HTTPException(499, "Scene generation stopped by user.")
 
 
-def _build_wan22_scene_prompt(sc: dict, topic: str) -> str:
-    """Build a visual diffusion prompt suitable for Wan 2.2 (avoiding static slide boilerplate)."""
+def _build_wan22_scene_prompt(sc: dict, topic: str, character_bible: Optional[dict] = None) -> str:
+    """Build a visual diffusion prompt suitable for Wan 2.2 (embedding locked character traits when present)."""
     raw_vp = str(sc.get("visual_prompt") or "").strip()
     narration = str(sc.get("narration") or "").strip()
     title = str(sc.get("scene_title") or "").strip()
@@ -339,21 +404,40 @@ def _build_wan22_scene_prompt(sc: dict, topic: str) -> str:
     is_slide_boilerplate = any(
         tok in low for tok in ("obsidian", "frosted-glass", "frosted glass", "2d vector", "archetype", "glass card", "pill flow")
     )
+    bible_prefix = ""
+    if character_bible and isinstance(character_bible, dict):
+        parts = [
+            character_bible.get("character_look"),
+            character_bible.get("outfit"),
+            character_bible.get("art_style"),
+            character_bible.get("lighting"),
+        ]
+        clean_parts = [str(p).strip() for p in parts if p]
+        if clean_parts:
+            bible_prefix = "Consistent character & style: " + "; ".join(clean_parts) + ". "
+
     if raw_vp and not is_slide_boilerplate:
+        if bible_prefix and "consistent character" not in low:
+            return f"{bible_prefix}{raw_vp}"
         return raw_vp
     core = narration or title or topic
     return (
-        f"Vibrant animated cinematic scene with smooth camera motion and expressive lighting: "
+        f"{bible_prefix}Vibrant animated cinematic scene with smooth camera motion and expressive lighting: "
         f"{topic}. {core[:220]}. High detail, fluid motion, rich atmosphere, clean frame without text overlays."
     )
 
 
 def _compute_scene_durations(plan: dict, adir: str) -> list[float]:
+    is_reel_mode = (plan.get("story_mode") or "").strip().lower() == "animated_reel"
+    audio_mode = (plan.get("audio_mode") or "narration").strip().lower()
     scene_durs = []
     for idx, sc in enumerate(plan.get("scenes") or []):
         seg_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
-        if os.path.exists(seg_mp3):
+        if audio_mode == "narration" and os.path.exists(seg_mp3):
             scene_durs.append(max(2.0, round(ffprobe_duration(seg_mp3) + 0.8, 2)))
+        elif is_reel_mode or sc.get("duration_sec"):
+            d_val = float(sc.get("duration_sec") or 5.0)
+            scene_durs.append(max(2.0, min(12.0, round(d_val, 2))))
         else:
             words = len(str(sc.get("narration") or "").split())
             scene_durs.append(max(6.0, round(words / 2.3 + 1.0, 1)))
@@ -380,6 +464,9 @@ def _render_single_scene_clip(
     slug: str,
     cdir: str,
     scene_durs: list[float],
+    fal_model: str = "veo3/fast",
+    image_url: str = "",
+    start_image_path: str = "",
 ) -> str:
     """Render one scene clip (0-based idx) using the selected engine and return engine_used."""
     sc = plan["scenes"][idx]
@@ -390,8 +477,25 @@ def _render_single_scene_clip(
 
     engine_used = mode
     topic = plan.get("topic", slug)
+    char_bible = plan.get("character_bible") if isinstance(plan.get("character_bible"), dict) else None
+    ref_img = (
+        (start_image_path or "").strip()
+        or str(sc.get("start_image_path") or "").strip()
+        or str(plan.get("reference_image_path") or "").strip()
+    )
+    resolved_img_url = (image_url or "").strip() or str(sc.get("image_url") or "").strip() or str(plan.get("reference_image_url") or "").strip()
+
     if mode == "fal_ai":
-        _render_fal_ai_clip(sc.get("visual_prompt") or topic, out_mp4, keys["fal_api_key"])
+        use_fal_model = fal_model or str(plan.get("fal_model") or "veo3/fast")
+        _render_fal_ai_clip(
+            _build_wan22_scene_prompt(sc, topic, char_bible),
+            out_mp4,
+            keys["fal_api_key"],
+            aspect_ratio=ar,
+            model=use_fal_model,
+            image_url=resolved_img_url,
+            start_image_path=ref_img,
+        )
     elif mode == "gemini_veo":
         _render_gemini_veo_clip(
             sc.get("visual_prompt") or topic,
@@ -405,11 +509,21 @@ def _render_single_scene_clip(
         _render_stock_bay_clip(sc.get("scene_title") or topic, out_mp4, keys["stock_api_key"], scene_idx=idx)
     elif mode == "comfyui_wan22":
         render_wan22_clip(
-            prompt=_build_wan22_scene_prompt(sc, topic),
+            prompt=_build_wan22_scene_prompt(sc, topic, char_bible),
             out_mp4=out_mp4,
             aspect_ratio=ar,
             dur_s=dur,
+            start_image_path=ref_img or None,
         )
+        # Lock Scene 1 character keyframe for I2V across Shots 2..N in multi-shot projects
+        pdir = os.path.dirname(cdir)
+        auto_ref = os.path.join(pdir, "character_ref.png")
+        if idx == 0 and not ref_img and os.path.exists(out_mp4):
+            try:
+                extract_reference_frame(out_mp4, auto_ref, offset_sec=0.35)
+                plan["reference_image_path"] = auto_ref
+            except Exception:
+                pass
     elif mode in ("hyperframes", "revideo"):
         scene_payload = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=idx, durations=scene_durs, fps=30)
         render_with_engine(mode, scene_payload, out_mp4, aspect_ratio=ar, fps=30)
@@ -550,7 +664,12 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
         else:
             emit_step_log(f"Rendering clip {idx + 1}/{total_scenes} ({sc['clip']} • {dur}s) via {mode}...")
             try:
-                engine_used = _render_single_scene_clip(plan, idx, mode, ar, keys, req.slug, cdir, scene_durs)
+                engine_used = _render_single_scene_clip(
+                    plan, idx, mode, ar, keys, req.slug, cdir, scene_durs,
+                    fal_model=getattr(req, "fal_model", "veo3/fast"),
+                    image_url=getattr(req, "image_url", None) or "",
+                    start_image_path=getattr(req, "start_image_path", None) or "",
+                )
             except Exception as exc:
                 raise HTTPException(status_code=502, detail=str(exc))
             sc["clips_engine"] = engine_used
@@ -676,7 +795,12 @@ def _run_module4_generate_scene(req: GenerateSingleSceneReq, x_user_token: Optio
     out_mp4 = os.path.join(cdir, sc["clip"])
     emit_step_log(f"Rendering Scene {idx + 1}/{len(scenes)} ({sc['clip']} • {scene_durs[idx]}s) via {mode}...")
     try:
-        engine_used = _render_single_scene_clip(plan, idx, mode, ar, keys, req.slug, cdir, scene_durs)
+        engine_used = _render_single_scene_clip(
+            plan, idx, mode, ar, keys, req.slug, cdir, scene_durs,
+            fal_model=getattr(req, "fal_model", "veo3/fast"),
+            image_url=getattr(req, "image_url", None) or "",
+            start_image_path=getattr(req, "start_image_path", None) or "",
+        )
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc))
 
@@ -805,3 +929,37 @@ async def module4_upload(slug: str = Form(...), files: List[UploadFile] = File(.
         last_action="clips_uploaded",
     )
     return res
+
+
+@router.post("/api/module4/upload_reference_image")
+async def module4_upload_reference_image(
+    slug: str = Form(...),
+    file: UploadFile = File(...),
+    x_user_token: Optional[str] = Header(default="default"),
+):
+    """Upload a character keyframe still for Wan 2.2 / fal.ai Image-to-Video character consistency."""
+    pdir = os.path.join(PROJECTS_DIR, slug)
+    os.makedirs(pdir, exist_ok=True)
+    ext = os.path.splitext(file.filename or "character_ref.png")[1].lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".webp"):
+        ext = ".png"
+    dest = os.path.join(pdir, f"character_ref{ext}")
+    with open(dest, "wb") as out:
+        shutil.copyfileobj(file.file, out)
+    plan_p = os.path.join(pdir, "plan.json")
+    if os.path.exists(plan_p):
+        try:
+            with open(plan_p) as pf:
+                pl = json.load(pf)
+            pl["reference_image_path"] = dest
+            pl["reference_image_url"] = f"/projects/{slug}/character_ref{ext}"
+            with open(plan_p, "w") as pf:
+                json.dump(pl, pf, indent=2)
+        except Exception:
+            pass
+    return {
+        "ok": True,
+        "slug": slug,
+        "reference_image_path": dest,
+        "reference_image_url": f"/projects/{slug}/character_ref{ext}",
+    }

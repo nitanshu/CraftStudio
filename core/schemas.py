@@ -21,6 +21,8 @@ class ScriptReq(BaseModel):
     source_url: str = ""
     source_notes: str = ""
     template_id: Optional[str] = None
+    story_mode: Optional[str] = None  # auto | tech | kids_learning | animated_reel
+    character_bible: Optional[dict] = None
 
 
 class UrlIngestReq(BaseModel):
@@ -29,10 +31,13 @@ class UrlIngestReq(BaseModel):
 
 class GenerateVisualsReq(BaseModel):
     slug: str
-    renderEngine: Optional[str] = None  # canonical: hyperframes | revideo
+    renderEngine: Optional[str] = None  # canonical: hyperframes | revideo | comfyui_wan22
     aspectRatio: str = "16:9"  # 16:9 | 9:16
     mode: str = "hyperframes"  # hyperframes, revideo, comfyui_wan22, pixabay, stock_bay, gemini_veo, fal_ai, inhouse_animated
     skip_existing: bool = False
+    fal_model: str = "veo3/fast"  # veo3/fast | kling-video | hailuo
+    image_url: Optional[str] = None
+    start_image_path: Optional[str] = None
 
 
 class GenerateSingleSceneReq(BaseModel):
@@ -44,6 +49,9 @@ class GenerateSingleSceneReq(BaseModel):
     voice: str = "en-US-AndrewNeural"
     ensure_voiceover: bool = True
     prompt_override: Optional[str] = None
+    fal_model: str = "veo3/fast"
+    image_url: Optional[str] = None
+    start_image_path: Optional[str] = None
 
 
 class SettingsReq(BaseModel):
@@ -88,8 +96,9 @@ class VoiceReq(BaseModel):
 
 class RenderReq(BaseModel):
     slug: str
-    renderEngine: Optional[str] = None  # optional override: hyperframes | revideo
+    renderEngine: Optional[str] = None  # optional override: hyperframes | revideo | comfyui_wan22 | fal_ai
     aspectRatio: Optional[str] = None  # single-mode: "16:9" (default) | "9:16" | "both"
+    audio_mode: Optional[str] = None  # narration | music_only | native_audio
     master_audio: bool = True
     use_bgm: bool = True
     bgm_volume: float = 0.14

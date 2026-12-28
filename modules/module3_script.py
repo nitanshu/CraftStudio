@@ -556,6 +556,76 @@ def _obsidian_blueprint_fallback(topic: str, context: str, mins: int) -> dict:
     }
 
 
+def _is_animated_reel_topic(topic: str, context: str = "") -> bool:
+    blob = f"{topic} {context}".lower()
+    reel_terms = (
+        "animated reel", "3d pixar", "pixar style", "2d cartoon", "cartoon story",
+        "anime reel", "anime short", "character animation", "baby riding",
+        "storybook animation", "cute character", "hindi kahani", "animated story",
+    )
+    return any(t in blob for t in reel_terms)
+
+
+def _animated_reel_fallback(topic: str, context: str, mins: int, char_bible_override: Optional[dict] = None) -> dict:
+    """Build a Character & Art-Style Bible + 4-6 short 5-second motion shot prompts for animated Reels."""
+    subj = _subject_from_topic(topic)
+    bible = dict(char_bible_override or {})
+    if not bible:
+        bible = {
+            "character_name": subj[:32],
+            "character_look": f"Expressive charming protagonist for '{subj}', large warm eyes, smooth stylized proportions",
+            "outfit": "Cozy signature storybook outfit with bright warm accent scarf and clean silhouette",
+            "art_style": "3D Pixar-inspired storybook animation blended with soft painterly 2D textures",
+            "colors": "Warm golden sunlight, emerald meadow greens, cozy amber and sky-blue accents",
+            "lighting": "Soft cinematic rim light with volumetric morning sunbeams",
+            "camera_moves": "Gentle dolly-in, smooth lateral tracking pan, expressive close-up reaction",
+            "shot_pacing": "5-second energetic visual beats cut cleanly to upbeat music",
+        }
+
+    locked_style = (
+        f"Character: {bible.get('character_look') or subj}. "
+        f"Outfit: {bible.get('outfit') or 'consistent signature outfit'}. "
+        f"Art Style: {bible.get('art_style') or '3D Pixar / stylized 2D animation'}. "
+        f"Lighting & Colors: {bible.get('lighting') or 'warm rim light'}, {bible.get('colors') or 'vibrant storybook palette'}."
+    )
+    n_shots = 5 if mins <= 1 else 6
+    beats = [
+        ("OPENING HOOK", "Wide establishing shot with smooth dolly-in introducing the main character bursting with curiosity in a glowing scenic environment.", f"Meet {subj}—the adventure begins right now."),
+        ("FIRST MOTION", "Medium tracking shot following playful movement, expressive hair and cloth motion, bright cheerful gaze toward the horizon.", "One small step turns into an unforgettable journey."),
+        ("PLAYFUL ACTION", "Dynamic side-angle follow camera capturing joyful motion and playful interaction with props and scenery in golden light.", "Watch how fast the magic starts unfolding."),
+        ("EMOTIONAL CLOSE-UP", "Tight close-up framing sparkling eyes, warm joyful smile, subtle bokeh sparkles floating gently in soft rim lighting.", "Every tiny moment shines with storybook wonder."),
+        ("MAGIC CLIMAX", "Low-angle sweeping camera rise as magical highlights swirl around the character in triumphant upward motion.", "Together, nothing feels too big to conquer."),
+        ("DISTRIBUTED CRAFT", "Gentle pull-back hero pose waving cheerfully under warm sunset glow, clean uncluttered bottom space for channel CTA.", "Subscribe to Distributed Craft for more animated stories."),
+    ]
+    scenes = []
+    for i in range(n_shots):
+        title, motion, vo = beats[i % len(beats)]
+        scenes.append({
+            "id": i + 1,
+            "clip": f"{i + 1}.mp4",
+            "scene_title": title,
+            "duration_sec": 5.0,
+            "key_points": [bible.get("character_name", subj)[:24], f"Shot {i + 1} (5s)"],
+            "narration": vo,
+            "visual_prompt": (
+                f"5-second animated motion shot ({i + 1}/{n_shots}): {motion} "
+                f"Maintain exact locked character continuity — {locked_style} No messy text or watermarks."
+            ),
+        })
+    return {
+        "story_mode": "animated_reel",
+        "audio_mode": "music_only",
+        "character_bible": bible,
+        "header_title": subj.upper()[:24],
+        "header_badge": f"ANIMATED REEL • {n_shots}×5S",
+        "youtube_title": f"{topic} — Animated Short Story",
+        "youtube_description": f"Stylized animated story reel for {topic}.\n\n#Animation #Shorts #DistributedCraft",
+        "youtube_tags": f"{topic.lower()}, animated reel, character animation, 3d animation, distributed craft",
+        "instagram_caption": f"{topic} — animated character reel ✨ Follow @distributedcraft!",
+        "scenes": scenes,
+    }
+
+
 def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
     raise_if_cancelled()
     from modules.module_templates import DEFAULT_GO_TO_TEMPLATE_ID, get_default_template_id
@@ -566,12 +636,25 @@ def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
 
     mins = max(1, min(10, req.target_minutes))
     raw_tpl = (req.template_id or "").strip()
-    is_kids_mode = raw_tpl == "kids_learning_math_abc" or (
-        not raw_tpl and _is_kids_learning_topic(req.topic, req.context)
+    req_story_mode = (req.story_mode or "").strip().lower()
+    is_animated_reel = (
+        req_story_mode == "animated_reel"
+        or raw_tpl == "animated_character_reel"
+        or (not req_story_mode and not raw_tpl and _is_animated_reel_topic(req.topic, req.context))
     )
-    active_tpl_id = "kids_learning_math_abc" if is_kids_mode else (raw_tpl or get_default_template_id())
-    use_blueprint = (active_tpl_id == DEFAULT_GO_TO_TEMPLATE_ID) and (req.template_id is not None or mins >= 2)
-    est_scenes = 6 if is_kids_mode else (8 if use_blueprint else max(5, mins * 6))
+    is_kids_mode = (not is_animated_reel) and (
+        req_story_mode == "kids_learning"
+        or raw_tpl == "kids_learning_math_abc"
+        or (not req_story_mode and not raw_tpl and _is_kids_learning_topic(req.topic, req.context))
+    )
+    active_story_mode = "animated_reel" if is_animated_reel else ("kids_learning" if is_kids_mode else "tech")
+    active_tpl_id = (
+        "animated_character_reel"
+        if is_animated_reel
+        else ("kids_learning_math_abc" if is_kids_mode else (raw_tpl or get_default_template_id()))
+    )
+    use_blueprint = (not is_animated_reel) and (not is_kids_mode) and (active_tpl_id == DEFAULT_GO_TO_TEMPLATE_ID) and (req.template_id is not None or mins >= 2)
+    est_scenes = 5 if is_animated_reel else (6 if is_kids_mode else (8 if use_blueprint else max(5, mins * 6)))
 
     grounded_notes = (req.source_notes or "").strip()
     if not grounded_notes and (req.source_url or "").strip():
@@ -581,9 +664,19 @@ def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
             grounded_notes = ""
 
     source_block = f"\n\nGrounded Source Material (use exact facts, components, and numbers from this):\n{grounded_notes[:3000]}\n" if grounded_notes else ""
+    bible_hint = f"\nCharacter Bible Seed: {json.dumps(req.character_bible)}\n" if req.character_bible else ""
 
     blueprint_instructions = ""
-    if is_kids_mode:
+    if is_animated_reel:
+        blueprint_instructions = f"""
+Follow the Animated Character Reel ("animated_reel") format strictly — NO ByteByteGo tech diagrams or obsidian boxes!
+{bible_hint}
+- Output a locked top-level "character_bible" object containing: character_name, character_look, outfit, art_style, colors, lighting, camera_moves, shot_pacing, consistent_keyframe_prompt.
+- Output 4 to 6 short 5-second visual shots ("duration_sec": 5.0 each).
+- Each shot's "visual_prompt" MUST describe dynamic physical action, camera motion, lighting, and repeat the exact locked character appearance and outfit so Image-to-Video models preserve consistency.
+- Keep "narration" very brief (optional 5-12 word caption/VO cue) suitable for music-driven animated Reels.
+"""
+    elif is_kids_mode:
         blueprint_instructions = """
 Follow the 6-Slide Interactive Kids Learning Studio format:
 - Use cheerful, crystal-clear child-friendly narration (14-24 words per slide).
@@ -607,18 +700,16 @@ Follow the 8-Slide Obsidian Glass Tech Blueprint strictly:
 - Slide 8: "DISTRIBUTED CRAFT" | archetype "outro_summary" | narration ends with "Subscribe to Distributed Craft for more backend deep dives."
 """
 
-    prompt = f"""Create a production-grade visual explainer script for "{req.topic}" (context: "{req.context}", focus angle: "{req.gap_angle}").{source_block}
-Target length: {mins} minute(s) = EXACTLY {est_scenes} scenes (beats) optimized for clean 2D obsidian frosted-glass HyperFrames animation.
+    prompt = f"""Create a production-grade {'animated character reel' if is_animated_reel else 'visual explainer'} script for "{req.topic}" (context: "{req.context}", focus angle: "{req.gap_angle}").{source_block}
+Target length: {mins} minute(s) = EXACTLY {est_scenes} scenes (beats).
 {blueprint_instructions}
-Each scene's narration MUST be 18-28 spoken words at natural +0% pace with concrete technical depth.
-Each scene MUST pick a fitting visual archetype from:
-intro_hero | cluster_hub | roadmap | concept_pill_flow | stacked_anatomy | partition_grid | offset_timeline | comparison_split | outro_summary
-(Every scene_title MUST be unique and UPPERCASE. Never put truncated VO sentences, 'Stage N', 'CURSOR', 'PAYLOAD', or duplicate labels in key_points/nodes — keep all card/node labels strictly 3-5 words.)
+{"Each scene MUST specify duration_sec: 5.0 and a rich 5s motion prompt locked to character_bible." if is_animated_reel else "Each scene narration MUST be 18-28 spoken words at natural +0% pace with concrete depth. Pick a fitting archetype from: intro_hero | cluster_hub | roadmap | concept_pill_flow | stacked_anatomy | partition_grid | offset_timeline | comparison_split | outro_summary. Every scene_title MUST be unique and UPPERCASE, keeping card/node labels strictly 3-5 words."}
 
 Return strict JSON:
 {{
   "header_title": "SHORT UPPERCASE HEADER",
   "header_badge": "SHORT PILL",
+  {"\"character_bible\": {\"character_name\": \"...\", \"character_look\": \"...\", \"outfit\": \"...\", \"art_style\": \"...\", \"colors\": \"...\", \"lighting\": \"...\", \"camera_moves\": \"...\", \"shot_pacing\": \"5s energetic beats\"}," if is_animated_reel else ""}
   "youtube_title": "Compelling YouTube title",
   "youtube_description": "Hook + bullets + hashtags",
   "youtube_tags": "comma, separated, tags",
@@ -627,18 +718,16 @@ Return strict JSON:
     {{
       "id": 1,
       "clip": "1.mp4",
-      "scene_title": "WHAT IS EXAMPLE?",
-      "archetype": "comparison_split",
-      "key_points": ["Legacy Path (Slow)", "Modern Path (Fast)"],
-      "nodes": [{{"id": "n1", "label": "Legacy Path (Slow)", "sublabel": "DISK SCAN"}}, {{"id": "n2", "label": "Modern Path (Fast)", "sublabel": "INDEXED"}}],
-      "callout": "",
-      "narration": "18-28 words of concrete technical spoken narration.",
-      "visual_prompt": "Clean obsidian frosted-glass 2D vector layout."
+      "scene_title": "OPENING HOOK",
+      "duration_sec": {5.0 if is_animated_reel else 10.0},
+      "key_points": ["Character", "Shot 1"],
+      "narration": "Crisp narration or beat caption.",
+      "visual_prompt": "Detailed visual motion/diagram prompt."
     }}
   ]
 }}"""
     from core.db import emit_step_log
-    emit_step_log(f"Prepared {est_scenes}-scene prompt structure for '{req.topic}' (template: {active_tpl_id}) — searching/generating content...")
+    emit_step_log(f"Prepared {est_scenes}-scene prompt structure for '{req.topic}' (mode: {active_story_mode}, template: {active_tpl_id}) — searching/generating content...")
     plan = None
     raw = call_llm(prompt, json_mode=True, token=x_user_token)
     if raw:
@@ -649,7 +738,10 @@ Return strict JSON:
             plan = None
 
     if not plan or "scenes" not in plan:
-        if is_kids_mode:
+        if is_animated_reel:
+            emit_step_log("Using verified Animated Character Reel storyboard + Character & Art-Style Bible")
+            plan = _animated_reel_fallback(req.topic, req.context, mins, char_bible_override=req.character_bible)
+        elif is_kids_mode:
             emit_step_log("Using verified 6-Slide Kids Learning Studio storyboard")
             plan = _kids_learning_fallback(req.topic, req.context, mins)
         elif use_blueprint:
@@ -727,19 +819,29 @@ Return strict JSON:
     if plan["scenes"]:
         last_sc = plan["scenes"][-1]
         narr = str(last_sc.get("narration") or "").strip()
-        if "subscribe to distributed craft" not in narr.lower():
-            narr_clean = re.sub(r"\s*(?:stay tuned[^.!]*|subscribe[^.!]*)[.!🚀]*$", "", narr, flags=re.IGNORECASE).rstrip(" .!🚀")
-            cta_tail = (
-                "Subscribe to Distributed Craft for more fun kids study videos."
-                if is_kids_mode
-                else "Subscribe to Distributed Craft for more backend deep dives."
-            )
-            last_sc["narration"] = (narr_clean + ". " + cta_tail).lstrip(". ")
-        last_sc["archetype"] = "outro_summary"
-        last_sc["scene_title"] = "DISTRIBUTED CRAFT"
+        if is_animated_reel:
+            for sc in plan["scenes"]:
+                sc.setdefault("duration_sec", 5.0)
+        else:
+            if "subscribe to distributed craft" not in narr.lower():
+                narr_clean = re.sub(r"\s*(?:stay tuned[^.!]*|subscribe[^.!]*)[.!🚀]*$", "", narr, flags=re.IGNORECASE).rstrip(" .!🚀")
+                cta_tail = (
+                    "Subscribe to Distributed Craft for more fun kids study videos."
+                    if is_kids_mode
+                    else "Subscribe to Distributed Craft for more backend deep dives."
+                )
+                last_sc["narration"] = (narr_clean + ". " + cta_tail).lstrip(". ")
+            last_sc["archetype"] = "outro_summary"
+            last_sc["scene_title"] = "DISTRIBUTED CRAFT"
 
+    plan["story_mode"] = active_story_mode
     plan["template_id"] = active_tpl_id
-    plan["visual_style"] = "kids_learning_2d" if is_kids_mode else (plan.get("visual_style") or "obsidian_2d_glass")
+    if is_animated_reel:
+        plan["character_bible"] = dict(req.character_bible or plan.get("character_bible") or {})
+        plan["audio_mode"] = plan.get("audio_mode") or "music_only"
+        plan["visual_style"] = "animated_character_reel"
+    else:
+        plan["visual_style"] = "kids_learning_2d" if is_kids_mode else (plan.get("visual_style") or "obsidian_2d_glass")
     plan["brand_watermark"] = ""
     plan["ambient_sfx"] = True
     plan["reveal_sfx"] = True
