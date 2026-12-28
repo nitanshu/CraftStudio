@@ -63,7 +63,7 @@ class TestChannelProjects(unittest.TestCase):
             self.assertEqual(slugs_ordered, ["ep_two_kafka", "ep_one_redis"])
 
             # 5. Synthesizing a script with channel_project_id auto-links it into that series
-            with patch("modules.module3_script.call_llm", return_value=None):
+            with patch("scripts_and_prompts.script_generator.call_llm", return_value=None):
                 rs = client.post("/api/module3/script", headers=h, json={
                     "context": "System Design",
                     "topic": "Episode 3 Consistent Hashing",

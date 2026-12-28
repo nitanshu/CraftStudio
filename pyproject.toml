@@ -1,0 +1,26 @@
+[project]
+name = "craftstudio"
+version = "2.3.0"
+description = "CraftStudio — Modular AI Video Production Studio"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-q --tb=short"
+markers = [
+  "e2e: real headless Chrome Capybara-style browser E2E tests (Playwright)",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+exclude = [
+  "projects",
+  "simple_videos",
+  "output",
+  "engines/hyperframes/node_modules",
+  "engines/revideo/node_modules",
+  "engines/explainroo/vendor",
+  "static",
+]

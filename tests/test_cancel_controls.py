@@ -43,7 +43,7 @@ class TestCancelControls(unittest.TestCase):
                 time.sleep(0.05)
             raise AssertionError("Expected cancellation")
 
-        with patch("modules.module_jobs.module3_script", side_effect=_blocking_script):
+        with patch("pipeline.automation_runner.module3_script", side_effect=_blocking_script):
             r_job = client.post("/api/jobs/automate", headers=h, json={"topic": "Cancel Test Pipeline", "platform": "youtube"})
             self.assertEqual(r_job.status_code, 200, r_job.text)
             jid = r_job.json()["job"]["id"]
@@ -63,7 +63,7 @@ class TestCancelControls(unittest.TestCase):
                 time.sleep(0.05)
             return {}
 
-        with patch("modules.module_simple_video.generate_explainroo_video", side_effect=_blocking_explainroo):
+        with patch("instant_video.service.generate_explainroo_video", side_effect=_blocking_explainroo):
             r_s = client.post("/api/simple-video/start", headers=h, json={"topic": "Cancel Test Simple"})
             self.assertEqual(r_s.status_code, 200, r_s.text)
             rid = r_s.json()["run_id"]

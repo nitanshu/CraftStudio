@@ -1,4 +1,4 @@
-"""CraftStudio — Modular 8-Agent Python Content Studio (Free-First Edition)."""
+"""CraftStudio — Modular Domain-Driven Python Content Studio (Free-First Edition)."""
 import os
 
 from fastapi import FastAPI
@@ -9,32 +9,30 @@ from fastapi.staticfiles import StaticFiles
 from core.cancel_registry import router as cancel_router
 from core.config import BASE_DIR, EDGE_TTS, LOGO_CIRC, PROJECTS_DIR, SIMPLE_VIDEOS_DIR, STANDARD_REF, STATIC_DIR, YT_DLP
 from core.db import init_db
-from modules import (
-    auth_activities,
-    module1_trends,
-    module2_gaps,
-    module3_script,
-    module4_visuals,
-    module5_voiceover,
-    module6_render,
-    module7_qa,
-    module8_package,
-    module_analyzer,
-    module_jobs,
-    module_packaging_ai,
-    module_projects,
-    module_retention,
-    module_simple_video,
-    module_social,
-    module_templates,
-    module_thumbnail,
-    module_tools,
-    settings,
-)
+from critic_and_fixer.routes import router as critic_and_fixer_router
+from dashboard.auth_and_vault import router as auth_and_vault_router
+from dashboard.channel_projects import router as channel_projects_router
+from instant_video.service import router as instant_video_router
+from packaging_and_publish.export_packager import router as export_packager_router
+from packaging_and_publish.seo_and_title import router as seo_and_title_router
+from packaging_and_publish.social_oauth import router as social_oauth_router
+from packaging_and_publish.thumbnail_generator import router as thumbnail_router
+from pipeline.automation_runner import router as automation_runner_router
+from research_and_gaps.content_gaps import router as content_gaps_router
+from research_and_gaps.trends_research import router as trends_research_router
+from scripts_and_prompts.retention_checker import router as retention_checker_router
+from scripts_and_prompts.script_generator import router as script_generator_router
+from settings.routes import router as settings_router
+from templates_library.templates import router as templates_router
+from tools.routes import router as tools_router
+from video_analyzer.analyzer import router as video_analyzer_router
+from visual_engines.scene_visuals import router as scene_visuals_router
+from visual_engines.video_renderer import router as video_renderer_router
+from voiceover.tts_sync import router as tts_sync_router
 
 init_db()
 
-app = FastAPI(title="CraftStudio — AI Video Production Studio", version="2.2.0")
+app = FastAPI(title="CraftStudio — AI Video Production Studio", version="2.3.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.mount("/projects", StaticFiles(directory=PROJECTS_DIR), name="projects")
@@ -43,30 +41,30 @@ _OUTPUTS_DIR = os.path.join(BASE_DIR, "output")
 os.makedirs(_OUTPUTS_DIR, exist_ok=True)
 app.mount("/outputs", StaticFiles(directory=_OUTPUTS_DIR), name="outputs")
 
-for mod in (
-    auth_activities,
-    settings,
-    module_retention,
-    module1_trends,
-    module2_gaps,
-    module3_script,
-    module4_visuals,
-    module5_voiceover,
-    module6_render,
-    module7_qa,
-    module8_package,
-    module_analyzer,
-    module_jobs,
-    module_packaging_ai,
-    module_projects,
-    module_simple_video,
-    module_social,
-    module_templates,
-    module_thumbnail,
-    module_tools,
+for domain_router in (
+    auth_and_vault_router,
+    settings_router,
+    retention_checker_router,
+    trends_research_router,
+    content_gaps_router,
+    script_generator_router,
+    scene_visuals_router,
+    tts_sync_router,
+    video_renderer_router,
+    critic_and_fixer_router,
+    export_packager_router,
+    video_analyzer_router,
+    automation_runner_router,
+    seo_and_title_router,
+    channel_projects_router,
+    instant_video_router,
+    social_oauth_router,
+    templates_router,
+    thumbnail_router,
+    tools_router,
+    cancel_router,
 ):
-    app.include_router(mod.router)
-app.include_router(cancel_router)
+    app.include_router(domain_router)
 
 
 @app.get("/", response_class=HTMLResponse)

@@ -57,7 +57,7 @@ class TestVideoTemplates(unittest.TestCase):
 
     def test_discard_preset_template_and_restore(self):
         import json
-        from modules.module_templates import DISCARDED_SLUGS_FILE
+        from templates_library.templates import DISCARDED_SLUGS_FILE
 
         prev_discarded = open(DISCARDED_SLUGS_FILE).read() if os.path.exists(DISCARDED_SLUGS_FILE) else None
         try:
@@ -88,8 +88,8 @@ class TestVideoTemplates(unittest.TestCase):
             "_detectTemplateEngine",
             "_extractTemplateTopic",
             "YouTube Live",
-            "Discard / Delete template",
-            "Discard / Delete used template",
+            "Use in Studio Pro",
+            "Set Default",
             "data-cat=",
         ):
             self.assertIn(marker, html)
@@ -117,7 +117,7 @@ class TestVideoTemplates(unittest.TestCase):
         from core.config import PROJECTS_DIR
         from engines.scene_schema import plan_to_engine_scene, validate_scene_payload
 
-        with patch("modules.module3_script.call_llm", return_value=None), patch("modules.module_templates.get_default_template_id", return_value="obsidian_technical_blueprint"):
+        with patch("scripts_and_prompts.script_generator.call_llm", return_value=None), patch("templates_library.templates.get_default_template_id", return_value="obsidian_technical_blueprint"):
             r = client.post("/api/module3/script", headers={"X-User-Token": "tpl_db_tok"}, json={
                 "context": "Databases",
                 "topic": "What is Database",

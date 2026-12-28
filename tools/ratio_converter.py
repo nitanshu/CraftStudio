@@ -1,0 +1,99 @@
+"""Aspect Ratio Converter tool: 9:16 / 16:9 / 1:1 re-framing into /projects/ratio_converter/."""
+import os
+import subprocess
+import uuid
+from pathlib import Path
+from typing import Optional
+
+from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
+
+from core.config import PROJECTS_DIR, ffprobe_duration
+from core.db import log_activity, upsert_project_state
+from core.media_accel import detect_video_encoder
+from tools.auto_captioner import save_upload_temp
+
+router = APIRouter(tags=["tools"])
+
+RATIO_CONVERTER_DIR = os.path.join(PROJECTS_DIR, "ratio_converter")
+os.makedirs(RATIO_CONVERTER_DIR, exist_ok=True)
+
+ASPECT_SPECS = {
+    "9:16": (1080, 1920, "vertical_9x16"),
+    "16:9": (1920, 1080, "horizontal_16x9"),
+    "1:1": (1080, 1080, "square_1x1"),
+}
+
+
+@router.post("/api/tools/convert")
+def tools_ratio_convert(
+    file: UploadFile = File(...),
+    target_ar: str = Form("9:16"),
+    fit_mode: str = Form("blur_bg"),
+    x_user_token: Optional[str] = Header(default="default"),
+):
+    """Convert MP4 cleanly to 9:16 (Reels/Shorts), 16:9 (YouTube), or 1:1 (Square)."""
+    os.makedirs(RATIO_CONVERTER_DIR, exist_ok=True)
+    tmp_in = save_upload_temp(file)
+    w, h, ar_tag = ASPECT_SPECS.get(target_ar, ASPECT_SPECS["9:16"])
+    base_id = uuid.uuid4().hex[:10]
+    out_name = f"{ar_tag}_{base_id}.mp4"
+    out_path = os.path.join(RATIO_CONVERTER_DIR, out_name)
+
+    if fit_mode == "crop_fill":
+        vf = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},format=yuv420p"
+    elif fit_mode == "pad_obsidian":
+        vf = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=#07080c,format=yuv420p"
+    else:
+        fit_mode = "blur_bg"
+        vf = (
+            f"split=2[bg][fg];"
+            f"[bg]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},gblur=sigma=22[b];"
+            f"[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[f];"
+            f"[b][f]overlay=(W-w)/2:(H-h)/2,format=yuv420p"
+        )
+
+    try:
+        enc = detect_video_encoder()
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", tmp_in,
+                "-vf", vf,
+                "-c:v", enc["encoder"], *enc["flags"],
+                "-c:a", "copy", "-movflags", "+faststart",
+                out_path,
+            ],
+            check=True,
+            capture_output=True,
+        )
+        dur = round(ffprobe_duration(out_path), 1)
+        video_url = f"/projects/ratio_converter/{out_name}"
+        log_activity(
+            x_user_token,
+            "tools.ratio_converter",
+            "ratio_convert",
+            topic_or_context=f"{target_ar} ({fit_mode})",
+            slug="ratio_converter",
+            payload={"target_ar": target_ar, "fit_mode": fit_mode, "video_url": video_url},
+        )
+        upsert_project_state(
+            x_user_token,
+            slug=f"convert_{base_id}",
+            title=f"{target_ar} Convert: {file.filename or out_name}",
+            status="working_on",
+            last_module="tools.ratio_converter",
+            last_action="ratio_convert",
+            video_url=video_url,
+            meta={"target_ar": target_ar, "fit_mode": fit_mode},
+        )
+        return {
+            "message": f"Converted cleanly to {target_ar} ({w}x{h}, {fit_mode})",
+            "video_url": video_url,
+            "output_dir": RATIO_CONVERTER_DIR,
+            "target_ar": target_ar,
+            "fit_mode": fit_mode,
+            "duration": dur,
+        }
+    except subprocess.CalledProcessError as exc:
+        raise HTTPException(500, f"FFmpeg ratio conversion failed: {exc.stderr.decode(errors='ignore')[:260]}")
+    finally:
+        Path(tmp_in).unlink(missing_ok=True)
