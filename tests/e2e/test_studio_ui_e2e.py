@@ -386,6 +386,9 @@ def test_smart_advisor_style_picker_and_engine_filters(browser_page):
     assert page.input_value("#threeDTopicInput") == "Problem of State of Hormones"
     assert page.input_value("#threeDAngleInput") == "Maritime strait chokepoint & LNG escalation"
     assert "20% of global LNG" in page.input_value("#view-3dvideos textarea")
+    # Previously rendered 3D videos must remain visible in 3D Studio across tab switches
+    if page.locator("#threeDHistorySection").count() > 0:
+        assert page.locator("#threeDHistoryGrid > div").count() >= 1
 
     page.click('#createHubSubNav button:has-text("Pro Editor")')
     page.wait_for_selector("#topicInput", timeout=5000)

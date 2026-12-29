@@ -546,6 +546,7 @@ def generate_simple_video(req: SimpleGenerateReq, x_user_token: Optional[str] = 
                 aspect_ratio=req.aspectRatio,
                 language=req.language,
                 target_seconds=req.target_seconds,
+                token=x_user_token,
             )
         elif eng != "explainroo":
             res = _run_craft_engine_simple(req, slug=slug, token=x_user_token or "default")
@@ -640,6 +641,7 @@ def _launch_simple_worker(run_id: str, req: SimpleGenerateReq, slug: str, tok: s
                     language=req.language,
                     target_seconds=req.target_seconds,
                     progress_cb=_e3d_prog,
+                    token=tok,
                 )
             elif eng != "explainroo":
                 res = _run_craft_engine_simple(req, slug=slug, token=tok, log_cb=_on_log, start_step=start_step, step_cb=_on_step)
@@ -1005,10 +1007,15 @@ Return STRICT JSON:
 
 
 @router.get("/api/simple-video/history")
-def simple_video_history(x_user_token: Optional[str] = Header(default="default")):
-    acts = get_activities(x_user_token or "default", limit=30, module="module_simple_video")
+def simple_video_history(
+    x_user_token: Optional[str] = Header(default="default"),
+    engine: Optional[str] = None,
+    limit: int = 3,
+):
+    acts = get_activities(x_user_token or "default", limit=50, module="module_simple_video")
     items = []
     seen_urls: set[str] = set()
+    want_engine = (engine or "").strip().lower()
     for a in acts:
         pl = dict(a.get("payload") or {})
         if not pl.get("slug"):
@@ -1018,17 +1025,34 @@ def simple_video_history(x_user_token: Optional[str] = Header(default="default")
             continue
         if not _simple_media_exists(vurl):
             continue
+        if "_explainer3d_" in vurl and not pl.get("engine"):
+            pl["engine"] = "explainer3d"
+        if want_engine and (pl.get("engine") or "explainroo").lower() != want_engine:
+            continue
         seen_urls.add(vurl)
         items.append(_attach_simple_project_files(pl))
 
-    # Surface locally rendered Instant Video MP4s inside simple_videos/* (only non-backup files that exist)
+    # Surface locally rendered Instant Video / Explainer3D MP4s inside simple_videos/* (only non-backup files that exist)
     if os.path.isdir(SIMPLE_VIDEOS_DIR):
+        import json as _json
         for sdir in sorted(os.listdir(SIMPLE_VIDEOS_DIR), reverse=True):
             full_sdir = os.path.join(SIMPLE_VIDEOS_DIR, sdir)
-            if not os.path.isdir(full_sdir):
+            if not os.path.isdir(full_sdir) or sdir.startswith("_"):
                 continue
+            meta_file = os.path.join(full_sdir, "explainer3d_proj", "meta.json")
+            meta_disk: dict = {}
+            if os.path.exists(meta_file):
+                try:
+                    meta_disk = _json.load(open(meta_file, encoding="utf-8")) or {}
+                except Exception:
+                    meta_disk = {}
             for fn in sorted(os.listdir(full_sdir)):
-                if "_explainroo_" in fn and fn.endswith(".mp4") and "_backup" not in fn:
+                is_3d = "_explainer3d_" in fn and fn.endswith(".mp4")
+                is_2d = "_explainroo_" in fn and fn.endswith(".mp4")
+                if (is_3d or is_2d) and "_backup" not in fn:
+                    detected_eng = "explainer3d" if is_3d else "explainroo"
+                    if want_engine and detected_eng != want_engine:
+                        continue
                     vurl = f"/simple-videos/{sdir}/{fn}"
                     if vurl in seen_urls or not _simple_media_exists(vurl):
                         continue
@@ -1038,21 +1062,36 @@ def simple_video_history(x_user_token: Optional[str] = Header(default="default")
                     cov = f"/simple-videos/{sdir}/{base}.cover.jpg" if os.path.exists(os.path.join(full_sdir, f"{base}.cover.jpg")) else ""
                     srt = f"/simple-videos/{sdir}/{base}.srt" if os.path.exists(os.path.join(full_sdir, f"{base}.srt")) else ""
                     chap = f"/simple-videos/{sdir}/{base}.chapters.txt" if os.path.exists(os.path.join(full_sdir, f"{base}.chapters.txt")) else ""
-                    items.append(_attach_simple_project_files({
+                    rev_dir = os.path.join(full_sdir, "review")
+                    rev_frames = []
+                    if os.path.isdir(rev_dir):
+                        rev_frames = [
+                            f"/simple-videos/{sdir}/review/{rf}"
+                            for rf in sorted(os.listdir(rev_dir))
+                            if rf.endswith((".png", ".jpg", ".webp"))
+                        ][:6]
+                    entry = {
                         "slug": sdir,
-                        "topic": sdir.replace("_", " ").title(),
-                        "theme": "studio",
-                        "aspectRatio": ar,
-                        "voice": "af_heart",
-                        "duration": 0,
+                        "engine": detected_eng,
+                        "topic": meta_disk.get("topic") or sdir.replace("_", " ").title(),
+                        "angle": meta_disk.get("angle") or "",
+                        "style_id": meta_disk.get("style_id") or "",
+                        "style_title": meta_disk.get("style_title") or ("Explainer3D" if is_3d else ""),
+                        "theme": meta_disk.get("theme") or "studio",
+                        "aspectRatio": meta_disk.get("aspectRatio") or ar,
+                        "voice": meta_disk.get("voice") or "af_heart",
+                        "duration": meta_disk.get("duration") or 0,
                         "video_url": vurl,
                         "cover_url": cov,
                         "srt_url": srt,
                         "chapters_url": chap,
-                    }))
+                        "video_review": meta_disk.get("video_review") or ({"frames": rev_frames} if rev_frames else None),
+                    }
+                    items.append(_attach_simple_project_files(entry))
 
     items.sort(key=lambda x: _simple_media_mtime(x.get("video_url") or ""), reverse=True)
-    items = items[:3]  # Strictly show at most the last 3 generated Instant Videos
+    max_items = max(1, min(20, int(limit or 3)))
+    items = items[:max_items]
 
     real_samples = [
         sp for sp in list_explainroo_samples()

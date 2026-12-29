@@ -60,13 +60,17 @@ class TestExplainer3DIntegration(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="e3d_clip_test_")
         try:
             html_path = os.path.join(tmp, "index.html")
-            compose_explainer3d_html(
+            authored = compose_explainer3d_html(
                 out_html_path=html_path,
-                topic="How Consistent Hashing Works",
-                angle="Ring topology and virtual nodes",
-                style_id="system-arch-iso",
-                target_seconds=24,
+                topic="Problem of State of Hormones",
+                angle="Strait of Hormuz chokepoint crisis",
+                style_id="spotlight-map-flyover",
+                target_seconds=28,
             )
+            self.assertEqual(authored["archetype"], "topographic_map")
+            self.assertEqual(authored["entities"]["center_label"], "STRAIT OF HORMUZ")
+            self.assertNotIn("3D Architecture Flow", open(html_path, encoding="utf-8").read())
+
             qa = run_explainer3d_readcheck(html_path, aspect="both")
             self.assertTrue(qa.get("passed"), qa)
 
@@ -74,18 +78,24 @@ class TestExplainer3DIntegration(unittest.TestCase):
             out_mp4 = os.path.join(tmp, "scene_01.mp4")
             res = generate_explainer3d_scene_clip(
                 scene={
-                    "scene_title": "Consistent Hashing Ring",
-                    "narration": "Nodes map onto a uniform hash ring.",
-                    "key_points": ["Uniform Keys", "Minimal Moves"],
+                    "scene_title": "Strait of Hormuz",
+                    "narration": "Twenty percent of global oil transits a twenty-one mile strait.",
+                    "key_points": ["Iran North Bank", "21 Miles Wide"],
                 },
-                topic="Consistent Hashing",
+                topic="Problem of Strait of Hormuz",
                 out_mp4=out_mp4,
                 dur_s=4.0,
                 aspect_ratio="16:9",
-                style_id="system-arch-iso",
+                style_id="spotlight-map-flyover",
             )
             self.assertEqual(res["engine"], "explainer3d")
             self.assertTrue(os.path.exists(out_mp4))
             self.assertGreater(os.path.getsize(out_mp4), 10_000)
+
+            # Also verify /api/simple-video/history?engine=explainer3d surfaces 3D renders
+            h_resp = client.get("/api/simple-video/history?engine=explainer3d&limit=8")
+            self.assertEqual(h_resp.status_code, 200, h_resp.text)
+            for it in h_resp.json().get("items", []):
+                self.assertEqual(it.get("engine"), "explainer3d")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

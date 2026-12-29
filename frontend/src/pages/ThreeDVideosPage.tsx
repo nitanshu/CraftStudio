@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Film, Play, Sparkles, Square } from "lucide-react";
+import { Box, Film, Play, Sparkles, Square, Trash2 } from "lucide-react";
 import { apiGet, apiPost } from "../api/client";
 import { HookSuggestionsBar } from "../components/common/HookSuggestionsBar";
 import { SmartAdvisorBox } from "../components/common/SmartAdvisorBox";
@@ -47,6 +47,8 @@ export const ThreeDVideosPage: React.FC = () => {
     sourceNotes: contentNotes,
     setSourceNotes: setContentNotes,
     moveRenderedVideoToCritic,
+    discardVideoProject,
+    refreshTick,
     showView,
     showToast,
     log,
@@ -67,9 +69,21 @@ export const ThreeDVideosPage: React.FC = () => {
   const [activeRunId, setActiveRunId] = useState("");
   const [liveRun, setLiveRun] = useState<SimpleVideoRun | null>(null);
   const [renderResult, setRenderResult] = useState<SimpleVideoResult | null>(null);
+  const [history3d, setHistory3d] = useState<SimpleVideoResult[]>([]);
   const [statusMsg, setStatusMsg] = useState("");
 
   const pollRef = useRef<number | null>(null);
+
+  const loadHistory3d = async (autoSelectLatest = false) => {
+    try {
+      const res = await apiGet<{ items?: SimpleVideoResult[] }>("/api/simple-video/history?engine=explainer3d&limit=8");
+      const items = res.items || [];
+      setHistory3d(items);
+      if (autoSelectLatest && items.length > 0 && !localStorage.getItem("craft_active_3d_run")) {
+        setRenderResult((prev) => prev || items[0]);
+      }
+    } catch {}
+  };
 
   useEffect(() => {
     apiGet<{ styles?: Style3DItem[]; stations?: Station3DItem[] }>("/api/explainer3d/styles?limit=200")
@@ -84,11 +98,18 @@ export const ThreeDVideosPage: React.FC = () => {
         }
       })
       .catch(() => {});
+
+    const pendingRun = localStorage.getItem("craft_active_3d_run") || "";
+    if (pendingRun) {
+      pollRun(pendingRun);
+    }
+    void loadHistory3d(true);
+
     return () => {
       if (pollRef.current) window.clearTimeout(pollRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refreshTick]);
 
   useEffect(() => {
     if (explainer3dStyleId) setSelectedId(explainer3dStyleId);
@@ -104,19 +125,23 @@ export const ThreeDVideosPage: React.FC = () => {
   const pollRun = (runId: string) => {
     stopPolling();
     setActiveRunId(runId);
+    localStorage.setItem("craft_active_3d_run", runId);
     const tick = async () => {
       try {
         const run = await apiGet<SimpleVideoRun>(`/api/simple-video/run/${encodeURIComponent(runId)}`);
         setLiveRun(run);
         if (run.status === "done" && run.result) {
           setActiveRunId("");
+          localStorage.removeItem("craft_active_3d_run");
           setRenderResult(run.result);
           setStatusMsg(`Rendered ${run.result.aspectRatio} Three.js 3D video (${run.result.duration || 0}s).`);
           showToast(`3D Video "${run.result.topic}" is ready!`, "success");
+          void loadHistory3d(false);
           return;
         }
         if (run.status === "error" || run.status === "cancelled") {
           setActiveRunId("");
+          localStorage.removeItem("craft_active_3d_run");
           setStatusMsg(run.error || "3D render stopped.");
           if (run.status === "error") showToast(run.error || "3D render failed", "error");
           return;
@@ -232,6 +257,7 @@ export const ThreeDVideosPage: React.FC = () => {
     stopPolling();
     const rid = activeRunId;
     setActiveRunId("");
+    localStorage.removeItem("craft_active_3d_run");
     try {
       await apiPost(`/api/simple-video/run/${encodeURIComponent(rid)}/cancel`, {});
       const run = await apiGet<SimpleVideoRun>(`/api/simple-video/run/${encodeURIComponent(rid)}`);
@@ -590,6 +616,78 @@ export const ThreeDVideosPage: React.FC = () => {
             </div>
             <video controls className="w-full max-w-2xl max-h-96 rounded-lg bg-black" src={renderResult.video_url} />
             <VideoReviewStrip review={renderResult.video_review} />
+          </div>
+        )}
+
+        {/* Recent Generated 3D Videos (preserved across tab switches) */}
+        {history3d.length > 0 && (
+          <div id="threeDHistorySection" className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-[#09090b] p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                Generated 3D Videos ({history3d.length})
+              </div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Saved automatically — click any video to play or inspect.
+              </span>
+            </div>
+            <div id="threeDHistoryGrid" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {history3d.map((item, idx) => {
+                const isSelected = renderResult?.video_url === item.video_url;
+                return (
+                  <div
+                    key={`${item.slug}-${idx}`}
+                    className={`rounded-lg border p-2.5 space-y-2 bg-white dark:bg-[#0d1118] ${
+                      isSelected ? "border-blue-600 ring-1 ring-blue-500" : "border-slate-200 dark:border-white/10"
+                    }`}
+                  >
+                    <video
+                      controls
+                      preload="metadata"
+                      className="w-full h-32 rounded bg-black object-contain"
+                      src={item.video_url}
+                    />
+                    <div>
+                      <div className="font-bold text-slate-900 dark:text-white truncate">{item.topic}</div>
+                      <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                        {(item as any).style_title || "Three.js 3D"} • {item.aspectRatio || "16:9"}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenderResult(item);
+                          if (item.topic) setTopic(item.topic);
+                          if (item.angle) setAngle(item.angle);
+                          if ((item as any).style_id) setExplainer3dStyleId((item as any).style_id);
+                        }}
+                        className="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[10.5px]"
+                      >
+                        Load &amp; Play
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveRenderedVideoToCritic(item.video_url, item.slug, "tools")}
+                        className="px-2 py-1 rounded bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 dark:bg-amber-500/15 dark:border-amber-400/30 dark:text-amber-200 font-semibold text-[10.5px]"
+                      >
+                        Critic
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await discardVideoProject(item.slug, item.topic || item.slug);
+                          await loadHistory3d(false);
+                        }}
+                        title="Discard 3D video & project files"
+                        className="ml-auto p-1 rounded text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>

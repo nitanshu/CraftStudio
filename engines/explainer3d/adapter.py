@@ -242,6 +242,7 @@ def generate_explainer3d_instant_video(
     language: str = "en",
     target_seconds: int = 40,
     progress_cb: Optional[Callable[[int, str, str, int], None]] = None,
+    token: Optional[str] = None,
 ) -> dict[str, Any]:
     """End-to-end $0 Three.js + Canvas Explainer3D pipeline for Instant Video."""
 
@@ -265,6 +266,7 @@ def generate_explainer3d_instant_video(
         style_id=style_id,
         language=language,
         target_seconds=target_seconds,
+        token=token,
     )
     style = authored["style"]
 
@@ -298,13 +300,12 @@ def generate_explainer3d_instant_video(
     out_url = f"/simple-videos/{slug}/{out_mp4_name}"
 
     cleanup_project_intermediates(pdir, keep_audio_mp3=False, keep_script_files=True)
-    _emit(3, "Verify Output", "Completed 3D WebGL render!", 100)
-
-    return {
+    result_payload = {
         "slug": slug,
         "engine": "explainer3d",
         "style_id": style["id"],
         "style_title": style["title"],
+        "archetype": authored.get("archetype") or "topographic_map",
         "topic": topic,
         "angle": angle,
         "aspectRatio": ar,
@@ -320,3 +321,10 @@ def generate_explainer3d_instant_video(
         "shots": authored["shots"],
         "youtube_description": f"{topic}\n\nRendered in 3D ({style['title']} preset) via CraftStudio.",
     }
+    try:
+        with open(os.path.join(work_dir, "meta.json"), "w", encoding="utf-8") as mf:
+            json.dump(result_payload, mf, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+    _emit(3, "Verify Output", "Completed 3D WebGL render!", 100)
+    return result_payload
