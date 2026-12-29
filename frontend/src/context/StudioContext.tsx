@@ -52,7 +52,10 @@ export interface SimpleDraftPayload {
   autoPreview?: boolean;
 }
 
-interface StudioContextValue {
+export interface StudioContextValue {
+  theme: "light" | "dark";
+  setTheme: (t: "light" | "dark") => void;
+  toggleTheme: () => void;
   currentView: ViewId;
   studioNavOrigin: StudioNavOrigin;
   sidebarCollapsed: boolean;
@@ -203,6 +206,26 @@ interface StudioContextValue {
 const StudioContext = createContext<StudioContextValue | null>(null);
 
 export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [theme, setThemeState] = useState<"light" | "dark">(() =>
+    localStorage.getItem("craft_theme") === "dark" ? "dark" : "light"
+  );
+  const setTheme = useCallback((next: "light" | "dark") => {
+    setThemeState(next);
+    try {
+      localStorage.setItem("craft_theme", next);
+    } catch {}
+    document.documentElement.classList.toggle("dark", next === "dark");
+    document.documentElement.setAttribute("data-theme", next);
+  }, []);
+  const toggleTheme = useCallback(() => {
+    setTheme(theme === "dark" ? "light" : "dark");
+  }, [theme, setTheme]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme]);
+
   const [token, setToken] = useState<string>(() => getToken());
   const [currentView, setCurrentView] = useState<ViewId>(() => {
     const p = new URLSearchParams(window.location.search).get("view");
@@ -861,6 +884,9 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   return (
     <StudioContext.Provider
       value={{
+        theme,
+        setTheme,
+        toggleTheme,
         currentView,
         studioNavOrigin,
         sidebarCollapsed,

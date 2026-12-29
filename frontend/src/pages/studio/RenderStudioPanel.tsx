@@ -300,8 +300,8 @@ export const RenderStudioPanel: React.FC = () => {
       {/* Scene Queue */}
       {plan && scenes.length > 0 && (
         <div className="glass-card-inner p-3.5 space-y-2.5 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="text-[10px] uppercase font-bold text-sky-300">Ready To Render Under Topic</div>
               <div className="text-sm font-extrabold text-white truncate">
                 {plan.topic || plan.slug} ({plan.context || "Explainer"})

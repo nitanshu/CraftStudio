@@ -70,6 +70,8 @@ class TestMyDataVault(unittest.TestCase):
             "VideoSettingsPills",
             "fmtLibraryDate",
             "globalTaskProgressBar",
+            "btnThemeLight",
+            "btnThemeDark",
             "Studio Pro",
             "Auto Pipeline",
         ):

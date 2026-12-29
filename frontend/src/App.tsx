@@ -72,7 +72,7 @@ const StudioRouter: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex bg-[#07080c] text-zinc-100 w-full">
+    <div className="min-h-screen flex bg-[#f8fafc] text-slate-900 dark:bg-[#07080c] dark:text-zinc-100 w-full transition-colors duration-200">
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0">
         <TopHeader />

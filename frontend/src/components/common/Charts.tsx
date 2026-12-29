@@ -40,31 +40,34 @@ export const MomentumChart: React.FC<{ data?: MomentumSeries | null }> = ({ data
 
   return (
     <div id="dashChart" className="w-full h-44 flex flex-col justify-between space-y-2">
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-28 rounded-lg bg-[#07090e] border border-white/[0.06] p-1">
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        className="w-full h-28 rounded-lg bg-[#f8fafc] border border-slate-200 dark:bg-[#07090e] dark:border-white/[0.06] p-1"
+      >
         <defs>
-          <linearGradient id="dashSvgGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#66fcf1" stopOpacity="0.32" />
-            <stop offset="100%" stopColor="#10b981" stopOpacity="0.01" />
+          <linearGradient id="dashSvgGradLight" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#2563eb" stopOpacity="0.24" />
+            <stop offset="100%" stopColor="#2563eb" stopOpacity="0.01" />
           </linearGradient>
         </defs>
-        <path d={areaD} fill="url(#dashSvgGrad)" />
-        <path d={lineD} fill="none" stroke="#66fcf1" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        <path d={areaD} fill="url(#dashSvgGradLight)" />
+        <path d={lineD} fill="none" stroke="#2563eb" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
         {pts.map((p, i) => (
-          <circle key={i} cx={p[0]} cy={p[1]} r="3" fill="#10b981" stroke="#07080c" strokeWidth="1.5" />
+          <circle key={i} cx={p[0]} cy={p[1]} r="3.5" fill="#2563eb" stroke="#ffffff" strokeWidth="1.5" />
         ))}
       </svg>
-      <div className="grid grid-cols-3 gap-2 text-[11px]">
+      <div className="grid grid-cols-3 gap-2 text-xs">
         <div className="glass-card-inner p-2">
-          <span className="text-zinc-400 block">Searches</span>
-          <strong className="text-teal-300 text-sm tabular-nums">{totS}</strong>
+          <span className="text-slate-500 dark:text-zinc-400 block">Searches</span>
+          <strong className="text-blue-700 dark:text-teal-300 text-sm tabular-nums">{totS}</strong>
         </div>
         <div className="glass-card-inner p-2">
-          <span className="text-zinc-400 block">Scripts</span>
-          <strong className="text-amber-300 text-sm tabular-nums">{totSc}</strong>
+          <span className="text-slate-500 dark:text-zinc-400 block">Scripts</span>
+          <strong className="text-amber-700 dark:text-amber-300 text-sm tabular-nums">{totSc}</strong>
         </div>
         <div className="glass-card-inner p-2">
-          <span className="text-zinc-400 block">QA Fixed</span>
-          <strong className="text-emerald-300 text-sm tabular-nums">{totF}</strong>
+          <span className="text-slate-500 dark:text-zinc-400 block">QA Fixed</span>
+          <strong className="text-emerald-700 dark:text-emerald-300 text-sm tabular-nums">{totF}</strong>
         </div>
       </div>
     </div>
@@ -81,11 +84,11 @@ export const MyDataMetricsChart: React.FC<{
   };
 }> = ({ counts }) => {
   const items = [
-    { label: "Searches", value: counts.searches, color: "#2dd4bf" },
+    { label: "Searches", value: counts.searches, color: "#2563eb" },
     { label: "Clicked Gaps", value: counts.selected_gaps, color: "#10b981" },
-    { label: "My Projects", value: counts.my_projects, color: "#38bdf8" },
-    { label: "Analyzer Runs", value: counts.analyzer_runs, color: "#a78bfa" },
-    { label: "Pipeline Runs", value: counts.pipeline_jobs, color: "#fbbf24" },
+    { label: "My Projects", value: counts.my_projects, color: "#0284c7" },
+    { label: "Analyzer Runs", value: counts.analyzer_runs, color: "#6366f1" },
+    { label: "Pipeline Runs", value: counts.pipeline_jobs, color: "#f59e0b" },
   ];
   const maxV = Math.max(1, ...items.map((i) => i.value));
 
@@ -95,14 +98,14 @@ export const MyDataMetricsChart: React.FC<{
         const hPct = Math.max(8, Math.round((it.value / maxV) * 100));
         return (
           <div key={it.label} className="flex flex-col items-center gap-1.5 h-full justify-end">
-            <span className="mono text-xs font-bold text-white tabular-nums">{it.value}</span>
+            <span className="mono text-xs font-bold text-slate-900 dark:text-white tabular-nums">{it.value}</span>
             <div className="w-full max-w-[54px] flex-1 flex items-end">
               <div
                 className="w-full rounded-t-lg transition-all duration-300"
                 style={{ height: `${hPct}%`, backgroundColor: it.color }}
               />
             </div>
-            <span className="text-[10.5px] text-zinc-400 text-center truncate w-full">{it.label}</span>
+            <span className="text-xs text-slate-600 dark:text-zinc-400 text-center truncate w-full">{it.label}</span>
           </div>
         );
       })}
