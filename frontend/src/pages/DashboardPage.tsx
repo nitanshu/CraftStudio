@@ -768,6 +768,111 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
+      {(dashboard?.last_working_data || []).length > 0 && (
+        <div
+          id="dashLastWorkingCard"
+          className="glass-card bento-card p-3.5 space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight">Last Working Data</h3>
+              <span className="text-[11px] text-slate-600 dark:text-zinc-400">
+                Auto-saved recent runs across Video Analyzer, Auto-Captioner, Ratio Converter, AI Voice &amp; QA
+              </span>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {dashboard!.last_working_data!.slice(0, 6).map((item) => (
+              <div
+                key={`${item.category}-${item.id}`}
+                className="glass-card-inner px-3 py-2 flex items-center justify-between gap-2 border border-slate-200 dark:border-white/10"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 dark:bg-teal-500/15 dark:border-teal-400/35 dark:text-teal-300 text-[9px] font-bold uppercase shrink-0">
+                      {item.category_label}
+                    </span>
+                    <span className="font-semibold text-xs text-slate-900 dark:text-white truncate">{item.title}</span>
+                  </div>
+                  <div className="text-[10.5px] text-slate-600 dark:text-zinc-400 truncate">
+                    {item.subtitle || (item.created_at ? item.created_at.slice(0, 16).replace("T", " ") : "Saved")}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (item.category === "analyzer") {
+                      if (item.payload && Object.keys(item.payload).length) {
+                        setAnalysisData(item.payload);
+                      }
+                      showView("analyzer", "create");
+                    } else if (item.category === "caption" || item.category === "convert" || item.category === "voice") {
+                      showView("tools", "tools");
+                    } else if (item.category === "critic" && item.slug) {
+                      void loadSavedProjectBySlug(item.slug, "7");
+                    } else if (item.slug) {
+                      void loadSavedProjectBySlug(item.slug, "3");
+                    } else {
+                      showView(item.view || "dashboard");
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white dark:bg-teal-400 dark:hover:bg-teal-300 dark:text-zinc-950 font-bold text-[10.5px] shrink-0"
+                >
+                  Open →
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {(dashboard?.ypp_alerts || []).length > 0 && (
+        <div
+          id="dashYppAlertsBanner"
+          className="rounded-xl border border-amber-400/45 bg-amber-950/25 px-4 py-3 space-y-2 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-bold text-amber-300">
+              ⚠ YPP-Safety Gate Paused Runs ({dashboard!.ypp_alerts!.length} awaiting Creator review)
+            </span>
+            <span className="text-[11px] text-zinc-400">Open project in Critic QA to resolve &amp; resume</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {dashboard!.ypp_alerts!.slice(0, 4).map((al) => (
+              <div
+                key={al.slug}
+                className="rounded-lg bg-black/30 border border-white/10 p-2.5 flex items-start justify-between gap-2"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-white truncate">{al.title}</span>
+                    {al.verdict && (
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300">
+                        {al.verdict} {al.readiness_score ?? 0}/100
+                      </span>
+                    )}
+                  </div>
+                  {(al.reasons || []).slice(0, 2).map((r, ri) => (
+                    <div key={ri} className="text-[10px] text-zinc-300 truncate">
+                      • {r}
+                    </div>
+                  ))}
+                </div>
+                {al.slug && (
+                  <button
+                    type="button"
+                    onClick={() => void loadSavedProjectBySlug(al.slug, "7")}
+                    className="px-2 py-1 rounded bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-[10px] shrink-0"
+                  >
+                    Review QA →
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Row 2: 4-Card Templates & Latest YouTube OAuth Previews */}
       <div className="glass-card bento-card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

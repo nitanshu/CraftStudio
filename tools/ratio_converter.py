@@ -108,7 +108,14 @@ def _convert_video_file(
             "ratio_convert",
             topic_or_context=f"{target_ar} ({fit_mode})",
             slug="ratio_converter",
-            payload={"target_ar": target_ar, "fit_mode": fit_mode, "video_url": video_url},
+            payload={
+                "filename": out_name,
+                "source_title": label or out_name,
+                "target_ar": target_ar,
+                "fit_mode": fit_mode,
+                "duration": dur,
+                "video_url": video_url,
+            },
         )
         upsert_project_state(
             x_user_token,

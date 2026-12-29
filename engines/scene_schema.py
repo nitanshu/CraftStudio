@@ -472,6 +472,7 @@ def build_scene_payload(
                 "takeaway": tk,
                 "callout": str(sc.get("callout") or "").strip()[:72],
                 "caption": narration,
+                "beat_role": str(sc.get("beat_role")).strip() if sc.get("beat_role") else None,
             }
             if isinstance(sc.get("math"), dict):
                 sc_obj["math"] = sc["math"]
@@ -503,6 +504,7 @@ def build_scene_payload(
             "edges": edges,
             "takeaway": global_takeaway,
             "caption": narration,
+            "beat_role": str(raw_scene.get("beat_role")).strip() if raw_scene.get("beat_role") else None,
         }]
         total_dur = round(dur, 3)
 
@@ -592,6 +594,8 @@ def plan_to_engine_scene(
             sc_single["math"] = sc["math"]
         if isinstance(sc.get("cards"), list):
             sc_single["cards"] = sc["cards"]
+        if sc.get("beat_role"):
+            sc_single["beat_role"] = str(sc["beat_role"]).strip()
         return build_scene_payload(
             {
                 "title": str(sc.get("scene_title") or topic).upper(),
@@ -653,6 +657,8 @@ def plan_to_engine_scene(
             entry["math"] = sc["math"]
         if isinstance(sc.get("cards"), list):
             entry["cards"] = sc["cards"]
+        if sc.get("beat_role"):
+            entry["beat_role"] = str(sc["beat_role"]).strip()
         compiled_scenes.append(entry)
 
     payload_in: dict[str, Any] = {

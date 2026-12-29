@@ -13,10 +13,17 @@ from pydantic import BaseModel
 
 from core.cancel_registry import TaskCancelledError, raise_if_cancelled, task_scope
 from core.config import LOGO_CIRC, PROJECTS_DIR, ffprobe_duration, slugify
-from core.db import log_activity, upsert_project_state
+from core.db import (
+    get_activities,
+    get_creator_angle,
+    get_recent_scripts,
+    log_activity,
+    save_ypp_gate_result,
+    upsert_project_state,
+)
 from core.llm import call_llm, call_llm_vision
 from core.qa_fixer_fx import apply_mp4_fixer_pipeline, plan_fixer_actions
-from core.schemas import RenderReq
+from core.schemas import CreatorAngle, RenderReq, YppGateResult
 
 router = APIRouter(tags=["module7"])
 
@@ -635,6 +642,25 @@ Return strict JSON {{"issues": [{{"severity": "high|medium|low", "timestamp": "M
     penalty = sum({"high": 15, "medium": 8, "low": 3}.get(str(i.get("severity") or "medium"), 8) for i in issues)
     score = max(10, min(100, 100 - penalty)) if issues else 100
 
+    # Optional YPP-Safety Gate audit when script plan exists
+    ypp_gate = None
+    plan_path = os.path.join(pdir, "plan.json")
+    if os.path.exists(plan_path):
+        try:
+            with open(plan_path, encoding="utf-8") as pf:
+                plan_obj = json.load(pf)
+            c_angle = plan_obj.get("creator_angle") or get_creator_angle(x_user_token, req.slug)
+            recent = get_recent_scripts(x_user_token, limit=30, exclude_slug=req.slug)
+            ypp_gate = evaluate_ypp_readiness(
+                req.slug,
+                plan_obj.get("scenes") or [],
+                c_angle,
+                recent,
+                token=x_user_token,
+            )
+        except Exception:
+            ypp_gate = None
+
     res = {
         "slug": req.slug,
         "video_url": f"/projects/{req.slug}/{os.path.basename(vid)}",
@@ -661,8 +687,422 @@ Return strict JSON {{"issues": [{{"severity": "high|medium|low", "timestamp": "M
         "levels": levels,
         "issues": issues,
         "planned_fixes": planned_fixes,
+        "ypp_gate": ypp_gate,
     }
     log_activity(x_user_token, "module7_qa", "critic_check", topic_or_context=topic_name, slug=req.slug, payload=res)
     return res
+
+
+YPP_CATEGORY_MAX = {
+    "creator_angle_presence": 25,
+    "self_similarity": 20,
+    "hook_originality": 15,
+    "external_overlap": 15,
+    "format_rotation": 10,
+    "policy_risk": 15,
+}
+_BANNED_YPP_OPENERS_RE = re.compile(
+    r"^\s*(?:hello\s+(?:guys|everyone|friends)|hi\s+(?:guys|everyone|there)|hey\s+(?:guys|everyone)|"
+    r"welcome\s+back|welcome\s+to|in\s+this\s+video|today\s+we(?:\s+are|'re)\s+going\s+to|what\s+is\s+[a-z0-9\s\-]{2,40}\?)",
+    re.IGNORECASE,
+)
+
+
+def _tokenize_words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9']+", (text or "").lower())
+
+
+def _ngram_set(tokens: list[str], n: int = 3) -> set[tuple[str, ...]]:
+    if len(tokens) < n:
+        return {tuple(tokens)} if tokens else set()
+    return {tuple(tokens[i : i + n]) for i in range(len(tokens) - n + 1)}
+
+
+def _jaccard(a: set, b: set) -> float:
+    if not a or not b:
+        return 0.0
+    union = a | b
+    return len(a & b) / float(len(union)) if union else 0.0
+
+
+def _classify_hook_pattern(beat1_text: str) -> str:
+    txt = (beat1_text or "").strip()
+    low = txt.lower()
+    if not low:
+        return "empty"
+    if _BANNED_YPP_OPENERS_RE.search(low):
+        return "greeting_or_definition"
+    if re.search(r"\b(crashed|outage|failed|bug|incident|broke|dropped|lost|down|latency|p99|timeout)\b", low):
+        return "failure_story"
+    if low.endswith("?") or re.match(r"^(why|how|when|stop|never|don't)\b", low):
+        return "provocative_question"
+    if re.search(r"\b\d+(?:\.\d+)?\s*(?:%|ms|x|kb|mb|gb|requests|req/s)\b", low):
+        return "numeric_claim"
+    if re.search(r"\b(most engineers|stop using|wrong|myth|overkill|actually|never use|instead of)\b", low):
+        return "contrarian_take"
+    return "statement"
+
+
+def _angle_keywords(text: str) -> set[str]:
+    stop = {
+        "that", "this", "with", "from", "when", "what", "which", "have", "your",
+        "they", "their", "about", "into", "more", "than", "only", "used", "using",
+        "because", "where", "should", "would", "could", "there", "these", "those",
+    }
+    return {w for w in _tokenize_words(text) if len(w) >= 4 and w not in stop}
+
+
+def evaluate_ypp_readiness(
+    project_id: str,
+    script_beats: list,
+    creator_angle: Optional[dict],
+    recent_scripts: Optional[list] = None,
+    token: Optional[str] = None,
+) -> dict:
+    """Compute an internal YPP-Readiness Score (0-100) using deterministic checks + LLM auditor."""
+    angle_dict = {}
+    if isinstance(creator_angle, CreatorAngle):
+        angle_dict = creator_angle.model_dump()
+    elif isinstance(creator_angle, dict):
+        angle_dict = {
+            "my_take": str(creator_angle.get("my_take") or "").strip(),
+            "real_failure_mode": str(creator_angle.get("real_failure_mode") or "").strip(),
+            "when_not_to_use": str(creator_angle.get("when_not_to_use") or "").strip(),
+            "sign_in_line": str(creator_angle.get("sign_in_line") or "").strip(),
+        }
+
+    beats = [b for b in (script_beats or []) if isinstance(b, dict)]
+    full_script_text = " ".join(str(b.get("narration") or "").strip() for b in beats).strip()
+    beat1_text = str(beats[0].get("narration") or "").strip() if beats else ""
+    beat1_pattern = _classify_hook_pattern(beat1_text)
+
+    det_reasons: list[str] = []
+    det_fixes: list[str] = []
+
+    # 1. Deterministic Creator Angle completeness (< 8 words / empty check + script presence)
+    required_labels = {
+        "my_take": "My Take",
+        "real_failure_mode": "Real Failure Mode",
+        "when_not_to_use": "When Not to Use",
+    }
+    short_or_empty: list[str] = []
+    empty_fields: list[str] = []
+    ignored_fields: list[str] = []
+    script_tokens = set(_tokenize_words(full_script_text))
+
+    for field, label in required_labels.items():
+        val = str(angle_dict.get(field) or "").strip()
+        words = _tokenize_words(val)
+        if not val:
+            empty_fields.append(label)
+            short_or_empty.append(f"{label} (empty)")
+        elif len(words) < 8:
+            short_or_empty.append(f"{label} ({len(words)} words < 8)")
+        else:
+            kws = _angle_keywords(val)
+            if kws and script_tokens and not (kws & script_tokens):
+                ignored_fields.append(label)
+
+    angle_completely_missing = len(empty_fields) == 3
+    if angle_completely_missing:
+        det_reasons.append("Creator Angle is completely missing (My Take, Real Failure Mode, and When Not to Use are empty).")
+        det_fixes.append("Fill all 3 required Creator Angle fields (at least 8 words each) before synthesizing script.")
+    elif short_or_empty:
+        det_reasons.append(f"Creator Angle needs depth: {', '.join(short_or_empty)} (minimum 8 words per field).")
+        det_fixes.append(f"Expand {', '.join(short_or_empty)} to concrete >= 8-word insights.")
+    if ignored_fields:
+        det_reasons.append(f"Script ignored Creator Angle fields: {', '.join(ignored_fields)} were not woven into narration.")
+        det_fixes.append(f"Rewrite Beat 1 and body beats to explicitly incorporate {', '.join(ignored_fields)}.")
+
+    # 2. Deterministic Self-Similarity (Jaccard token + 3-gram overlap vs last 30 scripts)
+    cur_tokens = _tokenize_words(full_script_text)
+    cur_tok_set = set(cur_tokens)
+    cur_3grams = _ngram_set(cur_tokens, 3)
+    max_overlap = 0.0
+    most_similar_label = ""
+    recent_list = list(recent_scripts or [])
+    recent_patterns: list[str] = []
+
+    for rec in recent_list[:30]:
+        if isinstance(rec, dict):
+            rec_text = str(rec.get("full_text") or rec.get("narration") or "").strip()
+            rec_hook = str(rec.get("hook") or "").strip()
+            rec_name = str(rec.get("topic") or rec.get("slug") or "recent video").strip()
+        else:
+            rec_text = str(rec or "").strip()
+            rec_hook = rec_text[:180]
+            rec_name = "recent script"
+        if rec_hook:
+            recent_patterns.append(_classify_hook_pattern(rec_hook))
+        if not rec_text or not cur_tokens:
+            continue
+        r_tokens = _tokenize_words(rec_text)
+        if not r_tokens:
+            continue
+        tok_j = _jaccard(cur_tok_set, set(r_tokens))
+        tri_j = _jaccard(cur_3grams, _ngram_set(r_tokens, 3))
+        combined = 0.65 * tri_j + 0.35 * tok_j
+        if combined > max_overlap:
+            max_overlap = combined
+            most_similar_label = rec_name
+
+    if max_overlap >= 0.45:
+        det_reasons.append(
+            f"High self-similarity ({int(round(max_overlap * 100))}% overlap) with prior upload \"{most_similar_label}\"; risks YouTube repetitious-content flags."
+        )
+        det_fixes.append("Rewrite examples, analogies, and beat structure with fresh failure-mode details specific to this topic.")
+    elif max_overlap >= 0.30:
+        det_reasons.append(
+            f"Moderate phrasing overlap ({int(round(max_overlap * 100))}%) with \"{most_similar_label}\"."
+        )
+        det_fixes.append("Vary sentence openers and swap out repeated transition templates.")
+
+    # 3. Deterministic Format Rotation (consecutive Beat 1 pattern check)
+    consecutive_same_hook = bool(recent_patterns and beat1_pattern != "empty" and recent_patterns[0] == beat1_pattern)
+    if consecutive_same_hook:
+        det_reasons.append(
+            f"Format rotation warning: Beat 1 repeats the same '{beat1_pattern}' hook pattern as your immediately preceding script."
+        )
+        det_fixes.append("Open Beat 1 with a contrasting hook structure (e.g., outage number, contrarian rule, or boundary case).")
+
+    # 4. Beat 1 greeting / textbook definition + duplicate narration check
+    has_banned_opener = bool(_BANNED_YPP_OPENERS_RE.search(beat1_text))
+    if has_banned_opener:
+        det_reasons.append("Beat 1 opens with a generic greeting or textbook definition instead of a sharp failure mode or Creator Take.")
+        det_fixes.append("Replace Beat 1 greeting/definition with an immediate real_failure_mode or opinionated my_take sentence.")
+
+    seen_lines = [str(b.get("narration") or "").strip().lower() for b in beats if str(b.get("narration") or "").strip()]
+    duplicate_beats = len(seen_lines) - len(set(seen_lines))
+    if duplicate_beats > 0:
+        det_reasons.append(f"Script repeats {duplicate_beats} identical beat line(s), increasing repetitious/templated content risk.")
+        det_fixes.append("Make every scene's narration distinct and add concrete proof points.")
+
+    # Deterministic category scores before LLM audit
+    presence_score = 25
+    if angle_completely_missing:
+        presence_score = 0
+    else:
+        presence_score -= len(empty_fields) * 10
+        under8_only = len(short_or_empty) - len(empty_fields)
+        presence_score -= under8_only * 8
+        presence_score -= len(ignored_fields) * 6
+    presence_score = max(0, min(25, presence_score))
+
+    if max_overlap >= 0.65:
+        sim_score = 2
+    elif max_overlap >= 0.45:
+        sim_score = 6
+    elif max_overlap >= 0.30:
+        sim_score = 12
+    else:
+        sim_score = max(14, int(round(20 * (1.0 - max_overlap))))
+
+    hook_score = 13
+    if has_banned_opener:
+        hook_score -= 7
+    if beat1_pattern in ("failure_story", "contrarian_take", "numeric_claim"):
+        hook_score = min(15, hook_score + 2)
+    elif beat1_pattern == "empty":
+        hook_score = 0
+    hook_score = max(0, min(15, hook_score))
+
+    ext_score = 13 if len(cur_tokens) >= 25 else 8
+    rot_score = 4 if consecutive_same_hook else 9
+    pol_score = 14
+    if duplicate_beats > 0:
+        pol_score -= min(8, duplicate_beats * 4)
+    if angle_completely_missing and max_overlap >= 0.45:
+        pol_score -= 6
+    elif not full_script_text:
+        pol_score = 4
+    pol_score = max(0, min(15, pol_score))
+
+    breakdown = {
+        "creator_angle_presence": presence_score,
+        "self_similarity": sim_score,
+        "hook_originality": hook_score,
+        "external_overlap": ext_score,
+        "format_rotation": rot_score,
+        "policy_risk": pol_score,
+    }
+    llm_reasons: list[str] = []
+    llm_fixes: list[str] = []
+
+    # 5. LLM Auditor call via core/llm.py
+    if full_script_text:
+        audit_prompt = f"""Act as a strict YouTube Partner Program (YPP) Originality & Repetitious Content Safety Auditor.
+Evaluate whether this technical script demonstrates authentic human authorship (creator's angle, real edge case, non-templated hook, low repetition risk).
+
+Creator Angle Input:
+{json.dumps(angle_dict, indent=2)}
+
+Deterministic Signals:
+- Missing/short Creator Angle fields: {short_or_empty or "none"}
+- Ignored Creator Angle fields: {ignored_fields or "none"}
+- Max Jaccard overlap vs creator's last 30 scripts: {round(max_overlap, 3)} ({most_similar_label or "n/a"})
+- Beat 1 hook pattern: {beat1_pattern} (consecutive repeat: {consecutive_same_hook})
+- Banned greeting/textbook Beat 1: {has_banned_opener}
+
+Script Beats:
+{json.dumps([{"id": b.get("id"), "beat_role": b.get("beat_role"), "scene_title": b.get("scene_title"), "narration": b.get("narration")} for b in beats], indent=2)[:9000]}
+
+Score these 6 exact integer categories (respect max caps):
+- creator_angle_presence: 0-25
+- self_similarity: 0-20 (20 = fresh/unique, 0 = cloned)
+- hook_originality: 0-15
+- external_overlap: 0-15 (15 = original commentary vs generic textbook summary)
+- format_rotation: 0-10
+- policy_risk: 0-15 (15 = YPP safe, <=6 = high repetitious/reused policy risk)
+
+Return strict JSON:
+{{"breakdown": {{"creator_angle_presence": 0, "self_similarity": 0, "hook_originality": 0, "external_overlap": 0, "format_rotation": 0, "policy_risk": 0}}, "reasons": ["..."], "suggested_fixes": ["..."]}}"""
+        raw_audit = call_llm(audit_prompt, json_mode=True, token=token)
+        if raw_audit:
+            try:
+                parsed = json.loads(raw_audit)
+                llm_bd = parsed.get("breakdown") or {}
+                if isinstance(llm_bd, dict):
+                    for k, max_v in YPP_CATEGORY_MAX.items():
+                        if k in llm_bd and isinstance(llm_bd[k], (int, float)):
+                            llm_val = max(0, min(max_v, int(round(float(llm_bd[k])))))
+                            breakdown[k] = min(breakdown[k], llm_val) if (
+                                (k == "creator_angle_presence" and (short_or_empty or ignored_fields))
+                                or (k == "self_similarity" and max_overlap >= 0.30)
+                                or (k == "format_rotation" and consecutive_same_hook)
+                                or (k == "hook_originality" and has_banned_opener)
+                                or (k == "policy_risk" and duplicate_beats > 0)
+                            ) else llm_val
+                for r in parsed.get("reasons") or []:
+                    rs = str(r).strip()
+                    if rs:
+                        llm_reasons.append(rs)
+                for fx in parsed.get("suggested_fixes") or []:
+                    fxs = str(fx).strip()
+                    if fxs:
+                        llm_fixes.append(fxs)
+            except Exception:
+                pass
+
+    all_reasons: list[str] = []
+    for item in det_reasons + llm_reasons:
+        if item and item not in all_reasons:
+            all_reasons.append(item)
+    all_fixes: list[str] = []
+    for item in det_fixes + llm_fixes:
+        if item and item not in all_fixes:
+            all_fixes.append(item)
+
+    readiness_score = max(0, min(100, sum(int(breakdown[k]) for k in YPP_CATEGORY_MAX)))
+    weak_cats = [k for k, max_v in YPP_CATEGORY_MAX.items() if breakdown[k] < (max_v * 0.5)]
+    high_policy_risk = breakdown["policy_risk"] < (YPP_CATEGORY_MAX["policy_risk"] * 0.5)
+    missing_or_ignored_angle = (
+        angle_completely_missing
+        or len(ignored_fields) >= 2
+        or breakdown["creator_angle_presence"] <= 8
+    )
+
+    if readiness_score < 60 or missing_or_ignored_angle or high_policy_risk:
+        verdict = "BLOCK"
+    elif readiness_score >= 80 and not weak_cats and not short_or_empty:
+        verdict = "PASS"
+    else:
+        verdict = "NEEDS_REVIEW"
+
+    gate_obj = YppGateResult(
+        readiness_score=readiness_score,
+        verdict=verdict,
+        breakdown=breakdown,
+        reasons=all_reasons or (["Ready for packaging and publication."] if verdict == "PASS" else ["Review script originality and Creator Angle alignment."]),
+        suggested_fixes=all_fixes,
+    )
+    gate_dict = gate_obj.model_dump()
+    if project_id:
+        try:
+            save_ypp_gate_result(token or "default", project_id, gate_dict)
+        except Exception:
+            pass
+    return gate_dict
+
+
+class YppGateReq(BaseModel):
+    slug: str
+    script_beats: Optional[list] = None
+    creator_angle: Optional[CreatorAngle] = None
+
+
+@router.post("/api/module7/ypp_gate")
+def module7_ypp_gate(req: YppGateReq, x_user_token: Optional[str] = Header(default="default")):
+    """Run deterministic + LLM YPP-Readiness evaluation for a project and persist verdict."""
+    tok = (x_user_token or "default").strip() or "default"
+    pdir = os.path.join(PROJECTS_DIR, req.slug)
+    plan_path = os.path.join(pdir, "plan.json")
+    plan_obj: dict = {}
+    if os.path.exists(plan_path):
+        try:
+            with open(plan_path, encoding="utf-8") as f:
+                plan_obj = json.load(f)
+        except Exception:
+            plan_obj = {}
+
+    beats = req.script_beats if req.script_beats is not None else (plan_obj.get("scenes") or [])
+    c_angle = (
+        req.creator_angle.model_dump()
+        if req.creator_angle is not None
+        else (plan_obj.get("creator_angle") or get_creator_angle(tok, req.slug))
+    )
+    recent = get_recent_scripts(tok, limit=30, exclude_slug=req.slug)
+    res = evaluate_ypp_readiness(req.slug, beats, c_angle, recent, token=tok)
+    log_activity(tok, "module7_qa", "ypp_gate_check", topic_or_context=plan_obj.get("topic") or req.slug, slug=req.slug, payload=res)
+    return res
+
+
+@router.get("/api/module7/history")
+def module7_qa_history(x_user_token: Optional[str] = Header(default="default")):
+    """Return the last 3 distinct Critic & Fixer QA sessions so users can resume recent QA work."""
+    tok = (x_user_token or "default").strip() or "default"
+    acts = get_activities(tok, limit=30, module="module7_qa")
+    by_slug: dict[str, dict] = {}
+    order: list[str] = []
+    for a in acts:
+        slug = (a.get("slug") or "").strip()
+        if not slug:
+            continue
+        pl = dict(a.get("payload") or {})
+        act_name = a.get("action") or ""
+        if slug not in by_slug:
+            if len(order) >= 3:
+                continue
+            order.append(slug)
+            by_slug[slug] = {
+                "slug": slug,
+                "topic": a.get("topic_or_context") or slug.replace("_", " ").title(),
+                "score": pl.get("score"),
+                "passed": pl.get("passed"),
+                "video_url": "",
+                "fixed_video_url": "",
+                "issues": [],
+                "planned_fixes": [],
+                "levels": [],
+                "ypp_gate": None,
+                "post_fix_verification": None,
+                "updated_at": a.get("created_at") or "",
+            }
+        rec = by_slug[slug]
+        if act_name == "critic_check":
+            rec["score"] = pl.get("score", rec["score"])
+            rec["passed"] = pl.get("passed", rec["passed"])
+            rec["video_url"] = pl.get("video_url") or rec["video_url"]
+            rec["issues"] = pl.get("issues") or rec["issues"]
+            rec["planned_fixes"] = pl.get("planned_fixes") or rec["planned_fixes"]
+            rec["levels"] = pl.get("levels") or rec["levels"]
+            if pl.get("ypp_gate"):
+                rec["ypp_gate"] = pl["ypp_gate"]
+        elif act_name == "fixer_patch":
+            rec["fixed_video_url"] = pl.get("video_url") or rec["fixed_video_url"]
+            if pl.get("post_fix_verification"):
+                rec["post_fix_verification"] = pl["post_fix_verification"]
+        elif act_name == "ypp_gate_check" and not rec["ypp_gate"]:
+            rec["ypp_gate"] = pl
+    return {"items": [by_slug[s] for s in order]}
 
 

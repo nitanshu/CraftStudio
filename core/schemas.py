@@ -1,6 +1,21 @@
 """Pydantic request schemas for CraftStudio modules."""
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel
+
+
+class CreatorAngle(BaseModel):
+    my_take: str = ""
+    real_failure_mode: str = ""
+    when_not_to_use: str = ""
+    sign_in_line: str = ""
+
+
+class YppGateResult(BaseModel):
+    readiness_score: int
+    verdict: Literal["PASS", "NEEDS_REVIEW", "BLOCK"]
+    breakdown: dict[str, int]
+    reasons: list[str] = []
+    suggested_fixes: list[str] = []
 
 
 class TrendReq(BaseModel):
@@ -11,6 +26,7 @@ class GapReq(BaseModel):
     context: str
     trends: list
     videos: list
+    creator_angle: Optional[CreatorAngle] = None
 
 
 class ScriptReq(BaseModel):
@@ -31,6 +47,7 @@ class ScriptReq(BaseModel):
     camera_fov: Optional[str] = None
     voice: Optional[str] = None
     voice_style: Optional[str] = None
+    creator_angle: Optional[CreatorAngle] = None
 
 
 class UrlIngestReq(BaseModel):
@@ -129,6 +146,8 @@ class FixerReq(BaseModel):
     add_branding: Optional[bool] = None
     remove_blank_frames: bool = True
     rebuild_blueprint: bool = False
+    suggested_fixes: list[str] = []
+    ypp_gate_result: Optional[YppGateResult] = None
 
 
 class PackageReq(BaseModel):

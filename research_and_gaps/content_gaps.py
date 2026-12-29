@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from core.config import load_history, slugify
 from core.db import log_activity, upsert_project_state
 from core.llm import call_llm
-from core.schemas import GapReq
+from core.schemas import CreatorAngle, GapReq
 
 router = APIRouter(tags=["module2"])
 
@@ -18,12 +18,16 @@ class GapSelectReq(BaseModel):
     context: str = ""
     title: str
     angle: str = ""
+    creator_angle: Optional[CreatorAngle] = None
 
 
 @router.post("/api/module2/select")
 def module2_select_gap(req: GapSelectReq, x_user_token: Optional[str] = Header(default="default")):
     """Record a user-clicked content gap into PostgreSQL activities and project_states."""
+    ca_dict = req.creator_angle.model_dump() if req.creator_angle else None
     payload = {"context": req.context, "title": req.title, "angle": req.angle}
+    if ca_dict:
+        payload["creator_angle"] = ca_dict
     slug = slugify(req.title)
     aid = log_activity(x_user_token, "module2_gaps", "select_gap", topic_or_context=req.title, slug=slug, payload=payload)
     upsert_project_state(
@@ -34,6 +38,7 @@ def module2_select_gap(req: GapSelectReq, x_user_token: Optional[str] = Header(d
         last_module="module2_gaps",
         last_action="gap_selected",
         meta={"angle": req.angle, "context": req.context},
+        creator_angle=ca_dict,
     )
     return {"ok": True, "activity_id": aid, "slug": slug, **payload}
 

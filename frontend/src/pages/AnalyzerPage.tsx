@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { apiGet, apiPost, apiUpload, isCancelError } from "../api/client";
+import { apiGet, apiPost, apiUpload, getToken, isCancelError } from "../api/client";
 import { useStudio } from "../context/StudioContext";
 
 export const AnalyzerPage: React.FC = () => {
@@ -38,15 +38,31 @@ export const AnalyzerPage: React.FC = () => {
   const abortRef = useRef<AbortController | null>(null);
   const taskIdRef = useRef<string>("");
 
-  const loadHistory = async () => {
+  const selectAnalysis = (item: any) => {
+    setAnalysisData(item);
+    if (item?.slug) {
+      try {
+        localStorage.setItem(`craft_last_analyzer_${getToken()}`, item.slug);
+      } catch {}
+    }
+  };
+
+  const loadHistory = async (autoRestore = false) => {
     try {
       const data = await apiGet<{ items?: any[] }>("/api/analyzer/history");
-      setHistory((data.items || []).slice(0, 3));
+      const list = (data.items || []).slice(0, 3);
+      setHistory(list);
+      if (autoRestore && !analysisData && list.length > 0) {
+        const lastSlug = localStorage.getItem(`craft_last_analyzer_${getToken()}`);
+        const picked = (lastSlug && list.find((it) => it.slug === lastSlug)) || list[0];
+        if (picked) setAnalysisData(picked);
+      }
     } catch {}
   };
 
   useEffect(() => {
-    void loadHistory();
+    void loadHistory(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -101,9 +117,9 @@ export const AnalyzerPage: React.FC = () => {
         { url: targetUrl, focus_question: focusInput.trim() },
         { signal: ctrl.signal, taskId: tid }
       );
-      setAnalysisData(data);
+      selectAnalysis(data);
       setStatusMsg("");
-      void loadHistory();
+      void loadHistory(false);
       log(`Video Analyzer completed: ${data.meta?.title || data.slug}`);
     } catch (e: any) {
       if (!isCancelError(e)) setStatusMsg(`⚠️ ${e?.message || "Error"}`);
@@ -127,9 +143,9 @@ export const AnalyzerPage: React.FC = () => {
       fd.append("file", file);
       fd.append("focus_question", focusInput.trim());
       const data = await apiUpload<any>("/api/analyzer/upload", fd, { signal: ctrl.signal, taskId: tid });
-      setAnalysisData(data);
+      selectAnalysis(data);
       setStatusMsg("");
-      void loadHistory();
+      void loadHistory(false);
     } catch (e: any) {
       if (!isCancelError(e)) setStatusMsg(`⚠️ ${e?.message || "Error"}`);
     } finally {
@@ -321,21 +337,44 @@ export const AnalyzerPage: React.FC = () => {
         )}
 
         {history.length > 0 && (
-          <div className="pt-2 border-t border-white/10 space-y-1.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-              Recent Analyzed Videos (Last 3)
+          <div id="analyzerRecentHistory" className="pt-2.5 border-t border-slate-200 dark:border-white/10 space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
+                Last {history.length} Working Analyses (Auto-Saved)
+              </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {history.map((it, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setAnalysisData(it)}
-                  className="px-3 py-1.5 rounded-lg bg-[#09090b] hover:border-teal-400/60 border border-white/10 text-zinc-200 text-[11px] max-w-xs truncate"
-                >
-                  {(it.meta && it.meta.title) || it.slug || "Analysis"}
-                </button>
-              ))}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              {history.map((it, idx) => {
+                const isCur = Boolean(analysisData?.slug && it.slug === analysisData.slug);
+                const tInfo = it.telemetry || {};
+                return (
+                  <button
+                    key={it.slug || idx}
+                    type="button"
+                    onClick={() => selectAnalysis(it)}
+                    className={`text-left px-3 py-2 rounded-xl border transition space-y-0.5 ${
+                      isCur
+                        ? "border-blue-600 bg-blue-50 text-slate-900 dark:border-teal-400/60 dark:bg-teal-500/10 dark:text-white"
+                        : "border-slate-200 bg-slate-50 hover:border-blue-400 text-slate-800 dark:border-white/10 dark:bg-[#09090b] dark:hover:border-teal-400/50 dark:text-zinc-200"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="font-bold text-[11px] truncate">
+                        {(it.meta && it.meta.title) || it.slug || "Analysis"}
+                      </span>
+                      {isCur && (
+                        <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white dark:bg-teal-400 dark:text-zinc-950 text-[9px] font-extrabold uppercase shrink-0">
+                          Active
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-slate-600 dark:text-zinc-400 truncate">
+                      {tInfo.aspect_ratio || "—"} • {tInfo.duration || 0}s
+                      {it.analyzed_at ? ` • ${String(it.analyzed_at).slice(0, 16).replace("T", " ")}` : ""}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -374,14 +413,14 @@ export const AnalyzerPage: React.FC = () => {
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="p-4 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
-              <div className="text-sm font-extrabold text-teal-300">Content &amp; Videography</div>
-              <p className="text-zinc-200 leading-relaxed">{an.content_summary || "—"}</p>
-              <p className="text-amber-200 leading-relaxed">{an.hook_analysis || "—"}</p>
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#09090b] border border-slate-200 dark:border-white/10 space-y-2">
+              <div className="text-sm font-extrabold text-blue-700 dark:text-teal-300">Content &amp; Videography</div>
+              <p className="text-slate-800 dark:text-zinc-200 leading-relaxed">{an.content_summary || "—"}</p>
+              <p className="text-amber-700 dark:text-amber-200 leading-relaxed">{an.hook_analysis || "—"}</p>
             </div>
-            <div className="p-4 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
-              <div className="text-sm font-extrabold text-sky-300">Inferred Animation Stack</div>
-              <p className="text-zinc-200 leading-relaxed">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#09090b] border border-slate-200 dark:border-white/10 space-y-2">
+              <div className="text-sm font-extrabold text-sky-700 dark:text-sky-300">Inferred Animation Stack</div>
+              <p className="text-slate-800 dark:text-zinc-200 leading-relaxed">
                 {an.tech_stack_estimate?.threejs_animation_breakdown || "—"}
               </p>
             </div>
@@ -390,18 +429,18 @@ export const AnalyzerPage: React.FC = () => {
           {/* Recreate Card */}
           <div
             id="analyzerRecreateCard"
-            className="p-5 rounded-xl bg-gradient-to-br from-teal-950/35 to-[#09090b] border border-teal-500/40 space-y-4"
+            className="p-5 rounded-xl bg-slate-50 border border-blue-200 dark:bg-gradient-to-br dark:from-teal-950/35 dark:to-[#09090b] dark:border-teal-500/40 space-y-4"
           >
-            <h4 className="text-base font-extrabold text-white">
+            <h4 className="text-base font-extrabold text-slate-900 dark:text-white">
               Recommended Blueprint — Recreate With Matching Script, Diagrams &amp; Audio
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               <div>
-                <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">1. Engine</label>
+                <label className="block text-[10px] uppercase font-bold text-slate-700 dark:text-zinc-400 mb-1">1. Engine</label>
                 <select
                   value={recEngine}
                   onChange={(e) => setRecEngine(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100"
+                  className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-zinc-100"
                 >
                   <option value="explainroo">explainroo — Instant Video 2D Canvas</option>
                   <option value="hyperframes">hyperframes — HTML + GSAP</option>
@@ -411,18 +450,18 @@ export const AnalyzerPage: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">2. Aspect</label>
+                <label className="block text-[10px] uppercase font-bold text-slate-700 dark:text-zinc-400 mb-1">2. Aspect</label>
                 <select
                   value={recAspect}
                   onChange={(e) => setRecAspect(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100"
+                  className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-zinc-100"
                 >
                   <option value="16:9">16:9 YouTube Landscape</option>
                   <option value="9:16">9:16 Reels / Shorts</option>
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">3. Script Mode</label>
+                <label className="block text-[10px] uppercase font-bold text-slate-700 dark:text-zinc-400 mb-1">3. Script Mode</label>
                 <select
                   value={recTranscriptMode}
                   onChange={(e) => {
@@ -434,18 +473,18 @@ export const AnalyzerPage: React.FC = () => {
                         : rec.full_transcript_script || analysisData.transcript || ""
                     );
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100"
+                  className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-zinc-100"
                 >
                   <option value="same_transcript">Same Cleaned Transcript ({(rec.scenes || []).length} scenes)</option>
                   <option value="adapted_script">Adapted Script ({(rec.adapted_scenes || []).length} scenes)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">4. Audio</label>
+                <label className="block text-[10px] uppercase font-bold text-slate-700 dark:text-zinc-400 mb-1">4. Audio</label>
                 <select
                   value={recAudioMode}
                   onChange={(e) => setRecAudioMode(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100"
+                  className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-zinc-100"
                 >
                   <option value="clone_tts">Neural AI Voice</option>
                   <option value="music_only">Music Only BGM</option>
@@ -458,13 +497,13 @@ export const AnalyzerPage: React.FC = () => {
                 type="text"
                 value={recTopic}
                 onChange={(e) => setRecTopic(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100"
+                className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-zinc-100"
               />
               <input
                 type="text"
                 value={recAngle}
                 onChange={(e) => setRecAngle(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100"
+                className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-zinc-100"
               />
             </div>
 
@@ -472,7 +511,7 @@ export const AnalyzerPage: React.FC = () => {
               rows={4}
               value={recScript}
               onChange={(e) => setRecScript(e.target.value)}
-              className="w-full p-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-200 text-xs"
+              className="w-full p-2.5 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-zinc-200 text-xs"
             />
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -488,14 +527,14 @@ export const AnalyzerPage: React.FC = () => {
                 type="button"
                 disabled={initBusy}
                 onClick={() => void initiateSimilar("load_studio")}
-                className="px-4 py-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-zinc-100 font-bold text-xs"
+                className="px-4 py-2.5 rounded-lg bg-white text-slate-900 hover:bg-slate-100 border border-slate-300 dark:bg-white/10 dark:hover:bg-white/15 dark:border-white/15 dark:text-zinc-100 font-bold text-xs"
               >
                 Load Script, Diagrams &amp; Audio Into Studio Pro
               </button>
               <button
                 type="button"
                 onClick={() => void saveStyleAsTemplate()}
-                className="px-4 py-2.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-bold text-xs"
+                className="px-4 py-2.5 rounded-lg bg-violet-100 text-violet-900 hover:bg-violet-200 border border-violet-300 dark:bg-violet-500/20 dark:hover:bg-violet-500/30 dark:border-violet-400/40 dark:text-violet-200 font-bold text-xs"
               >
                 Save Style as Template
               </button>

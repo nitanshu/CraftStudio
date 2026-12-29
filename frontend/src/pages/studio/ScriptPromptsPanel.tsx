@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { apiPost, getToken } from "../../api/client";
+import { apiPost, getToken, saveCreatorAngle } from "../../api/client";
 import { HookSuggestionsBar } from "../../components/common/HookSuggestionsBar";
 import { SmartAdvisorBox } from "../../components/common/SmartAdvisorBox";
 import { StylePickerModal } from "../../components/common/StylePickerModal";
@@ -25,6 +25,8 @@ export const ScriptPromptsPanel: React.FC = () => {
     setSelectedVoice,
     sourceNotes,
     setSourceNotes,
+    creatorAngle,
+    setYppGateResult,
     plan,
     setPlan,
     setScenesGenerated,
@@ -60,8 +62,22 @@ export const ScriptPromptsPanel: React.FC = () => {
         selectedEngine,
         sourceNotes.trim(),
         selectedTemplate?.id || "",
+        creatorAngle.my_take,
+        creatorAngle.real_failure_mode,
+        creatorAngle.when_not_to_use,
+        creatorAngle.sign_in_line || "",
       ]),
-    [topicDraft, angleDraft, targetMinutes, selectedStoryMode, selectedLanguage, selectedEngine, sourceNotes, selectedTemplate?.id]
+    [
+      topicDraft,
+      angleDraft,
+      targetMinutes,
+      selectedStoryMode,
+      selectedLanguage,
+      selectedEngine,
+      sourceNotes,
+      selectedTemplate?.id,
+      creatorAngle,
+    ]
   );
 
   const canSynthesize = !lastSynthesizedSig || currentSig !== lastSynthesizedSig;
@@ -87,6 +103,22 @@ export const ScriptPromptsPanel: React.FC = () => {
       "Synthesizing Script...",
       `Synthesizing ${targetMinutes}m (${selectedLanguage.toUpperCase()}) script & prompts for "${topic}"...`,
       async ({ taskId, signal }) => {
+        const preSlug =
+          plan?.slug ||
+          topic
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "_")
+            .replace(/^_+|_+$/g, "") ||
+          "project";
+        const hasAngleInput = Boolean(
+          creatorAngle.my_take.trim() ||
+            creatorAngle.real_failure_mode.trim() ||
+            creatorAngle.when_not_to_use.trim() ||
+            (creatorAngle.sign_in_line || "").trim()
+        );
+        if (hasAngleInput) {
+          await saveCreatorAngle(preSlug, creatorAngle, topic, { taskId, signal }).catch(() => null);
+        }
         const resPlan = await apiPost<any>(
           "/api/module3/script",
           {
@@ -105,11 +137,13 @@ export const ScriptPromptsPanel: React.FC = () => {
             camera_fov: activeSeriesProject?.defaults?.camera_fov || "",
             voice,
             voice_style: angleDraft.trim() || activeSeriesProject?.defaults?.default_hook || "",
+            creator_angle: hasAngleInput ? creatorAngle : undefined,
           },
           { taskId, signal }
         );
         if (resPlan.audio_mode) setAudioMode(resPlan.audio_mode);
         setPlan(resPlan);
+        setYppGateResult(null);
         setScenesGenerated(false);
         setClipItems([]);
         setEngineRenders([]);
@@ -385,10 +419,17 @@ export const ScriptPromptsPanel: React.FC = () => {
       <div id="scriptEditor" className="space-y-3">
         {scenes.map((s, i) => (
           <div key={s.clip || i} className="glass-card-inner p-3 space-y-1.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-teal-300">
-                Scene {i + 1}: {s.scene_title || s.clip} (~10s)
-              </span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-bold text-teal-300">
+                  Scene {i + 1}: {s.scene_title || s.clip} (~10s)
+                </span>
+                {s.beat_role && (
+                  <span className="px-1.5 py-0.5 rounded border border-teal-400/30 bg-teal-500/10 text-[10px] font-mono uppercase text-teal-300">
+                    {s.beat_role}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => {

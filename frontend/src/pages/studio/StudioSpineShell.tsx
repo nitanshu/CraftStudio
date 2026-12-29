@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { Box, CheckCircle2, Circle, AlertCircle, RotateCcw } from "lucide-react";
-import { apiPost } from "../../api/client";
+import { Box, CheckCircle2, Circle, AlertCircle, RotateCcw, Sparkles } from "lucide-react";
+import { apiPost, saveCreatorAngle } from "../../api/client";
 import { useStudio } from "../../context/StudioContext";
 
 export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -9,6 +9,9 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
     studioNavOrigin,
     plan,
     contextTopic,
+    topicDraft,
+    creatorAngle,
+    setCreatorAngle,
     voiceSegments,
     clipItems,
     scenesGenerated,
@@ -27,6 +30,28 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
     openCreateModal,
     showToast,
   } = useStudio();
+  const [savingAngle, setSavingAngle] = useState(false);
+
+  const angleTargetSlug =
+    plan?.slug ||
+    (topicDraft || contextTopic || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "") ||
+    "";
+
+  const handleSaveAngle = async () => {
+    const slugToSave = angleTargetSlug || "draft_project";
+    setSavingAngle(true);
+    try {
+      await saveCreatorAngle(slugToSave, creatorAngle, topicDraft || contextTopic || "");
+      showToast("Creator Angle saved to project state.", "success");
+    } catch (e: any) {
+      showToast(e?.message || "Failed to save Creator Angle", "error");
+    } finally {
+      setSavingAngle(false);
+    }
+  };
 
   const [handoffBusy, setHandoffBusy] = useState(false);
 
@@ -299,6 +324,89 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
               >
                 Dismiss
               </button>
+            </div>
+          </div>
+        )}
+        {(currentView === "1" || currentView === "3") && (
+          <div
+            id="creatorAngleCard"
+            className="rounded-xl border border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-[#0d1017] p-3.5 space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-teal-500 dark:text-teal-300 shrink-0" />
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white tracking-tight">
+                    Creator Angle &amp; YPP Originality Shield
+                  </h4>
+                  <p className="text-[11px] text-slate-600 dark:text-zinc-400">
+                    Injected into Beat 1, body beats &amp; closing contrast before script synthesis (8+ words recommended per core field).
+                  </p>
+                </div>
+              </div>
+              <button
+                id="btnSaveCreatorAngle"
+                type="button"
+                disabled={savingAngle}
+                onClick={() => void handleSaveAngle()}
+                className="px-3 py-1 rounded-lg bg-slate-900 text-white hover:bg-slate-800 dark:bg-teal-400 dark:text-zinc-950 dark:hover:bg-teal-300 font-semibold text-[11px] transition shrink-0"
+              >
+                {savingAngle ? "Saving..." : "Save Angle"}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+              <div className="space-y-1">
+                <label htmlFor="caMyTakeInput" className="text-[11px] font-semibold text-slate-700 dark:text-zinc-300">
+                  My Take (Opinion / Rule of Thumb)
+                </label>
+                <input
+                  id="caMyTakeInput"
+                  type="text"
+                  value={creatorAngle.my_take}
+                  onChange={(e) => setCreatorAngle((p) => ({ ...p, my_take: e.target.value }))}
+                  placeholder="e.g. Never put Redis Cluster behind NAT without rewriting gossip bus IPs..."
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100 focus:outline-none focus:border-teal-400"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="caFailureModeInput" className="text-[11px] font-semibold text-slate-700 dark:text-zinc-300">
+                  Real Failure Mode (Concrete Outage / Edge Case)
+                </label>
+                <input
+                  id="caFailureModeInput"
+                  type="text"
+                  value={creatorAngle.real_failure_mode}
+                  onChange={(e) => setCreatorAngle((p) => ({ ...p, real_failure_mode: e.target.value }))}
+                  placeholder="e.g. At 40k req/s a split-brain vote froze writes for 9 minutes because..."
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100 focus:outline-none focus:border-teal-400"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="caWhenNotInput" className="text-[11px] font-semibold text-slate-700 dark:text-zinc-300">
+                  When Not To Use (Boundary / Trade-off)
+                </label>
+                <input
+                  id="caWhenNotInput"
+                  type="text"
+                  value={creatorAngle.when_not_to_use}
+                  onChange={(e) => setCreatorAngle((p) => ({ ...p, when_not_to_use: e.target.value }))}
+                  placeholder="e.g. Skip sharding below 50 GB working set where single primary handles latency..."
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100 focus:outline-none focus:border-teal-400"
+                />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="caSignInInput" className="text-[11px] font-semibold text-slate-700 dark:text-zinc-300">
+                  Sign-In Line <span className="text-slate-600 dark:text-zinc-400 font-normal">(Optional Beat 2)</span>
+                </label>
+                <input
+                  id="caSignInInput"
+                  type="text"
+                  value={creatorAngle.sign_in_line || ""}
+                  onChange={(e) => setCreatorAngle((p) => ({ ...p, sign_in_line: e.target.value }))}
+                  placeholder="e.g. After debugging this on three prod clusters..."
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100 focus:outline-none focus:border-teal-400"
+                />
+              </div>
             </div>
           </div>
         )}

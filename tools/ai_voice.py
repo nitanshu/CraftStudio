@@ -129,7 +129,17 @@ def tools_ai_voice(req: ToolsTTSReq, x_user_token: Optional[str] = Header(defaul
         "ai_voice",
         topic_or_context=f"{voice} ({dur}s)",
         slug="ai_voice",
-        payload={"voice": voice, "provider": provider, "duration": dur, "audio_url": audio_url},
+        payload={
+            "filename": out_name,
+            "voice": voice,
+            "rate": req.rate,
+            "pitch": req.pitch,
+            "provider": provider,
+            "duration": dur,
+            "text_preview": text[:400],
+            "spoken_text": spoken[:400],
+            "audio_url": audio_url,
+        },
     )
     return {
         "message": f"Generated {dur}s voiceover via {voice}",

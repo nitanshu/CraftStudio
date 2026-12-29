@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { apiGet, apiPost } from "../../api/client";
 import { useStudio } from "../../context/StudioContext";
 
@@ -14,18 +14,37 @@ export const ResearchGapsPanel: React.FC = () => {
     setTopicDraft,
     setAngleDraft,
     activeSeriesProject,
+    researchTrends: trends,
+    setResearchTrends: setTrends,
+    researchVideos: videos,
+    setResearchVideos: setVideos,
+    researchGaps: gaps,
+    setResearchGaps: setGaps,
     showView,
     log,
   } = useStudio();
 
-  const [trends, setTrends] = useState<Array<{ topic: string }>>([]);
-  const [videos, setVideos] = useState<Array<{ title: string; channel?: string }>>([]);
-  const [gaps, setGaps] = useState<Array<{ title: string; angle?: string; demand_score?: number; recommended_length?: string }>>([]);
   const [usedGapTitles, setUsedGapTitles] = useState<Set<string>>(new Set());
   const [scanningGaps, setScanningGaps] = useState(false);
 
   const recentSearches = (dashboard?.recent_searches || []).slice(0, 3);
   const recentGaps = dashboard?.recent_gaps || [];
+
+  useEffect(() => {
+    if (trends.length || videos.length || gaps.length || !recentSearches.length) return;
+    const latest = recentSearches[0];
+    if (!latest?.id) return;
+    void apiGet<any>(`/api/activities/${latest.id}`)
+      .then((a) => {
+        if (a?.payload) {
+          if (a.payload.context || a.topic_or_context) setContextTopic(a.payload.context || a.topic_or_context);
+          setTrends(a.payload.trends || []);
+          setVideos(a.payload.videos || []);
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recentSearches.length]);
 
   const scanTrendsAndGaps = async () => {
     const ctx = contextTopic.trim() || "System Design";

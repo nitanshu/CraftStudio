@@ -1078,8 +1078,11 @@ function buildHtml(spec, hasAudio, hasLogo) {
     const endFadeAt = isLast ? Math.max(spEnd + 0.6, totalDur - 0.85) : Math.max(start + 0.4, start + dur - 0.25);
     const fadeDur = isLast ? 0.8 : 0.22;
 
+    const beatRoleClass = sc.beat_role ? ` beat-role-${esc(sc.beat_role)}` : "";
+    const beatRoleAttr = sc.beat_role ? ` data-beat-role="${esc(sc.beat_role)}"` : "";
+
     sceneMarkup += `
-      <div id="scene_${sIdx}" class="clip scene-layer" data-start="${start.toFixed(3)}" data-duration="${dur.toFixed(3)}" data-track-index="1">
+      <div id="scene_${sIdx}" class="clip scene-layer${beatRoleClass}"${beatRoleAttr} data-start="${start.toFixed(3)}" data-duration="${dur.toFixed(3)}" data-track-index="1">
         <div id="${innerId}" class="scene-inner">
           ${renderSceneMarkup(sc, sIdx, spec, W, H, isVertical)}
         </div>
@@ -1259,6 +1262,15 @@ function buildHtml(spec, hasAudio, hasLogo) {
         align-items: center;
         justify-content: center;
         padding: 20px;
+      }
+      .beat-role-failure_mode .glass-card {
+        border-color: rgba(244, 63, 94, 0.72);
+      }
+      .beat-role-boundary .glass-card {
+        border-color: rgba(245, 158, 11, 0.72);
+      }
+      .beat-role-my_take .glass-card {
+        border-color: rgba(56, 189, 248, 0.78);
       }
       .hud-header {
         position: absolute; left: 0; right: 0; top: ${isVertical ? 120 : 42}px;

@@ -59,6 +59,12 @@ class TestPipelineRunner(unittest.TestCase):
             "planned_fixes": ["Compress silent gaps and normalize loudness."],
         }), patch.object(module_jobs, "module7_fixer", return_value={
             "video_url": "/projects/job_test_slug/fixed.mp4"
+        }), patch.object(module_jobs, "evaluate_ypp_readiness", return_value={
+            "readiness_score": 90,
+            "verdict": "PASS",
+            "breakdown": {"creator_angle_presence": 23, "self_similarity": 18, "hook_originality": 14, "external_overlap": 13, "format_rotation": 9, "policy_risk": 13},
+            "reasons": ["Ready for packaging and publication."],
+            "suggested_fixes": [],
         }), patch.object(module_jobs, "suggest_video_metadata", return_value={
             "detected_topic": "Kafka Architecture",
             "titles": [{"style": "High-CTR Hook", "title": "How Kafka Scales"}],
@@ -116,6 +122,7 @@ class TestPipelineRunner(unittest.TestCase):
              patch.object(module_jobs, "module5_voiceover", return_value={"segments": [{"clip": "1.mp4", "audio_duration": 4.2, "clip_duration": 6.0, "fits_window": True}]}), \
              patch.object(module_jobs, "module6_render", return_value={"video_16x9": "/projects/job_retry_slug/v16.mp4", "video_9x16": "", "duration": 6.0}), \
              patch.object(module_jobs, "module7_critic", return_value={"passed": True, "levels": [], "issues": [], "planned_fixes": []}), \
+             patch.object(module_jobs, "evaluate_ypp_readiness", return_value={"readiness_score": 90, "verdict": "PASS", "breakdown": {"creator_angle_presence": 23, "self_similarity": 18, "hook_originality": 14, "external_overlap": 13, "format_rotation": 9, "policy_risk": 13}, "reasons": ["Ready"], "suggested_fixes": []}), \
              patch.object(module_jobs, "suggest_video_metadata", return_value={"detected_topic": "Retry Resume", "titles": [{"style": "SEO", "title": "Retry Works"}], "youtube_description": "d", "youtube_tags": "t", "instagram_caption": "ig"}), \
              patch.object(module_jobs, "generate_3_thumbnails", return_value={"thumbnails": [{"id": 1, "name": "T1", "url": "/projects/job_retry_slug/t1.png"}]}):
             r_retry = client.post(f"/api/jobs/{jid}/retry", headers=h, json={})
@@ -142,6 +149,7 @@ class TestPipelineRunner(unittest.TestCase):
              patch.object(module_jobs, "module5_voiceover", return_value={"segments": []}), \
              patch.object(module_jobs, "module6_render", return_value={"video_16x9": "/projects/job_retry_slug/v16.mp4", "duration": 6.0}), \
              patch.object(module_jobs, "module7_critic", return_value={"passed": True, "levels": [], "issues": [], "planned_fixes": []}), \
+             patch.object(module_jobs, "evaluate_ypp_readiness", return_value={"readiness_score": 90, "verdict": "PASS", "breakdown": {"creator_angle_presence": 23, "self_similarity": 18, "hook_originality": 14, "external_overlap": 13, "format_rotation": 9, "policy_risk": 13}, "reasons": ["Ready"], "suggested_fixes": []}), \
              patch.object(module_jobs, "suggest_video_metadata", return_value={"detected_topic": "Retry", "titles": [], "youtube_description": "", "youtube_tags": "", "instagram_caption": ""}), \
              patch.object(module_jobs, "generate_3_thumbnails", return_value={"thumbnails": []}):
             r_full = client.post(f"/api/jobs/{jid}/retry", headers=h, json={"resume": False})

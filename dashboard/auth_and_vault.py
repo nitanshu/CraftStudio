@@ -16,12 +16,16 @@ from core.db import (
     delete_project_data,
     get_activities,
     get_activity_by_id,
+    get_creator_angle,
     get_or_create_user,
     get_project_states,
+    get_ypp_gate_result,
     list_automation_jobs,
     log_activity,
+    save_creator_angle,
     upsert_project_state,
 )
+from core.schemas import CreatorAngle
 
 router = APIRouter(tags=["auth_activities"])
 
@@ -44,6 +48,16 @@ class ProjectStateReq(BaseModel):
     title: str = ""
     video_url: str = ""
     youtube_url: str = ""
+    creator_angle: Optional[CreatorAngle] = None
+
+
+class SaveCreatorAngleReq(BaseModel):
+    topic: str = ""
+    creator_angle: Optional[CreatorAngle] = None
+    my_take: str = ""
+    real_failure_mode: str = ""
+    when_not_to_use: str = ""
+    sign_in_line: str = ""
 
 
 class SaveScriptReq(BaseModel):
@@ -217,6 +231,8 @@ def _build_project_snapshot(
         "aspect_ratio": plan.get("aspectRatio") or "16:9",
         "full_transcript": full_transcript,
         "plan": plan,
+        "creator_angle": plan.get("creator_angle") or get_creator_angle("default", slug) or None,
+        "ypp_gate_result": get_ypp_gate_result("default", slug) or plan.get("ypp_gate_result") or None,
         "voiceover_segments": voice_segs,
         "video_16x9": v16,
         "video_9x16": v9,
@@ -325,12 +341,47 @@ def enter_with_token(req: TokenReq):
     return {"user": user, "recent_count": len(recent)}
 
 
+@router.get("/api/projects/{slug}/creator-angle")
+def get_project_creator_angle(slug: str, x_user_token: Optional[str] = Header(default="default")):
+    """Retrieve persisted CreatorAngle JSONB for a project slug."""
+    ca = get_creator_angle(x_user_token, slug)
+    return {"ok": True, "slug": slug, "creator_angle": ca or {}}
+
+
+@router.post("/api/projects/{slug}/creator-angle")
+def save_project_creator_angle(slug: str, req: SaveCreatorAngleReq, x_user_token: Optional[str] = Header(default="default")):
+    """Persist CreatorAngle before script generation."""
+    if req.creator_angle is not None:
+        ca_dict = req.creator_angle.model_dump()
+    else:
+        ca_dict = CreatorAngle(
+            my_take=req.my_take,
+            real_failure_mode=req.real_failure_mode,
+            when_not_to_use=req.when_not_to_use,
+            sign_in_line=req.sign_in_line,
+        ).model_dump()
+    row = save_creator_angle(x_user_token, slug, ca_dict, title=req.topic)
+    pdir = os.path.join(PROJECTS_DIR, slug)
+    plan_path = os.path.join(pdir, "plan.json")
+    if os.path.exists(plan_path):
+        try:
+            with open(plan_path) as f:
+                pl = json.load(f) or {}
+            pl["creator_angle"] = ca_dict
+            with open(plan_path, "w") as f:
+                json.dump(pl, f, indent=2)
+        except Exception:
+            pass
+    return {"ok": True, "slug": slug, "creator_angle": ca_dict, "state": row}
+
+
 @router.post("/api/projects/state")
 def update_project_state(req: ProjectStateReq, x_user_token: Optional[str] = Header(default="default")):
     """Promote/move a project or video state (next_to_work_on | working_on | qa_fixed | live)."""
     allowed = {"next_to_work_on", "working_on", "qa_fixed", "live"}
     if req.status not in allowed:
         raise HTTPException(400, f"status must be one of {sorted(allowed)}")
+    ca_dict = req.creator_angle.model_dump() if req.creator_angle else None
     row = upsert_project_state(
         x_user_token,
         slug=req.slug,
@@ -340,6 +391,7 @@ def update_project_state(req: ProjectStateReq, x_user_token: Optional[str] = Hea
         last_action=f"marked_{req.status}",
         video_url=req.video_url,
         youtube_url=req.youtube_url,
+        creator_angle=ca_dict,
     )
     log_activity(x_user_token, "dashboard", f"state_{req.status}", topic_or_context=req.title or req.slug, slug=req.slug, payload=row)
     return {"ok": True, "state": row}
@@ -805,6 +857,89 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
         "fixes": [buckets[k]["fixes"] for k in days_sorted] if days_sorted else [achievements["videos_fixed"]],
     }
 
+    job_acts = get_activities(tok, limit=30, module="module_jobs")
+    ypp_alerts = []
+    for ja in job_acts:
+        if ja.get("action") == "ypp_gate_soft_fail":
+            pl = ja.get("payload") or {}
+            ypp_alerts.append({
+                "slug": ja.get("slug") or "",
+                "topic": ja.get("topic_or_context") or "",
+                "verdict": pl.get("verdict") or "NEEDS_REVIEW",
+                "readiness_score": pl.get("readiness_score", 0),
+                "reasons": pl.get("reasons") or [],
+                "suggested_fixes": pl.get("suggested_fixes") or [],
+                "created_at": ja.get("created_at") or "",
+            })
+
+    # 8. Unified Last Working Data across every workspace (keep last 2-3 items per workspace)
+    last_working_data: list[dict] = []
+    per_cat_count: dict[str, int] = {}
+    seen_work_keys: set[tuple[str, str]] = set()
+    _cat_map = {
+        "module_analyzer": ("analyzer", "Video Analyzer", "analyzer"),
+        "tools.auto_captioner": ("caption", "Auto-Captioner", "tools"),
+        "tools.ratio_converter": ("convert", "Ratio Converter", "tools"),
+        "tools.ai_voice": ("voice", "AI Voice", "tools"),
+        "module7_qa": ("critic", "Critic QA", "7"),
+        "module3_script": ("studio", "Studio Pro Script", "3"),
+    }
+    for act in all_acts:
+        mod = act.get("module") or ""
+        if mod not in _cat_map:
+            continue
+        cat_key, cat_label, target_view = _cat_map[mod]
+        if per_cat_count.get(cat_key, 0) >= 3:
+            continue
+        pl = act.get("payload") or {}
+        slug = (act.get("slug") or pl.get("slug") or "").strip()
+        url = str(pl.get("video_url") or pl.get("audio_url") or "").strip()
+        dedup_id = url or slug or str(act.get("id"))
+        if (cat_key, dedup_id) in seen_work_keys:
+            continue
+        # Verify tool output files still exist on disk if a local media URL is attached
+        if url.startswith("/projects/"):
+            rel_fp = url[len("/projects/"):].lstrip("/")
+            if not os.path.isfile(os.path.join(PROJECTS_DIR, rel_fp)):
+                continue
+        seen_work_keys.add((cat_key, dedup_id))
+        per_cat_count[cat_key] = per_cat_count.get(cat_key, 0) + 1
+
+        if cat_key == "analyzer":
+            title = (pl.get("meta") or {}).get("title") or act.get("topic_or_context") or slug
+            tel = pl.get("telemetry") or {}
+            subtitle = f"{tel.get('aspect_ratio') or '—'} • {tel.get('duration') or 0}s"
+        elif cat_key == "caption":
+            title = pl.get("source_name") or act.get("topic_or_context") or pl.get("filename") or "Captioned MP4"
+            subtitle = f"{pl.get('style') or 'Obsidian'} • {pl.get('word_count') or pl.get('words') or 0} words"
+        elif cat_key == "convert":
+            title = pl.get("source_title") or pl.get("filename") or "Converted MP4"
+            subtitle = f"{pl.get('target_ar') or '9:16'} • {pl.get('fit_mode') or 'blur_bg'}"
+        elif cat_key == "voice":
+            title = pl.get("voice") or act.get("topic_or_context") or "AI Voiceover"
+            subtitle = f"{pl.get('duration') or 0}s • {(pl.get('text_preview') or '')[:42]}"
+        elif cat_key == "critic":
+            title = act.get("topic_or_context") or slug
+            subtitle = f"QA Score {pl.get('score', '—')}/100" if act.get("action") == "critic_check" else "QA Fixed"
+        else:
+            title = act.get("topic_or_context") or slug
+            subtitle = f"{len(pl.get('scenes') or [])} scenes"
+
+        last_working_data.append({
+            "id": str(act.get("id") or dedup_id),
+            "category": cat_key,
+            "category_label": cat_label,
+            "title": str(title or cat_label)[:80],
+            "subtitle": str(subtitle or "").strip(),
+            "slug": slug,
+            "url": url,
+            "view": target_view,
+            "created_at": act.get("created_at") or "",
+            "payload": pl if cat_key == "analyzer" else {},
+        })
+        if len(last_working_data) >= 9:
+            break
+
     return {
         "user": user,
         "live_videos": live_states,
@@ -818,6 +953,8 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
         "trending_videos": trending_videos[:6],
         "chart_series": chart_series,
         "social_stats": social_stats,
+        "ypp_alerts": ypp_alerts[:5],
+        "last_working_data": last_working_data,
         "spotlight": {
             "live": live_vid,
             "fixed": fixed_vid,

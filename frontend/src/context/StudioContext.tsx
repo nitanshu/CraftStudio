@@ -4,6 +4,7 @@ import type {
   AutomationJob,
   ChannelProject,
   ClipItem,
+  CreatorAngle,
   DashboardResponse,
   EngineRenderItem,
   ModalConfig,
@@ -17,6 +18,7 @@ import type {
   ToastMessage,
   ViewId,
   VoiceSegment,
+  YppGateResult,
 } from "../types/studio";
 import { detectTemplateEngine, extractTemplateTopic } from "../utils/format";
 
@@ -169,6 +171,10 @@ export interface StudioContextValue {
   setAngleDraft: (v: string) => void;
   targetMinutes: number;
   setTargetMinutes: (v: number) => void;
+  creatorAngle: CreatorAngle;
+  setCreatorAngle: React.Dispatch<React.SetStateAction<CreatorAngle>>;
+  yppGateResult: YppGateResult | null;
+  setYppGateResult: React.Dispatch<React.SetStateAction<YppGateResult | null>>;
 
   // QA Critic/Fixer state
   qaSlug: string;
@@ -185,6 +191,26 @@ export interface StudioContextValue {
   setIssues: (arr: any[]) => void;
   plannedFixes: string[];
   setPlannedFixes: (arr: string[]) => void;
+  criticReport: any;
+  setCriticReport: (d: any) => void;
+  qaPostVerify: any;
+  setQaPostVerify: (d: any) => void;
+  researchTrends: Array<{ topic: string }>;
+  setResearchTrends: React.Dispatch<React.SetStateAction<Array<{ topic: string }>>>;
+  researchVideos: Array<{ title: string; channel?: string }>;
+  setResearchVideos: React.Dispatch<React.SetStateAction<Array<{ title: string; channel?: string }>>>;
+  researchGaps: Array<{ title: string; angle?: string; demand_score?: number; recommended_length?: string }>;
+  setResearchGaps: React.Dispatch<React.SetStateAction<Array<{ title: string; angle?: string; demand_score?: number; recommended_length?: string }>>>;
+  toolsCapRes: any;
+  setToolsCapRes: (d: any) => void;
+  toolsArRes: any;
+  setToolsArRes: (d: any) => void;
+  toolsTtsRes: any;
+  setToolsTtsRes: (d: any) => void;
+  toolsTtsText: string;
+  setToolsTtsText: (v: string) => void;
+  toolsTtsVoice: string;
+  setToolsTtsVoice: (v: string) => void;
   studioStepErrors: Record<string, StepErrorEntry>;
   recordStudioStepError: (viewId: string, actionName: string, message: string, retryFn?: (() => void) | null) => void;
   clearStudioStepError: (viewId: string) => void;
@@ -316,6 +342,13 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [topicDraft, setTopicDraft] = useState("");
   const [angleDraft, setAngleDraft] = useState("");
   const [targetMinutes, setTargetMinutes] = useState(2);
+  const [creatorAngle, setCreatorAngle] = useState<CreatorAngle>({
+    my_take: "",
+    real_failure_mode: "",
+    when_not_to_use: "",
+    sign_in_line: "",
+  });
+  const [yppGateResult, setYppGateResult] = useState<YppGateResult | null>(null);
 
   // QA
   const [qaSlug, setQaSlug] = useState("");
@@ -325,6 +358,16 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [qaSubTab, setQaSubTab] = useState<"critic" | "fixer">("critic");
   const [issues, setIssues] = useState<any[]>([]);
   const [plannedFixes, setPlannedFixes] = useState<string[]>([]);
+  const [criticReport, setCriticReport] = useState<any>(null);
+  const [qaPostVerify, setQaPostVerify] = useState<any>(null);
+  const [researchTrends, setResearchTrends] = useState<Array<{ topic: string }>>([]);
+  const [researchVideos, setResearchVideos] = useState<Array<{ title: string; channel?: string }>>([]);
+  const [researchGaps, setResearchGaps] = useState<Array<{ title: string; angle?: string; demand_score?: number; recommended_length?: string }>>([]);
+  const [toolsCapRes, setToolsCapRes] = useState<any>(null);
+  const [toolsArRes, setToolsArRes] = useState<any>(null);
+  const [toolsTtsRes, setToolsTtsRes] = useState<any>(null);
+  const [toolsTtsText, setToolsTtsText] = useState("");
+  const [toolsTtsVoice, setToolsTtsVoice] = useState("en-US-AndrewNeural");
   const [studioStepErrors, setStudioStepErrors] = useState<Record<string, StepErrorEntry>>({});
 
   // Analyzer & Instant Video handoffs
@@ -702,6 +745,14 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setSelectedAspect(snap.aspect_ratio);
       }
       setVoiceSegments(snap.voiceover_segments || []);
+      const loadedAngle = snap.creator_angle || snap.plan.creator_angle;
+      setCreatorAngle({
+        my_take: loadedAngle?.my_take || "",
+        real_failure_mode: loadedAngle?.real_failure_mode || "",
+        when_not_to_use: loadedAngle?.when_not_to_use || "",
+        sign_in_line: loadedAngle?.sign_in_line || "",
+      });
+      setYppGateResult(snap.ypp_gate_result || snap.plan.ypp_gate_result || null);
 
       if (targetView) showView(targetView, "create");
     },
@@ -739,6 +790,8 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setSourceNotes("");
       setTopicDraft("");
       setAngleDraft("");
+      setCreatorAngle({ my_take: "", real_failure_mode: "", when_not_to_use: "", sign_in_line: "" });
+      setYppGateResult(null);
       setStudioStepErrors({});
       localStorage.removeItem(`craft_active_slug_${getToken()}`);
 
@@ -1081,6 +1134,10 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setAngleDraft,
         targetMinutes,
         setTargetMinutes,
+        creatorAngle,
+        setCreatorAngle,
+        yppGateResult,
+        setYppGateResult,
         qaSlug,
         setQaSlug,
         qaOriginalUrl,
@@ -1095,6 +1152,26 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setIssues,
         plannedFixes,
         setPlannedFixes,
+        criticReport,
+        setCriticReport,
+        qaPostVerify,
+        setQaPostVerify,
+        researchTrends,
+        setResearchTrends,
+        researchVideos,
+        setResearchVideos,
+        researchGaps,
+        setResearchGaps,
+        toolsCapRes,
+        setToolsCapRes,
+        toolsArRes,
+        setToolsArRes,
+        toolsTtsRes,
+        setToolsTtsRes,
+        toolsTtsText,
+        setToolsTtsText,
+        toolsTtsVoice,
+        setToolsTtsVoice,
         studioStepErrors,
         recordStudioStepError,
         clearStudioStepError,

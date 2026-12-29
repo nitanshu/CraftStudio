@@ -99,8 +99,12 @@ export const InstantVideoPage: React.FC = () => {
   const loadHistory = async () => {
     try {
       const data = await apiGet<{ items?: any[]; samples?: any[] }>("/api/simple-video/history");
-      setHistoryItems((data.items || []).slice(0, 3));
+      const items = (data.items || []).slice(0, 3);
+      setHistoryItems(items);
       setSampleItems((data.samples || []).filter((s) => s.rendered && s.video_url).slice(0, 3));
+      if (!renderResult && !activeRunId && !simpleHandoff && items[0]?.video_url) {
+        setRenderResult(items[0]);
+      }
     } catch {}
   };
 

@@ -1,4 +1,5 @@
 """Background Pipeline Runner & Step-by-Step Job Monitor (8-Stage Automation Queue)."""
+import json
 import os
 import shutil
 import threading
@@ -15,6 +16,8 @@ from core.db import (
     create_automation_job,
     get_automation_job,
     get_channel_project,
+    get_creator_angle,
+    get_recent_scripts,
     link_video_to_channel_project,
     list_automation_jobs,
     log_activity,
@@ -22,13 +25,13 @@ from core.db import (
     update_automation_job,
     upsert_project_state,
 )
-from core.schemas import FixerReq, GenerateVisualsReq, RenderReq, ScriptReq, VoiceReq
+from core.schemas import CreatorAngle, FixerReq, GenerateVisualsReq, RenderReq, ScriptReq, VoiceReq
 from engines import normalize_render_engine
 from scripts_and_prompts.script_generator import module3_script
 from visual_engines.scene_visuals import module4_generate
 from voiceover.tts_sync import module5_voiceover
 from visual_engines.video_renderer import module6_render
-from critic_and_fixer.video_critic import module7_critic
+from critic_and_fixer.video_critic import evaluate_ypp_readiness, module7_critic
 from critic_and_fixer.prompt_fixer import module7_fixer
 from packaging_and_publish.seo_and_title import VideoSuggestReq, suggest_video_metadata
 from packaging_and_publish.thumbnail_generator import ThumbnailGenReq, generate_3_thumbnails
@@ -64,6 +67,7 @@ class AutomateJobReq(BaseModel):
     fal_model: str = "veo3/fast"
     channel_project_id: Optional[int] = None
     reference_thumbnail_url: str = ""
+    creator_angle: Optional[CreatorAngle] = None
 
 
 class RetryJobReq(BaseModel):
@@ -312,6 +316,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
                         camera_fov=req_data.get("camera_fov"),
                         voice=req_data.get("voice"),
                         voice_style=req_data.get("angle"),
+                        creator_angle=CreatorAngle(**req_data["creator_angle"]) if isinstance(req_data.get("creator_angle"), dict) else req_data.get("creator_angle"),
                     ),
                     x_user_token=token,
                 )
@@ -504,6 +509,77 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
             else:
                 steps[5]["trace"] = {"skipped_reason": "Critic passed all 4 levels with 0 issues"}
                 _mark(5, "done", "Clean QA — no fixes needed", "Critic passed all 4 levels; skipped redundant re-encode")
+
+        # YPP-Safety Gate check after script/QA checks and before packaging/SEO/thumbnails
+        if start_idx <= 6 and not (resume_state or {}).get("qa_fix_mode"):
+            script_beats = list((plan or {}).get("scenes") or [])
+            if not script_beats and slug:
+                plan_fp = os.path.join(PROJECTS_DIR, slug, "plan.json")
+                if os.path.exists(plan_fp):
+                    try:
+                        with open(plan_fp, encoding="utf-8") as pf:
+                            loaded_plan = json.load(pf)
+                            plan = loaded_plan
+                            script_beats = list(loaded_plan.get("scenes") or [])
+                    except Exception:
+                        pass
+            if not script_beats:
+                preview_scenes = (steps[0].get("trace") or {}).get("scenes_preview") or []
+                script_beats = [{"scene_title": s.get("title") or "", "narration": s.get("narration") or ""} for s in preview_scenes if isinstance(s, dict)]
+
+            eff_creator_angle = (
+                req_data.get("creator_angle")
+                or (plan or {}).get("creator_angle")
+                or (get_creator_angle(token, slug) if slug else None)
+            )
+            recent_scripts = get_recent_scripts(token, limit=30, exclude_slug=slug or "")
+            ypp_res = evaluate_ypp_readiness(
+                slug or slugify(req_data["topic"]),
+                script_beats,
+                eff_creator_angle,
+                recent_scripts,
+                token=token,
+            )
+            result["ypp_gate"] = ypp_res
+            log_idx = 5 if start_idx <= 5 else 4
+            _log(log_idx, f"YPP-Safety Gate: {ypp_res.get('verdict')} ({ypp_res.get('readiness_score')}/100)")
+            for reason in (ypp_res.get("reasons") or [])[:5]:
+                _log(log_idx, f"  • {reason}")
+
+            if ypp_res.get("verdict") != "PASS":
+                for skip_i in range(6, len(steps)):
+                    steps[skip_i]["status"] = "skipped"
+                    steps[skip_i]["detail"] = f"Paused by YPP-Safety Gate ({ypp_res.get('verdict')})"
+                reason_summary = "; ".join(ypp_res.get("reasons") or [])[:500] or f"YPP-Safety Gate verdict: {ypp_res.get('verdict')}"
+                update_automation_job(
+                    job_id,
+                    slug=slug,
+                    status="paused",
+                    current_step="seo",
+                    failed_step="ypp_gate",
+                    error_message=reason_summary,
+                    steps=steps,
+                    result=result,
+                )
+                if slug:
+                    upsert_project_state(
+                        token,
+                        slug=slug,
+                        title=req_data["topic"],
+                        status="working_on",
+                        last_module="module_jobs",
+                        last_action="ypp_gate_soft_fail",
+                        ypp_gate_result=ypp_res,
+                    )
+                log_activity(
+                    token,
+                    "module_jobs",
+                    "ypp_gate_soft_fail",
+                    topic_or_context=req_data["topic"],
+                    slug=slug,
+                    payload=ypp_res,
+                )
+                return
 
         # STEP 7: Title & SEO Suggester
         if start_idx <= 6:
@@ -730,6 +806,7 @@ def start_background_job(token: str, req: AutomateJobReq) -> dict:
         "fal_model": req.fal_model or "veo3/fast",
         "channel_project_id": getattr(req, "channel_project_id", None),
         "reference_thumbnail_url": getattr(req, "reference_thumbnail_url", "") or "",
+        "creator_angle": req.creator_angle.model_dump() if getattr(req, "creator_angle", None) else None,
     }
     t = threading.Thread(target=_run_pipeline_job, args=(job["id"], tok, req_data), daemon=True)
     t.start()
@@ -888,6 +965,9 @@ def retry_job(job_id: int, req: Optional[RetryJobReq] = None, x_user_token: Opti
     if explicit_step:
         start_idx = _stage_index(explicit_step)
         target_step = _STAGE_KEYS[start_idx]
+    elif (old.get("failed_step") or "").strip().lower() == "ypp_gate":
+        target_step = "seo"
+        start_idx = _STAGE_KEYS.index("seo")
     elif (old.get("failed_step") or "").strip().lower() in _STAGE_KEYS:
         target_step = old["failed_step"].strip().lower()
         start_idx = _STAGE_KEYS.index(target_step)

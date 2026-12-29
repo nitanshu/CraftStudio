@@ -1,11 +1,14 @@
-import React, { useRef, useState } from "react";
-import { Upload } from "lucide-react";
-import { apiPost, apiUpload, isCancelError } from "../../api/client";
+import React, { useEffect, useRef, useState } from "react";
+import { ShieldCheck, Upload } from "lucide-react";
+import { apiGet, apiPost, apiUpload, evaluateYppGate, isCancelError } from "../../api/client";
 import { useStudio } from "../../context/StudioContext";
 
 export const CriticFixerPanel: React.FC = () => {
   const {
     plan,
+    creatorAngle,
+    yppGateResult,
+    setYppGateResult,
     qaSlug,
     setQaSlug,
     qaOriginalUrl,
@@ -20,6 +23,10 @@ export const CriticFixerPanel: React.FC = () => {
     setIssues,
     plannedFixes,
     setPlannedFixes,
+    criticReport,
+    setCriticReport,
+    qaPostVerify: postVerify,
+    setQaPostVerify: setPostVerify,
     loadDashboard,
     loadJobs,
     setSelectedJobId,
@@ -38,17 +45,53 @@ export const CriticFixerPanel: React.FC = () => {
   const [optRebuild, setOptRebuild] = useState(false);
 
   const [qaBusy, setQaBusy] = useState(false);
-  const [criticReport, setCriticReport] = useState<any>(null);
+  const [qaHistory, setQaHistory] = useState<any[]>([]);
   const [fixStatuses, setFixStatuses] = useState<Array<{ label: string; status: "pending" | "running" | "done" }>>([]);
-  const [postVerify, setPostVerify] = useState<any>(null);
+
+  const applySavedQaRun = (item: any) => {
+    if (!item?.slug) return;
+    setQaSlug(item.slug);
+    setQaFilename(item.topic || item.slug);
+    if (item.video_url) setQaOriginalUrl(item.video_url);
+    setQaFixedUrl(item.fixed_video_url || "");
+    setIssues(item.issues || []);
+    setPlannedFixes(item.planned_fixes || []);
+    if (item.ypp_gate) setYppGateResult(item.ypp_gate);
+    if (item.post_fix_verification) setPostVerify(item.post_fix_verification);
+    if (item.score !== undefined || (item.levels || []).length) {
+      setCriticReport({
+        slug: item.slug,
+        score: item.score ?? 100,
+        passed: item.passed ?? !(item.issues || []).length,
+        levels: item.levels || [],
+        issues: item.issues || [],
+        planned_fixes: item.planned_fixes || [],
+        video_url: item.video_url || "",
+      });
+    }
+  };
+
+  useEffect(() => {
+    void apiGet<{ items?: any[] }>("/api/module7/history")
+      .then((res) => {
+        const list = (res.items || []).slice(0, 3);
+        setQaHistory(list);
+        if (!criticReport && !qaSlug && !plan?.slug && list[0]) {
+          applySavedQaRun(list[0]);
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const qaAbortRef = useRef<AbortController | null>(null);
   const qaTaskIdRef = useRef<string>("");
 
   const targetSlug = qaSlug || plan?.slug || "";
+  const yppFixes = yppGateResult?.suggested_fixes || [];
   const canRunFixer = Boolean(
-    targetSlug && (plannedFixes.length || issues.length || customPrompt.trim() || optBgmSfx || optBranding || optRebuild)
+    targetSlug && (plannedFixes.length || yppFixes.length || issues.length || customPrompt.trim() || optBgmSfx || optBranding || optRebuild)
   );
 
   const stopQaAction = async () => {
@@ -77,6 +120,7 @@ export const CriticFixerPanel: React.FC = () => {
     try {
       const res = await apiPost<any>("/api/module7/critic", { slug: effSlug }, { signal: ctrl.signal, taskId: tid });
       setCriticReport(res);
+      if (res.ypp_gate) setYppGateResult(res.ypp_gate);
       setIssues(res.issues || []);
       setPlannedFixes(res.planned_fixes || []);
       if (!qaOriginalUrl && res.video_url) setQaOriginalUrl(res.video_url);
@@ -115,9 +159,30 @@ export const CriticFixerPanel: React.FC = () => {
     }
   };
 
+  const runYppGateAudit = async () => {
+    const effSlug = targetSlug;
+    if (!effSlug && !(plan?.scenes || []).length) {
+      showToast("Synthesize a script or select a project first.", "warning");
+      return;
+    }
+    setQaBusy(true);
+    try {
+      const gate = await evaluateYppGate(effSlug || "draft_project", {
+        creator_angle: creatorAngle,
+        script_beats: plan?.scenes || [],
+      });
+      setYppGateResult(gate);
+      showToast(`YPP-Safety Gate: ${gate.verdict} (${gate.readiness_score}/100)`, gate.verdict === "PASS" ? "success" : "warning");
+    } catch (e: any) {
+      showToast(e?.message || "YPP Gate audit failed", "error");
+    } finally {
+      setQaBusy(false);
+    }
+  };
+
   const runFixerAgent = async () => {
     if (!targetSlug) return showToast("Upload a video or render a project first.", "warning");
-    const previewSteps = [...plannedFixes];
+    const previewSteps = [...plannedFixes, ...yppFixes.filter((fx) => !plannedFixes.includes(fx))];
     if (optRebuild) previewSteps.push("Transcribe & rebuild into 8-slide Obsidian Glass HyperFrames blueprint");
     if (optBlankFix) previewSteps.push("Preserve native HD quality & bridge blank transition gaps");
     if (optBranding) previewSteps.push("Add Distributed Craft circular bottom logo & Subscribe CTA");
@@ -140,7 +205,7 @@ export const CriticFixerPanel: React.FC = () => {
     const finalPrompt = String(modalRes.prompt || "").trim();
     setCustomPrompt(finalPrompt);
 
-    const steps = [...plannedFixes];
+    const steps = [...plannedFixes, ...yppFixes.filter((fx) => !plannedFixes.includes(fx))];
     if (finalPrompt && !steps.some((s) => s.toLowerCase().includes("custom prompt"))) {
       steps.push("Apply custom Fixer prompt & voiceover/branding instructions");
     }
@@ -165,6 +230,7 @@ export const CriticFixerPanel: React.FC = () => {
             action: steps[i],
             issues,
             planned_fixes: i === steps.length - 1 ? previewSteps : [],
+            suggested_fixes: yppFixes,
             custom_prompt: finalPrompt,
             add_bgm_sfx: optBgmSfx,
             add_branding: optBranding,
@@ -278,6 +344,29 @@ export const CriticFixerPanel: React.FC = () => {
         </div>
       </div>
 
+      {qaHistory.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mr-1">
+            Last {qaHistory.length} QA Audits:
+          </span>
+          {qaHistory.map((item) => (
+            <button
+              key={item.slug}
+              type="button"
+              onClick={() => applySavedQaRun(item)}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] transition truncate max-w-[200px] ${
+                targetSlug === item.slug
+                  ? "bg-blue-600 border-blue-700 text-white font-bold dark:bg-teal-400 dark:text-zinc-950 dark:border-teal-300"
+                  : "bg-slate-50 dark:bg-[#09090b] border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300"
+              }`}
+            >
+              {item.topic || item.slug}
+              {item.score !== undefined ? ` (${item.score}/100)` : ""}
+            </button>
+          ))}
+        </div>
+      )}
+
       {qaSubTab === "critic" && (
         <div
           id="qaUploadDropzone"
@@ -386,6 +475,15 @@ export const CriticFixerPanel: React.FC = () => {
           1. Run Critic AI Check
         </button>
         <button
+          id="btnRunYppGate"
+          type="button"
+          disabled={qaBusy || (!targetSlug && !(plan?.scenes || []).length)}
+          onClick={() => void runYppGateAudit()}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-semibold text-xs"
+        >
+          <ShieldCheck className="w-3.5 h-3.5" /> Run YPP-Safety Gate
+        </button>
+        <button
           id="btnRunFixer"
           type="button"
           disabled={qaBusy || !canRunFixer}
@@ -426,6 +524,63 @@ export const CriticFixerPanel: React.FC = () => {
 
       {/* Results */}
       <div className="space-y-3 text-xs">
+        {yppGateResult && (
+          <div
+            id="yppGateResultCard"
+            className={`glass-card-inner p-3.5 space-y-2 border ${
+              yppGateResult.verdict === "PASS"
+                ? "border-emerald-500/35 bg-emerald-950/20"
+                : yppGateResult.verdict === "NEEDS_REVIEW"
+                ? "border-amber-500/40 bg-amber-950/20"
+                : "border-rose-500/45 bg-rose-950/25"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-teal-300 shrink-0" />
+                <span className="font-bold text-white">YPP-Safety Gate Readiness</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
+                    yppGateResult.verdict === "PASS"
+                      ? "bg-emerald-500/20 border-emerald-400/45 text-emerald-300"
+                      : yppGateResult.verdict === "NEEDS_REVIEW"
+                      ? "bg-amber-500/20 border-amber-400/45 text-amber-300"
+                      : "bg-rose-500/20 border-rose-400/45 text-rose-300"
+                  }`}
+                >
+                  {yppGateResult.verdict}
+                </span>
+              </div>
+              <span className="font-mono text-sm font-extrabold text-white">
+                {yppGateResult.readiness_score}/100
+              </span>
+            </div>
+            {yppGateResult.breakdown && (
+              <div className="flex flex-wrap gap-1.5 text-[10px]">
+                {Object.entries(yppGateResult.breakdown).map(([k, v]) => (
+                  <span key={k} className="px-2 py-0.5 rounded bg-black/30 border border-white/10 text-zinc-300 font-mono">
+                    {k}: <strong className="text-teal-300">{v}</strong>
+                  </span>
+                ))}
+              </div>
+            )}
+            {(yppGateResult.reasons || []).length > 0 && (
+              <div className="space-y-1 text-[11px] text-zinc-200">
+                {yppGateResult.reasons.map((r, idx) => (
+                  <div key={idx}>• {r}</div>
+                ))}
+              </div>
+            )}
+            {(yppGateResult.suggested_fixes || []).length > 0 && (
+              <div className="pt-1 border-t border-white/10 text-[11px] text-sky-300 space-y-0.5">
+                <div className="font-semibold">Auto-Repair Fixes (fed into Fixer):</div>
+                {yppGateResult.suggested_fixes.map((fx, idx) => (
+                  <div key={idx}>→ {fx}</div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {criticReport && (
           <div className="space-y-2.5">
             <div className="glass-card-inner p-3 flex flex-wrap items-center justify-between gap-2">

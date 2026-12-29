@@ -152,6 +152,8 @@ export const PipelinePage: React.FC = () => {
                     ? "bg-emerald-400"
                     : activeJob.status === "running"
                     ? "bg-teal-400 animate-pulse"
+                    : activeJob.status === "paused"
+                    ? "bg-amber-400"
                     : activeJob.status === "failed"
                     ? "bg-rose-400"
                     : "bg-zinc-500"
@@ -229,11 +231,21 @@ export const PipelinePage: React.FC = () => {
                   <button
                     type="button"
                     disabled={busyAction}
-                    onClick={() => void retryJob(activeJob.id, activeJob.failed_step || "script", activeJob.status === "failed")}
+                    onClick={() =>
+                      void retryJob(
+                        activeJob.id,
+                        activeJob.failed_step === "ypp_gate" ? "seo" : activeJob.failed_step || "script",
+                        activeJob.status === "failed" || activeJob.status === "paused"
+                      )
+                    }
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-bold text-[11px]"
                   >
                     <RotateCcw className="w-3 h-3" />{" "}
-                    {activeJob.status === "failed" ? `Retry ${activeJob.failed_step || "Step"}` : "Restart Run"}
+                    {activeJob.status === "paused"
+                      ? "Resume YPP Gate"
+                      : activeJob.status === "failed"
+                      ? `Retry ${activeJob.failed_step || "Step"}`
+                      : "Restart Run"}
                   </button>
                 )}
               </div>

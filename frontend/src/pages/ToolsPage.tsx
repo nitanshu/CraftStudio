@@ -11,6 +11,7 @@ interface ToolOutputItem {
   url: string;
   size_mb: number;
   created_at: string;
+  meta?: Record<string, any>;
 }
 
 export const ToolsPage: React.FC = () => {
@@ -27,6 +28,16 @@ export const ToolsPage: React.FC = () => {
     setSelectedJobId,
     loadJobs,
     showView,
+    toolsCapRes: capRes,
+    setToolsCapRes: setCapRes,
+    toolsArRes: arRes,
+    setToolsArRes: setArRes,
+    toolsTtsRes: ttsRes,
+    setToolsTtsRes: setTtsRes,
+    toolsTtsText: ttsText,
+    setToolsTtsText: setTtsText,
+    toolsTtsVoice: ttsVoice,
+    setToolsTtsVoice: setTtsVoice,
   } = useStudio();
 
   // Auto-Captioner
@@ -35,7 +46,6 @@ export const ToolsPage: React.FC = () => {
   const [capStyle, setCapStyle] = useState("Obsidian");
   const [capLang, setCapLang] = useState("English");
   const [capBusy, setCapBusy] = useState(false);
-  const [capRes, setCapRes] = useState<any>(null);
 
   // Ratio Converter
   const arFileRef = useRef<HTMLInputElement>(null);
@@ -44,31 +54,87 @@ export const ToolsPage: React.FC = () => {
   const [arFit, setArFit] = useState("blur_bg");
   const [arBusy, setArBusy] = useState(false);
   const [rebuildBusy, setRebuildBusy] = useState(false);
-  const [arRes, setArRes] = useState<any>(null);
 
   // AI Voice (TTS)
-  const [ttsText, setTtsText] = useState("");
-  const [ttsVoice, setTtsVoice] = useState("en-US-AndrewNeural");
   const [ttsRate, setTtsRate] = useState("-4%");
   const [ttsPitch, setTtsPitch] = useState("-2Hz");
   const [ttsLexicon, setTtsLexicon] = useState(true);
   const [ttsBusy, setTtsBusy] = useState(false);
-  const [ttsRes, setTtsRes] = useState<any>(null);
 
   // Saved tool outputs shown directly on this page
   const [outputs, setOutputs] = useState<ToolOutputItem[]>([]);
+  const [recentByTool, setRecentByTool] = useState<{
+    caption: ToolOutputItem[];
+    convert: ToolOutputItem[];
+    voice: ToolOutputItem[];
+  }>({ caption: [], convert: [], voice: [] });
   const [outputFilter, setOutputFilter] = useState<"all" | "convert" | "caption" | "voice">("all");
 
-  const loadOutputs = useCallback(async () => {
+  const applySavedCaptionItem = (it: ToolOutputItem) => {
+    const m = it.meta || {};
+    setCapRes({
+      video_url: it.url,
+      duration: m.duration ?? 0,
+      style: m.style || "Obsidian",
+      message: m.source_name ? `Last saved: ${m.source_name}` : `Last saved: ${it.filename}`,
+    });
+    if (m.style) setCapStyle(m.style);
+    if (m.language) setCapLang(m.language);
+  };
+
+  const applySavedConvertItem = (it: ToolOutputItem) => {
+    const m = it.meta || {};
+    setArRes({
+      video_url: it.url,
+      duration: m.duration ?? 0,
+      target_ar: m.target_ar || "9:16",
+      fit_mode: m.fit_mode || "blur_bg",
+      message: m.source_title ? `Last saved: ${m.source_title} (${m.target_ar || ""})` : `Last saved: ${it.filename}`,
+    });
+    if (m.target_ar && ["9:16", "16:9", "1:1"].includes(m.target_ar)) setArTarget(m.target_ar);
+    if (m.fit_mode) setArFit(m.fit_mode);
+  };
+
+  const applySavedVoiceItem = (it: ToolOutputItem) => {
+    const m = it.meta || {};
+    setTtsRes({
+      audio_url: it.url,
+      duration: m.duration ?? 0,
+      voice: m.voice || ttsVoice,
+      message: `Last saved: ${m.voice || it.filename} (${m.duration ?? 0}s)`,
+    });
+    if (m.voice) setTtsVoice(m.voice);
+    if (m.rate) setTtsRate(m.rate);
+    if (m.pitch) setTtsPitch(m.pitch);
+    if (m.text_preview && !ttsText.trim()) setTtsText(m.text_preview);
+  };
+
+  const loadOutputs = useCallback(async (autoRestore = false) => {
     try {
-      const res = await apiGet<{ items: ToolOutputItem[] }>("/api/tools/outputs");
+      const res = await apiGet<{
+        items: ToolOutputItem[];
+        recent_by_tool?: { caption?: ToolOutputItem[]; convert?: ToolOutputItem[]; voice?: ToolOutputItem[] };
+      }>("/api/tools/outputs");
       setOutputs(res.items || []);
+      const rbt = {
+        caption: (res.recent_by_tool?.caption || []).slice(0, 3),
+        convert: (res.recent_by_tool?.convert || []).slice(0, 3),
+        voice: (res.recent_by_tool?.voice || []).slice(0, 3),
+      };
+      setRecentByTool(rbt);
+      if (autoRestore) {
+        if (!capRes && rbt.caption[0]) applySavedCaptionItem(rbt.caption[0]);
+        if (!arRes && rbt.convert[0]) applySavedConvertItem(rbt.convert[0]);
+        if (!ttsRes && rbt.voice[0]) applySavedVoiceItem(rbt.voice[0]);
+      }
     } catch {}
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [capRes, arRes, ttsRes]);
 
   useEffect(() => {
-    void loadOutputs();
-  }, [loadOutputs]);
+    void loadOutputs(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!ratioConverterHandoff) return;
@@ -316,6 +382,29 @@ export const ToolsPage: React.FC = () => {
             >
               {capBusy ? "Burning Captions..." : "Burn Auto-Captions"}
             </button>
+            {recentByTool.caption.length > 0 && (
+              <div className="space-y-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  Last {recentByTool.caption.length} Saved Captions
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {recentByTool.caption.map((it) => (
+                    <button
+                      key={it.filename}
+                      type="button"
+                      onClick={() => applySavedCaptionItem(it)}
+                      className={`px-2 py-0.5 rounded border text-[10px] truncate max-w-[140px] ${
+                        capRes?.video_url === it.url
+                          ? "bg-blue-600 border-blue-700 text-white font-bold"
+                          : "bg-slate-50 dark:bg-[#09090b] border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300"
+                      }`}
+                    >
+                      {it.meta?.source_name || it.filename}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {capRes && (
               <div className="rounded-xl border border-emerald-300 dark:border-emerald-500/35 bg-emerald-50/60 dark:bg-[#090b10] p-2.5 space-y-2">
                 <div className="text-emerald-700 dark:text-emerald-300 font-bold text-[11px]">
@@ -468,6 +557,29 @@ export const ToolsPage: React.FC = () => {
             >
               {arBusy ? "Reframing..." : `Quick Crop / Blur Reframe (${arTarget})`}
             </button>
+            {recentByTool.convert.length > 0 && (
+              <div className="space-y-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  Last {recentByTool.convert.length} Converted
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {recentByTool.convert.map((it) => (
+                    <button
+                      key={it.filename}
+                      type="button"
+                      onClick={() => applySavedConvertItem(it)}
+                      className={`px-2 py-0.5 rounded border text-[10px] truncate max-w-[140px] ${
+                        arRes?.video_url === it.url
+                          ? "bg-violet-600 border-violet-700 text-white font-bold"
+                          : "bg-slate-50 dark:bg-[#09090b] border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300"
+                      }`}
+                    >
+                      {it.meta?.source_title || it.filename}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {ratioConverterHandoff && (
               <button
                 id="btnRegenerateTargetRatio"
@@ -574,6 +686,32 @@ export const ToolsPage: React.FC = () => {
             >
               {ttsBusy ? "Synthesizing..." : "Generate AI Voiceover"}
             </button>
+            {recentByTool.voice.length > 0 && (
+              <div className="space-y-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  Last {recentByTool.voice.length} Voiceovers
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {recentByTool.voice.map((it) => (
+                    <button
+                      key={it.filename}
+                      type="button"
+                      onClick={() => {
+                        if (it.meta?.text_preview) setTtsText(it.meta.text_preview);
+                        applySavedVoiceItem(it);
+                      }}
+                      className={`px-2 py-0.5 rounded border text-[10px] truncate max-w-[140px] ${
+                        ttsRes?.audio_url === it.url
+                          ? "bg-amber-600 border-amber-700 text-white font-bold"
+                          : "bg-slate-50 dark:bg-[#09090b] border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300"
+                      }`}
+                    >
+                      {it.meta?.voice || it.filename}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {ttsRes && (
               <div className="rounded-xl border border-emerald-300 dark:border-emerald-500/35 bg-emerald-50/60 dark:bg-[#090b10] p-2.5 space-y-2">
                 <div className="text-emerald-700 dark:text-emerald-300 font-bold text-[11px]">✓ {ttsRes.message}</div>

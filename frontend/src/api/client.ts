@@ -6,6 +6,8 @@ export function setStoredToken(token: string): void {
   localStorage.setItem("craft_token", token.trim() || "default");
 }
 
+import type { CreatorAngle, YppGateResult } from "../types/studio";
+
 export interface ApiRequestOptions {
   taskId?: string;
   signal?: AbortSignal;
@@ -114,5 +116,40 @@ export function isCancelError(err: unknown): boolean {
     msg.includes("abort") ||
     msg.includes("stopped by user") ||
     msg.includes("cancelled")
+  );
+}
+
+export async function saveCreatorAngle(
+  slug: string,
+  creatorAngle: CreatorAngle,
+  topic = "",
+  reqOpts: ApiRequestOptions = {}
+): Promise<{ ok: boolean; slug: string; creator_angle: CreatorAngle }> {
+  return apiPost(
+    `/api/projects/${encodeURIComponent(slug)}/creator-angle`,
+    { ...creatorAngle, topic },
+    reqOpts
+  );
+}
+
+export async function getCreatorAngle(
+  slug: string,
+  reqOpts: ApiRequestOptions = {}
+): Promise<{ slug: string; creator_angle: CreatorAngle | null }> {
+  return apiGet(`/api/projects/${encodeURIComponent(slug)}/creator-angle`, reqOpts);
+}
+
+export async function evaluateYppGate(
+  slug: string,
+  opts: { creator_angle?: CreatorAngle; script_beats?: any[]; signal?: AbortSignal; taskId?: string } = {}
+): Promise<YppGateResult> {
+  return apiPost<YppGateResult>(
+    "/api/module7/ypp_gate",
+    {
+      slug,
+      creator_angle: opts.creator_angle,
+      script_beats: opts.script_beats,
+    },
+    { signal: opts.signal, taskId: opts.taskId }
   );
 }

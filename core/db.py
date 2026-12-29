@@ -140,9 +140,14 @@ def init_db() -> None:
                 video_url TEXT DEFAULT '',
                 youtube_url TEXT DEFAULT '',
                 meta_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+                creator_angle JSONB,
+                ypp_gate_result JSONB,
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 UNIQUE (user_id, slug)
             );
+
+            ALTER TABLE project_states ADD COLUMN IF NOT EXISTS creator_angle JSONB;
+            ALTER TABLE project_states ADD COLUMN IF NOT EXISTS ypp_gate_result JSONB;
 
             CREATE INDEX IF NOT EXISTS idx_project_states_user_updated
                 ON project_states(user_id, updated_at DESC, id DESC);
@@ -470,6 +475,8 @@ def upsert_project_state(
     video_url: str = "",
     youtube_url: str = "",
     meta: Optional[dict] = None,
+    creator_angle: Optional[dict] = None,
+    ypp_gate_result: Optional[dict] = None,
 ) -> dict:
     """Create or update a user's project state (next_to_work_on | working_on | qa_fixed | live)."""
     clean_slug = (slug or "").strip()
@@ -480,8 +487,8 @@ def upsert_project_state(
         cur.execute(
             """
             INSERT INTO project_states
-                (user_id, slug, title, status, last_module, last_action, video_url, youtube_url, meta_json, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                (user_id, slug, title, status, last_module, last_action, video_url, youtube_url, meta_json, creator_angle, ypp_gate_result, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
             ON CONFLICT (user_id, slug) DO UPDATE SET
                 title = COALESCE(NULLIF(EXCLUDED.title, ''), project_states.title),
                 status = EXCLUDED.status,
@@ -490,6 +497,8 @@ def upsert_project_state(
                 video_url = COALESCE(NULLIF(EXCLUDED.video_url, ''), project_states.video_url),
                 youtube_url = COALESCE(NULLIF(EXCLUDED.youtube_url, ''), project_states.youtube_url),
                 meta_json = project_states.meta_json || EXCLUDED.meta_json,
+                creator_angle = COALESCE(EXCLUDED.creator_angle, project_states.creator_angle),
+                ypp_gate_result = COALESCE(EXCLUDED.ypp_gate_result, project_states.ypp_gate_result),
                 updated_at = NOW()
             RETURNING *
             """,
@@ -503,10 +512,137 @@ def upsert_project_state(
                 video_url,
                 youtube_url,
                 Json(meta or {}),
+                Json(creator_angle) if creator_angle is not None else None,
+                Json(ypp_gate_result) if ypp_gate_result is not None else None,
             ),
         )
         row = cur.fetchone()
     return _fmt_row(row) or {}
+
+
+def save_creator_angle(token: Optional[str], slug: str, creator_angle: Optional[dict], title: str = "") -> dict:
+    """Persist CreatorAngle JSONB onto project_states for a given user/slug."""
+    clean_slug = (slug or "").strip()
+    if not clean_slug:
+        return {}
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO project_states (user_id, slug, title, status, last_module, last_action, creator_angle, updated_at)
+            VALUES (%s, %s, %s, 'working_on', 'creator_angle', 'creator_angle_saved', %s, NOW())
+            ON CONFLICT (user_id, slug) DO UPDATE SET
+                title = COALESCE(NULLIF(EXCLUDED.title, ''), project_states.title),
+                creator_angle = EXCLUDED.creator_angle,
+                updated_at = NOW()
+            RETURNING *
+            """,
+            (user["id"], clean_slug, title.strip() or clean_slug.replace("_", " ").title(), Json(creator_angle or {})),
+        )
+        row = cur.fetchone()
+    return _fmt_row(row) or {}
+
+
+def get_creator_angle(token: Optional[str], slug: str) -> Optional[dict]:
+    """Fetch persisted CreatorAngle JSONB from project_states for a user/slug."""
+    clean_slug = (slug or "").strip()
+    if not clean_slug:
+        return None
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT creator_angle FROM project_states WHERE user_id = %s AND slug = %s",
+            (user["id"], clean_slug),
+        )
+        row = cur.fetchone()
+    if row and isinstance(row.get("creator_angle"), dict):
+        return dict(row["creator_angle"])
+    return None
+
+
+def save_ypp_gate_result(token: Optional[str], slug: str, ypp_gate_result: Optional[dict], title: str = "") -> dict:
+    """Persist YppGateResult JSONB onto project_states for a user/slug."""
+    clean_slug = (slug or "").strip()
+    if not clean_slug:
+        return {}
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO project_states (user_id, slug, title, status, last_module, last_action, ypp_gate_result, updated_at)
+            VALUES (%s, %s, %s, 'working_on', 'module7_qa', 'ypp_gate', %s, NOW())
+            ON CONFLICT (user_id, slug) DO UPDATE SET
+                title = COALESCE(NULLIF(EXCLUDED.title, ''), project_states.title),
+                ypp_gate_result = EXCLUDED.ypp_gate_result,
+                updated_at = NOW()
+            RETURNING *
+            """,
+            (user["id"], clean_slug, title.strip() or clean_slug.replace("_", " ").title(), Json(ypp_gate_result or {})),
+        )
+        row = cur.fetchone()
+    return _fmt_row(row) or {}
+
+
+def get_ypp_gate_result(token: Optional[str], slug: str) -> Optional[dict]:
+    """Fetch persisted YppGateResult JSONB from project_states for a user/slug."""
+    clean_slug = (slug or "").strip()
+    if not clean_slug:
+        return None
+    user = get_or_create_user(token)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT ypp_gate_result FROM project_states WHERE user_id = %s AND slug = %s",
+            (user["id"], clean_slug),
+        )
+        row = cur.fetchone()
+    if row and isinstance(row.get("ypp_gate_result"), dict):
+        return dict(row["ypp_gate_result"])
+    return None
+
+
+def get_recent_scripts(token: Optional[str], limit: int = 30, exclude_slug: str = "") -> list:
+    """Fetch up to the last N distinct generated script payloads for self-similarity & format-rotation checks."""
+    user = get_or_create_user(token)
+    lim = max(1, min(50, int(limit or 30)))
+    ex = (exclude_slug or "").strip()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT slug, topic_or_context, payload_json, created_at
+            FROM activities
+            WHERE user_id = %s AND module = 'module3_script' AND action = 'generate_script'
+            ORDER BY id DESC LIMIT %s
+            """,
+            (user["id"], lim * 2),
+        )
+        rows = cur.fetchall()
+    out = []
+    seen_slugs: set[str] = set()
+    for row in rows:
+        rslug = str(row.get("slug") or "").strip()
+        if ex and rslug == ex:
+            continue
+        if rslug and rslug in seen_slugs:
+            continue
+        if rslug:
+            seen_slugs.add(rslug)
+        payload = row.get("payload_json") or {}
+        scenes = payload.get("scenes") or []
+        narrations = [str(s.get("narration") or "").strip() for s in scenes if str(s.get("narration") or "").strip()]
+        script_text = "\n\n".join(narrations)
+        if not script_text:
+            continue
+        out.append({
+            "slug": rslug,
+            "topic": str(payload.get("topic") or row.get("topic_or_context") or rslug),
+            "script_text": script_text,
+            "beat_1": narrations[0] if narrations else "",
+            "beat_roles": [str(s.get("beat_role") or "") for s in scenes],
+            "created_at": _fmt_row({"c": row.get("created_at")})["c"] if row.get("created_at") else "",
+        })
+        if len(out) >= lim:
+            break
+    return out
 
 
 def get_project_states(token: Optional[str], status: Optional[str] = None, limit: int = 30) -> list:
@@ -517,7 +653,8 @@ def get_project_states(token: Optional[str], status: Optional[str] = None, limit
         if status:
             cur.execute(
                 """
-                SELECT id, slug, title, status, last_module, last_action, video_url, youtube_url, meta_json AS meta, updated_at
+                SELECT id, slug, title, status, last_module, last_action, video_url, youtube_url,
+                       meta_json AS meta, creator_angle, ypp_gate_result, updated_at
                 FROM project_states
                 WHERE user_id = %s AND status = %s
                 ORDER BY updated_at DESC, id DESC LIMIT %s
@@ -527,7 +664,8 @@ def get_project_states(token: Optional[str], status: Optional[str] = None, limit
         else:
             cur.execute(
                 """
-                SELECT id, slug, title, status, last_module, last_action, video_url, youtube_url, meta_json AS meta, updated_at
+                SELECT id, slug, title, status, last_module, last_action, video_url, youtube_url,
+                       meta_json AS meta, creator_angle, ypp_gate_result, updated_at
                 FROM project_states
                 WHERE user_id = %s
                 ORDER BY updated_at DESC, id DESC LIMIT %s

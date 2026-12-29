@@ -33,6 +33,21 @@ export type RenderEngine =
   | "fal_ai"
   | "manual";
 
+export interface CreatorAngle {
+  my_take: string;
+  real_failure_mode: string;
+  when_not_to_use: string;
+  sign_in_line?: string;
+}
+
+export interface YppGateResult {
+  readiness_score: number;
+  verdict: "PASS" | "NEEDS_REVIEW" | "BLOCK";
+  breakdown: Record<string, number>;
+  reasons: string[];
+  suggested_fixes: string[];
+}
+
 export interface SceneItem {
   clip: string;
   scene_title?: string;
@@ -41,6 +56,7 @@ export interface SceneItem {
   visual_prompt: string;
   duration_sec?: number;
   diagram_type?: string;
+  beat_role?: "hook" | "sign_in" | "my_take" | "failure_mode" | "boundary" | "body" | "close" | string;
 }
 
 export interface RetentionReport {
@@ -86,6 +102,8 @@ export interface ScriptPlan {
   explainroo_quality?: string;
   explainroo_pace?: number;
   scenes: SceneItem[];
+  creator_angle?: CreatorAngle;
+  ypp_gate_result?: YppGateResult;
   retention?: RetentionReport;
   voiceover_segments?: VoiceSegment[];
 }
@@ -136,6 +154,8 @@ export interface ProjectSnapshot {
   language?: string;
   voice?: string;
   target_minutes?: number;
+  creator_angle?: CreatorAngle;
+  ypp_gate_result?: YppGateResult;
   video_16x9?: string;
   video_9x16?: string;
   scene_count?: number;
@@ -306,7 +326,7 @@ export interface AutomationJob {
   id: number;
   topic: string;
   slug?: string;
-  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  status: "queued" | "running" | "paused" | "completed" | "failed" | "cancelled";
   visual_mode?: string;
   platform?: string;
   voice?: string;
@@ -332,6 +352,7 @@ export interface AutomationJob {
     };
     thumbnails?: Array<{ id?: string | number; name: string; url: string }>;
     video_review?: VideoReviewReport;
+    ypp_gate?: YppGateResult;
   };
 }
 
@@ -478,6 +499,28 @@ export interface DashboardResponse {
     created_at?: string;
   }>;
   live_videos?: Array<{ title: string; slug: string; youtube_url?: string; updated_at?: string }>;
+  ypp_alerts?: Array<{
+    slug: string;
+    title: string;
+    readiness_score?: number;
+    verdict?: string;
+    reasons?: string[];
+    updated_at?: string;
+  }>;
+  last_working_data?: LastWorkingDataItem[];
+}
+
+export interface LastWorkingDataItem {
+  id: string;
+  category: "analyzer" | "caption" | "convert" | "voice" | "critic" | "studio" | "instant" | string;
+  category_label: string;
+  title: string;
+  subtitle: string;
+  slug: string;
+  url: string;
+  view: string;
+  created_at: string;
+  payload?: any;
 }
 
 export interface SpotlightVideo {

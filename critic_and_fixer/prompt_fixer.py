@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from core.cancel_registry import TaskCancelledError, raise_if_cancelled, task_scope
 from core.config import LOGO_CIRC, PROJECTS_DIR, ffprobe_duration
-from core.db import log_activity, upsert_project_state
+from core.db import get_ypp_gate_result, log_activity, upsert_project_state
 from core.llm import call_llm
 from core.qa_fixer_fx import apply_mp4_fixer_pipeline, plan_fixer_actions
 from core.schemas import FixerReq, VoiceReq
@@ -26,6 +26,7 @@ def _apply_studio_scene_fixes(
     add_bgm_sfx: Optional[bool],
     add_branding: Optional[bool],
     token: Optional[str],
+    suggested_fixes: Optional[list[str]] = None,
 ) -> tuple[dict, list[str]]:
     """Patch plan.json scenes & studio polish flags strictly preserving the 8-Slide Obsidian Glass schema."""
     from engines.scene_schema import _dedupe_labels, cap_label_words
@@ -35,6 +36,9 @@ def _apply_studio_scene_fixes(
     prompt_parts = []
     if issues:
         prompt_parts.append(f"Critic Issues:\n{json.dumps(issues)}")
+    clean_ypp_fixes = [str(f).strip() for f in (suggested_fixes or []) if str(f).strip()]
+    if clean_ypp_fixes:
+        prompt_parts.append("YPP-Safety Gate Suggested Fixes:\n- " + "\n- ".join(clean_ypp_fixes))
     if custom_prompt and custom_prompt.strip():
         prompt_parts.append(f"Custom Fixer Instructions:\n{custom_prompt.strip()}")
     if add_branding:
@@ -63,6 +67,8 @@ def _apply_studio_scene_fixes(
                 if fixed and isinstance(fixed, list):
                     plan["scenes"] = fixed
                     actions.append("Patched scene scripts & diagram schema via Fixer prompt/issues")
+                    if clean_ypp_fixes:
+                        actions.append("Applied YPP-Safety Gate suggested fixes")
             except Exception:
                 pass
 
@@ -228,13 +234,26 @@ def _run_module7_fixer(req: FixerReq, x_user_token: Optional[str] = None):
     pdir = os.path.join(PROJECTS_DIR, req.slug)
     plan_path = os.path.join(pdir, "plan.json")
     topic_label = req.slug.replace("_", " ").title()
+    ypp_fixes = list(getattr(req, "suggested_fixes", None) or [])
+    if not ypp_fixes and req.ypp_gate_result and isinstance(req.ypp_gate_result, dict):
+        ypp_fixes = list(req.ypp_gate_result.get("suggested_fixes") or [])
+    if not ypp_fixes:
+        saved_ypp = get_ypp_gate_result(x_user_token or "default", req.slug)
+        if isinstance(saved_ypp, dict):
+            ypp_fixes = list(saved_ypp.get("suggested_fixes") or [])
 
     if os.path.exists(plan_path):
         with open(plan_path) as f:
             plan = json.load(f)
         topic_label = plan.get("topic") or topic_label
         plan, actions = _apply_studio_scene_fixes(
-            plan, req.issues, req.custom_prompt, req.add_bgm_sfx, req.add_branding, x_user_token
+            plan,
+            req.issues,
+            req.custom_prompt,
+            req.add_bgm_sfx,
+            req.add_branding,
+            x_user_token,
+            suggested_fixes=ypp_fixes,
         )
         with open(plan_path, "w") as f:
             json.dump(plan, f, indent=2)
@@ -323,6 +342,7 @@ class FixerStepReq(BaseModel):
     action: str
     issues: list = []
     planned_fixes: list = []
+    suggested_fixes: list[str] = []
     custom_prompt: str = ""
     add_bgm_sfx: Optional[bool] = None
     add_branding: Optional[bool] = None
@@ -350,6 +370,11 @@ def _run_module7_fixer_step(req: FixerStepReq, x_user_token: Optional[str] = Non
     actions_fixed = list(req.planned_fixes) if req.planned_fixes else [req.action]
     topic_label = req.slug.replace("_", " ").title()
     verify = None
+    step_ypp_fixes = list(getattr(req, "suggested_fixes", None) or [])
+    if not step_ypp_fixes:
+        saved_ypp = get_ypp_gate_result(x_user_token or "default", req.slug)
+        if isinstance(saved_ypp, dict):
+            step_ypp_fixes = list(saved_ypp.get("suggested_fixes") or [])
 
     if os.path.exists(plan_path):
         with open(plan_path) as f:
@@ -357,12 +382,18 @@ def _run_module7_fixer_step(req: FixerStepReq, x_user_token: Optional[str] = Non
         topic_label = plan.get("topic") or topic_label
         should_patch_scenes = (
             req.is_last
-            or bool(req.issues or req.custom_prompt or req.add_bgm_sfx or req.add_branding)
+            or bool(req.issues or step_ypp_fixes or req.custom_prompt or req.add_bgm_sfx or req.add_branding)
             or any(k in act_low for k in ("terminology", "content", "script", "patch", "prompt", "brand", "subscribe", "diagram", "header", "placeholder"))
         )
         if should_patch_scenes and req.is_last:
             plan, added_acts = _apply_studio_scene_fixes(
-                plan, req.issues, req.custom_prompt, req.add_bgm_sfx, req.add_branding, x_user_token
+                plan,
+                req.issues,
+                req.custom_prompt,
+                req.add_bgm_sfx,
+                req.add_branding,
+                x_user_token,
+                suggested_fixes=step_ypp_fixes,
             )
             with open(plan_path, "w") as f:
                 json.dump(plan, f, indent=2)

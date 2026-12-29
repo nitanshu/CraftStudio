@@ -200,7 +200,17 @@ def tools_auto_caption(
             "auto_caption",
             topic_or_context=file.filename or out_name,
             slug="auto_captioner",
-            payload={"style": style, "words": word_count, "video_url": video_url},
+            payload={
+                "filename": out_name,
+                "source_name": file.filename or out_name,
+                "style": style,
+                "language": language,
+                "words": word_count,
+                "word_count": word_count,
+                "duration": dur,
+                "transcript_preview": preview,
+                "video_url": video_url,
+            },
         )
         upsert_project_state(
             x_user_token,

@@ -4,7 +4,7 @@ import os
 import re
 import urllib.request
 from html.parser import HTMLParser
-from typing import Optional
+from typing import Any, Optional
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Header, HTTPException
@@ -812,13 +812,156 @@ def _animated_reel_fallback(topic: str, context: str, mins: int, char_bible_over
     }
 
 
+_BANNED_BEAT1_GREETINGS_RE = re.compile(
+    r"^\s*(?:(?:hello|hey|hi)\s+(?:guys|everyone|folks|friends|all|there)[!.,:\s]*|"
+    r"welcome\s+back(?:\s+to\s+[^.!?\n]+)?[!.,:\s]*|"
+    r"in\s+this\s+video[!.,:\s]*|"
+    r"today\s+(?:we(?:'re|\s+are)?\s+going\s+to|i(?:'m|\s+am)?\s+going\s+to|we\s+will)\s+(?:talk|cover|learn|look)[^.!?\n]*[!.,:\s]*)+",
+    re.IGNORECASE,
+)
+
+
+def _normalize_creator_angle(raw: Any) -> dict[str, str]:
+    if hasattr(raw, "model_dump"):
+        raw = raw.model_dump()
+    if not isinstance(raw, dict):
+        return {"my_take": "", "real_failure_mode": "", "when_not_to_use": "", "sign_in_line": ""}
+    return {
+        "my_take": str(raw.get("my_take") or "").strip(),
+        "real_failure_mode": str(raw.get("real_failure_mode") or "").strip(),
+        "when_not_to_use": str(raw.get("when_not_to_use") or "").strip(),
+        "sign_in_line": str(raw.get("sign_in_line") or "").strip(),
+    }
+
+
+def _strip_banned_beat1_greeting(text: str) -> str:
+    cleaned = _BANNED_BEAT1_GREETINGS_RE.sub("", str(text or "")).strip()
+    if cleaned and cleaned[0].islower():
+        cleaned = cleaned[0].upper() + cleaned[1:]
+    return cleaned
+
+
+def _apply_creator_angle_and_beat_roles(
+    scenes: list[dict],
+    topic: str,
+    creator_angle: dict[str, str],
+    is_kids_mode: bool = False,
+    is_animated_reel: bool = False,
+) -> list[dict]:
+    """Enforce Beat 1/2/Body/Close rules and assign semantic beat_role labels."""
+    if not scenes:
+        return scenes
+
+    my_take = creator_angle.get("my_take", "")
+    fail_mode = creator_angle.get("real_failure_mode", "")
+    when_not = creator_angle.get("when_not_to_use", "")
+    sign_in = creator_angle.get("sign_in_line", "")
+    has_ca = any((my_take, fail_mode, when_not, sign_in))
+    total = len(scenes)
+
+    # Beat 1 (0-10s): role="hook", ban greetings, open with real_failure_mode or my_take
+    b1 = scenes[0]
+    b1["beat_role"] = "hook"
+    if not is_animated_reel:
+        n1 = _strip_banned_beat1_greeting(b1.get("narration") or "") if (has_ca or not is_kids_mode) else str(b1.get("narration") or "")
+        lead = fail_mode or my_take
+        if lead and lead.lower() not in n1.lower():
+            lead_clean = lead.rstrip(" .!")
+            n1 = f"{lead_clean}. {n1}".strip() if n1 else f"{lead_clean}."
+        elif not n1:
+            n1 = f"Most teams hit a hidden failure mode in {topic} before traffic even doubles."
+        b1["narration"] = n1
+
+    # Beat 2 (10-20s): sign_in (only if provided) + promise, or my_take
+    if total >= 2:
+        b2 = scenes[1]
+        if sign_in:
+            b2["beat_role"] = "sign_in"
+            n2 = str(b2.get("narration") or "").strip()
+            if sign_in.lower() not in n2.lower():
+                sign_clean = sign_in.rstrip(" .!")
+                promise = n2 if n2 else f"Today we break down how {topic} actually holds up in production."
+                b2["narration"] = f"{sign_clean} — {promise}"
+        elif my_take and total > 3:
+            b2["beat_role"] = "my_take"
+            n2 = str(b2.get("narration") or "").strip()
+            if my_take.lower() not in n2.lower():
+                b2["narration"] = f"{my_take.rstrip(' .!')}. {n2}".strip()
+        elif not b2.get("beat_role"):
+            b2["beat_role"] = "body"
+
+    # Body beats: weave real_failure_mode ("failure_mode") & when_not_to_use ("boundary") into >= 2 beats
+    body_start = 2 if total >= 4 else 1
+    body_end = total - 1 if total >= 2 else total
+    body_indices = list(range(body_start, body_end))
+
+    if body_indices:
+        fail_idx = body_indices[0]
+        scenes[fail_idx]["beat_role"] = "failure_mode"
+        if fail_mode and fail_mode.lower() not in str(scenes[fail_idx].get("narration") or "").lower():
+            cur = str(scenes[fail_idx].get("narration") or "").strip()
+            scenes[fail_idx]["narration"] = f"Real failure mode: {fail_mode.rstrip(' .!')}. {cur}".strip()
+
+        if body_indices:
+            bound_idx = body_indices[-1]
+            scenes[bound_idx]["beat_role"] = "boundary"
+            if when_not and when_not.lower() not in str(scenes[bound_idx].get("narration") or "").lower():
+                cur_b = str(scenes[bound_idx].get("narration") or "").strip()
+                prefix = when_not.rstrip(" .!")
+                if not re.match(r"^(?:skip|avoid|never|do not|don't)\b", prefix, re.IGNORECASE):
+                    prefix = f"Skip this approach when {prefix[0].lower() + prefix[1:] if len(prefix) > 1 else prefix}"
+                scenes[bound_idx]["narration"] = f"{prefix}. {cur_b}".strip()
+
+        for bi in body_indices:
+            if not scenes[bi].get("beat_role"):
+                if my_take and bi == body_indices[min(1, len(body_indices) - 1)]:
+                    scenes[bi]["beat_role"] = "my_take"
+                    if my_take.lower() not in str(scenes[bi].get("narration") or "").lower():
+                        scenes[bi]["narration"] = f"{my_take.rstrip(' .!')}. {scenes[bi].get('narration', '')}".strip()
+                else:
+                    scenes[bi]["beat_role"] = "body"
+    elif total == 2 and when_not:
+        if not scenes[0].get("beat_role"):
+            scenes[0]["beat_role"] = "hook"
+
+    # Final Beat: role="close", contrast when to use vs when not to use
+    if total >= 2:
+        blast = scenes[-1]
+        blast["beat_role"] = "close"
+        narr_last = str(blast.get("narration") or "").strip()
+        if when_not and not is_animated_reel and "vs" not in narr_last.lower():
+            wn_clean = when_not.rstrip(" .!")
+            if re.match(r"^(?:skip|avoid|never|do not|don't)\b", wn_clean, re.IGNORECASE):
+                wn_phrase = wn_clean[0].lower() + wn_clean[1:] if len(wn_clean) > 1 else wn_clean
+            else:
+                wn_phrase = f"skip it when {wn_clean}"
+            use_part = f"Use this when workload scale demands {topic}" if len(topic) < 48 else "Use this when production scale demands it"
+            if when_not.lower() not in narr_last.lower():
+                narr_last = f"{use_part}, vs. {wn_phrase}. {narr_last}".strip()
+            else:
+                narr_last = f"{use_part}, vs. when it becomes overkill. {narr_last}".strip()
+            blast["narration"] = narr_last
+
+    valid_roles = {"hook", "sign_in", "my_take", "failure_mode", "boundary", "body", "close"}
+    for sc in scenes:
+        if sc.get("beat_role") not in valid_roles:
+            sc["beat_role"] = "body"
+    return scenes
+
+
 def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
     raise_if_cancelled()
+    from core.db import get_creator_angle
     from templates_library.templates import DEFAULT_GO_TO_TEMPLATE_ID, get_default_template_id
 
     slug = slugify(req.topic)
     pdir = os.path.join(PROJECTS_DIR, slug)
     os.makedirs(os.path.join(pdir, "clips"), exist_ok=True)
+
+    creator_angle = _normalize_creator_angle(
+        getattr(req, "creator_angle", None) or get_creator_angle(x_user_token, slug) or {}
+    )
+    has_creator_angle = any(creator_angle.values())
 
     mins = max(1, min(10, req.target_minutes))
     raw_tpl = (req.template_id or "").strip()
@@ -877,6 +1020,23 @@ def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
             grounded_notes = ""
 
     source_block = f"\n\nGrounded Source Material (use exact facts, components, and numbers from this):\n{grounded_notes[:3000]}\n" if grounded_notes else ""
+    creator_angle_block = ""
+    if has_creator_angle:
+        creator_angle_block = f"""
+
+CREATOR ANGLE & OPINION INJECTION (MANDATORY):
+- Creator Rule of Thumb (my_take): "{creator_angle['my_take']}"
+- Concrete Edge Case / Outage (real_failure_mode): "{creator_angle['real_failure_mode']}"
+- Boundary Condition / Trade-off (when_not_to_use): "{creator_angle['when_not_to_use']}"
+- Personal Sign-in for Beat 2 (sign_in_line): "{creator_angle['sign_in_line'] or '(omitted — do not add generic sign-in)'}"
+
+STRICT BEAT RULES & TAGGING:
+- Tag EVERY scene with "beat_role": one of "hook" | "sign_in" | "my_take" | "failure_mode" | "boundary" | "body" | "close".
+- Beat 1 (0-10s, beat_role="hook"): Open IMMEDIATELY with the concrete real_failure_mode or my_take. STRICTLY BAN greetings ("Hello guys", "Hey guys", "Welcome back", "In this video").
+- Beat 2 (10-20s): {f'Set beat_role="sign_in", insert "{creator_angle["sign_in_line"]}", then state the core video promise.' if creator_angle["sign_in_line"] else 'Skip personal greeting and sharpen the thesis/my_take + video promise immediately.'}
+- Body Beats: Weave real_failure_mode (beat_role="failure_mode") and when_not_to_use (beat_role="boundary") into AT LEAST 2 distinct beats with concrete production judgment rather than textbook definitions.
+- Final Beat (beat_role="close"): Explicitly contrast when to use the approach vs. when_not_to_use it, closing cleanly with the Subscribe CTA.
+"""
     bible_hint = f"\nCharacter Bible Seed: {json.dumps(req.character_bible)}\n" if req.character_bible else ""
 
     blueprint_instructions = ""
@@ -930,7 +1090,7 @@ Follow the 8-Slide Obsidian Glass Tech Blueprint strictly:
         else "SCRIPT LANGUAGE REQUIREMENT — ENGLISH:\n- Write every scene's 'narration', 'visual_prompt', 'youtube_title', 'youtube_description', and 'instagram_caption' in clear, crisp English."
     )
 
-    prompt = f"""Create a production-grade {'animated character reel' if is_animated_reel else ('paper-drawn sketch explainer' if is_paper_sketch else 'visual explainer')} script for "{req.topic}" (context: "{req.context}", focus angle: "{req.gap_angle}").{source_block}
+    prompt = f"""Create a production-grade {'animated character reel' if is_animated_reel else ('paper-drawn sketch explainer' if is_paper_sketch else 'visual explainer')} script for "{req.topic}" (context: "{req.context}", focus angle: "{req.gap_angle}").{source_block}{creator_angle_block}
 Target length: {mins} minute(s) = EXACTLY {est_scenes} scenes (beats).
 {lang_instructions}
 {blueprint_instructions}
@@ -950,6 +1110,7 @@ Return strict JSON:
       "id": 1,
       "clip": "1.mp4",
       "scene_title": "OPENING HOOK",
+      "beat_role": "hook",
       "duration_sec": {5.0 if is_animated_reel else 10.0},
       "key_points": ["Character", "Shot 1"],
       "narration": "Crisp narration or beat caption.",
@@ -1089,8 +1250,15 @@ Return strict JSON:
         )
         plan["youtube_description"] = f"{meta_header}\n\n{desc_body}" + (f"\n\n{scene_outline}" if scene_outline and "• " not in desc_body else "")
 
-    # Guarantee final scene ends with Distributed Craft Subscribe CTA & single clean end screen
+    # Guarantee final scene ends with Distributed Craft Subscribe CTA & enforce Creator Angle beat rules
     if plan["scenes"]:
+        _apply_creator_angle_and_beat_roles(
+            plan["scenes"],
+            req.topic,
+            creator_angle,
+            is_kids_mode=is_kids_mode,
+            is_animated_reel=is_animated_reel,
+        )
         last_sc = plan["scenes"][-1]
         narr = str(last_sc.get("narration") or "").strip()
         if is_animated_reel:
@@ -1107,6 +1275,10 @@ Return strict JSON:
                 last_sc["narration"] = (narr_clean + ". " + cta_tail).lstrip(". ")
             last_sc["archetype"] = "outro_summary"
             last_sc["scene_title"] = "DISTRIBUTED CRAFT"
+            last_sc["beat_role"] = "close"
+
+    if has_creator_angle:
+        plan["creator_angle"] = creator_angle
 
     cp = get_channel_project(x_user_token, int(req.channel_project_id)) if getattr(req, "channel_project_id", None) else None
     cp_defs = (cp or {}).get("defaults") or {}
@@ -1171,6 +1343,7 @@ Return strict JSON:
         last_module="module3_script",
         last_action="script_ready",
         meta={"scene_count": len(plan["scenes"]), "retention_score": plan["retention"].get("overall_retention_score")},
+        creator_angle=creator_angle if has_creator_angle else None,
     )
     if getattr(req, "channel_project_id", None):
         link_video_to_channel_project(

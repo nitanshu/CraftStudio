@@ -684,6 +684,11 @@ def _run_analysis(
         "analysis": ai,
         "analyzed_at": datetime.now().isoformat(timespec="seconds"),
     }
+    try:
+        with open(os.path.join(work_dir, "analysis_report.json"), "w", encoding="utf-8") as rf:
+            json.dump(result, rf, indent=2, default=str)
+    except Exception:
+        pass
     log_activity(token, "module_analyzer", "analyze_video", topic_or_context=meta.get("title") or meta.get("url") or slug, slug=slug, payload=result)
     return result
 
@@ -779,13 +784,33 @@ def analyze_uploaded_video(
 
 @router.get("/api/analyzer/history")
 def analyzer_history(x_user_token: Optional[str] = Header(default="default")):
-    acts = get_activities(x_user_token or "default", limit=3, module="module_analyzer")
-    items = []
-    for a in acts[:3]:
+    """Return the last 3 distinct video analysis reports for the user token, hydrating from disk when available."""
+    tok = (x_user_token or "default").strip() or "default"
+    acts = get_activities(tok, limit=25, module="module_analyzer")
+    items: list[dict] = []
+    seen: set[str] = set()
+    for a in acts:
         pl = dict(a.get("payload") or {})
+        slug = (pl.get("slug") or a.get("slug") or "").strip()
+        if not slug or slug in seen:
+            continue
+        seen.add(slug)
+        report_fp = os.path.join(PROJECTS_DIR, slug, "analysis_report.json")
+        if os.path.isfile(report_fp):
+            try:
+                with open(report_fp, encoding="utf-8") as rf:
+                    disk_pl = json.load(rf)
+                if isinstance(disk_pl, dict) and disk_pl.get("slug"):
+                    pl = disk_pl
+            except Exception:
+                pass
         if not pl.get("slug"):
-            pl["slug"] = a.get("slug") or ""
+            pl["slug"] = slug
+        if not pl.get("analyzed_at") and a.get("created_at"):
+            pl["analyzed_at"] = a.get("created_at")
         items.append(pl)
+        if len(items) >= 3:
+            break
     return {"items": items}
 
 
