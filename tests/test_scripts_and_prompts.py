@@ -13,8 +13,25 @@ class TestModule3ScriptAndPrompts(unittest.TestCase):
     def test_script_and_prompt_generation_deterministic_and_llm(self):
         slugs_to_clean = []
         try:
-            # 1. Deterministic fallback produces 6 dark-obsidian 10s visual prompts for 1-minute target
-            with patch("scripts_and_prompts.script_generator.call_llm", return_value=None):
+            # 1. LLM JSON synthesis produces 6 dark-obsidian 10s visual prompts for 1-minute target
+            mock_6_plan = {
+                "header_title": "WRITE CACHE",
+                "header_badge": "CACHING • 1M",
+                "youtube_title": "Write-Through vs Write-Back Cache",
+                "youtube_description": "Write-through vs write-back durability trade-offs.",
+                "scenes": [
+                    {
+                        "id": i,
+                        "clip": f"{i}.mp4",
+                        "scene_title": f"CACHE STRATEGY {i}",
+                        "key_points": [f"Cache Rule {i}", f"Beat {i}"],
+                        "narration": f"Scene {i} compares synchronous cache commits against buffered asynchronous flush paths.",
+                        "visual_prompt": f"Create a 10-second 16:9 diagram (#07080c) for Beat {i}. Voiceover (10s): \"Beat {i}\"",
+                    }
+                    for i in range(1, 7)
+                ],
+            }
+            with patch("scripts_and_prompts.script_generator.call_llm", return_value=json.dumps(mock_6_plan)):
                 r = client.post("/api/module3/script", headers={"X-User-Token": "test_m3_tok"}, json={
                     "context": "Caching",
                     "topic": "Write-Through vs Write-Back",
@@ -127,7 +144,14 @@ class TestModule3ScriptAndPrompts(unittest.TestCase):
 
         slug = unique_slug("persist_script")
         pdir = os.path.join(PROJECTS_DIR, slug)
-        with patch("scripts_and_prompts.script_generator.call_llm", return_value=None):
+        persist_mock = json.dumps({
+            "header_title": "PERSISTENCE CHECK",
+            "scenes": [
+                {"id": i, "scene_title": f"STEP {i}", "narration": f"Event stream durability beat {i} explains partition persistence."}
+                for i in range(1, 7)
+            ],
+        })
+        with patch("scripts_and_prompts.script_generator.call_llm", return_value=persist_mock):
             r3 = client.post("/api/module3/script", headers=h, json={
                 "context": "Event Streaming",
                 "topic": f"Persistence Check {slug}",
@@ -170,6 +194,89 @@ class TestModule3ScriptAndPrompts(unittest.TestCase):
                 pass
             shutil.rmtree(real_pdir, ignore_errors=True)
             shutil.rmtree(pdir, ignore_errors=True)
+
+    def test_non_redis_topic_never_falls_back_to_sharding_or_loops_on_llm_failure(self):
+        from core.db import get_project_states
+
+        tok = unique_slug("fde_fail")
+        h = {"X-User-Token": tok}
+        topic = "Transitioning to a Forward Deployed Engineer Role"
+
+        # 1. LLM returns None -> 502 error + needs_review state, never Redis sharding/quorum template
+        with patch("scripts_and_prompts.script_generator.call_llm", return_value=None):
+            r_none = client.post("/api/module3/script", headers=h, json={
+                "context": "Career Growth",
+                "topic": topic,
+                "target_minutes": 5,
+            })
+        self.assertEqual(r_none.status_code, 502, r_none.text)
+        body_txt = r_none.text.lower()
+        self.assertNotIn("zero-proxy", body_txt)
+        self.assertNotIn("deterministic partitioning", body_txt)
+        self.assertNotIn("quorum", body_txt)
+        states = get_project_states(tok, status="needs_review")
+        st = next((x for x in states if x["slug"] == "transitioning_to_a_forward_deployed_engineer_role"), None)
+        self.assertIsNotNone(st)
+        self.assertEqual(st["status"], "needs_review")
+
+        # 2. LLM returns invalid JSON -> 502 error + needs_review, never Redis sharding fallback
+        with patch("scripts_and_prompts.script_generator.call_llm", return_value="{bad-json"):
+            r_bad = client.post("/api/module3/script", headers=h, json={
+                "context": "Career Growth",
+                "topic": topic,
+                "target_minutes": 5,
+            })
+        self.assertEqual(r_bad.status_code, 502)
+
+        # 3. LLM returns fewer unique scenes (6 instead of 30) and extra CTAs -> 1 retry max, never tiles, 1 CTA at end only
+        distinct_topics = [
+            "Embed directly with client engineering teams during onboarding workshops.",
+            "Map messy legacy APIs and undocumented schemas into clear integration milestones.",
+            "Ship working minimum viable prototypes inside restricted VPC environments.",
+            "Translate executive ambiguity into concrete measurable technical acceptance criteria.",
+            "Lead architecture security reviews and production cutover checklists on site.",
+            "Build repeatable playbooks so core product engineering inherits clean abstractions.",
+        ]
+        short_6 = {
+            "header_title": "FORWARD DEPLOYED ENG",
+            "scenes": [
+                {
+                    "id": i,
+                    "scene_title": f"FDE CHAPTER {i}",
+                    "narration": (
+                        f"{distinct_topics[i - 1]} Subscribe to Distributed Craft for more deep dives."
+                        if i in (2, 6)
+                        else distinct_topics[i - 1]
+                    ),
+                }
+                for i in range(1, 7)
+            ],
+        }
+        calls = [0]
+
+        def short_then_none(*args, **kwargs):
+            calls[0] += 1
+            return json.dumps(short_6) if calls[0] == 1 else None
+
+        try:
+            with patch("scripts_and_prompts.script_generator.call_llm", side_effect=short_then_none):
+                r_short = client.post("/api/module3/script", headers=h, json={
+                    "context": "Career Growth",
+                    "topic": topic,
+                    "target_minutes": 5,
+                })
+            self.assertEqual(r_short.status_code, 200, r_short.text)
+            self.assertEqual(calls[0], 2, "Should attempt at most one continuation call")
+            pl = r_short.json()
+            self.assertEqual(len(pl["scenes"]), 6, "Must return shorter unique script instead of tiling scenes to 30")
+            self.assertIn("script_warning", pl)
+            cta_hits = sum(1 for s in pl["scenes"] if "subscribe to distributed craft" in s["narration"].lower())
+            self.assertEqual(cta_hits, 1)
+            self.assertIn("subscribe to distributed craft", pl["scenes"][-1]["narration"].lower())
+        finally:
+            shutil.rmtree(os.path.join(PROJECTS_DIR, "transitioning_to_a_forward_deployed_engineer_role"), ignore_errors=True)
+            shutil.rmtree(os.path.join(PROJECTS_DIR, "write_through_vs_write_back"), ignore_errors=True)
+            shutil.rmtree(os.path.join(PROJECTS_DIR, "custom_llm_cache_video"), ignore_errors=True)
 
 
 if __name__ == "__main__":

@@ -51,15 +51,23 @@ class TestCreatorAngleAndYppGate(unittest.TestCase):
                         "clip": "2.mp4",
                         "scene_title": "PRODUCTION STAKES",
                         "beat_role": "sign_in",
-                        "narration": "This video breaks down bus port announcement traps.",
+                        "narration": "After debugging three production split-brain outages last quarter, here is the real failure rule. Never expose Redis Cluster behind a NAT gateway without rewriting bus ports explicitly.",
                         "visual_prompt": "nat bus diagram",
                     },
                     {
                         "id": 3,
                         "clip": "3.mp4",
+                        "scene_title": "FAILURE BOUNDARY",
+                        "beat_role": "failure_mode",
+                        "narration": "Real failure mode: Silent bus-port timeouts break quorum voting cleanly when NAT hides node announcements.",
+                        "visual_prompt": "quorum timeout diagram",
+                    },
+                    {
+                        "id": 4,
+                        "clip": "4.mp4",
                         "scene_title": "BOUNDARY LIMITS",
                         "beat_role": "close",
-                        "narration": "Always check cluster announce-bus-port.",
+                        "narration": "Always check cluster announce-bus-port vs skipping Redis Cluster below 32 GB.",
                         "visual_prompt": "comparison matrix",
                     },
                 ],
@@ -105,8 +113,29 @@ class TestCreatorAngleAndYppGate(unittest.TestCase):
             self.assertFalse("welcome back" in beat1_narr.lower())
             self.assertEqual(scenes[0]["beat_role"], "hook")
             self.assertIn(STRONG_ANGLE["sign_in_line"].rstrip(".!?"), scenes[1]["narration"])
+            self.assertNotIn("Real failure mode:", scenes[2]["narration"])
             self.assertEqual(scenes[-1]["beat_role"], "close")
             self.assertIn("vs", scenes[-1]["narration"].lower())
+
+            # Verify when_not_to_use starting with "When..." never produces "when when" or raw prefixes
+            when_angle = {**STRONG_ANGLE, "when_not_to_use": "When traffic sits below 500 QPS on one node"}
+            with patch("scripts_and_prompts.script_generator.call_llm", side_effect=fake_llm), \
+                 patch("scripts_and_prompts.retention_checker.call_llm", return_value=None):
+                r_wn = client.post(
+                    "/api/module3/script",
+                    headers=h,
+                    json={
+                        "topic": "Redis Cluster NAT Split Brain",
+                        "context": "Distributed Systems",
+                        "target_minutes": 1,
+                        "creator_angle": when_angle,
+                    },
+                )
+            self.assertEqual(r_wn.status_code, 200)
+            all_narr = " ".join(s["narration"] for s in r_wn.json()["scenes"])
+            self.assertNotIn("when when", all_narr.lower())
+            self.assertNotIn("Skip this approach when", all_narr)
+            self.assertNotIn("Real failure mode:", all_narr)
 
             # 3. Unified scene schema preserves optional beat_role
             payload = build_scene_payload({"scenes": [scenes[0]]})
@@ -348,6 +377,67 @@ class TestCreatorAngleAndYppGate(unittest.TestCase):
         self.assertEqual(s0["label"], "Custom Rebalance")
         self.assertGreaterEqual(len(s0["my_take"].split()), 8)
         self.assertIn("45 seconds", s0["real_failure_mode"])
+
+    def test_critic_blocks_looped_scenes_raw_labels_doubled_words_and_multi_cta(self):
+        slug = unique_slug("ypp_block_dup")
+        tok = f"tok_{slug}"
+        base_beats = [
+            {
+                "id": 1,
+                "scene_title": "HOOK",
+                "narration": "At 40k requests per second our silent gossip split froze every cluster write for 9 minutes behind NAT.",
+            },
+            {
+                "id": 2,
+                "scene_title": "PROSE TAKE",
+                "narration": "After debugging three production split-brain outages, never expose Redis Cluster behind NAT without rewriting bus ports.",
+            },
+            {
+                "id": 3,
+                "scene_title": "BOUNDARY",
+                "narration": "Skip Redis Cluster when your dataset fits comfortably inside 32 GB on one primary.",
+            },
+        ]
+
+        # 1. Looped / duplicate scenes (> 0.7 Jaccard n-gram overlap) -> immediate BLOCK
+        looped = base_beats + [dict(base_beats[0], id=4, scene_title="LOOPED HOOK")]
+        with patch("critic_and_fixer.video_critic.call_llm", return_value=None):
+            res_loop = evaluate_ypp_readiness(slug, looped, STRONG_ANGLE, [], token=tok)
+        self.assertEqual(res_loop["verdict"], "BLOCK")
+        self.assertTrue(any("duplicate" in r.lower() or "looped" in r.lower() for r in res_loop["reasons"]))
+
+        # 2. Raw metadata label in narration -> immediate BLOCK
+        raw_lbl = [
+            dict(base_beats[0]),
+            {"id": 2, "scene_title": "RAW LBL", "narration": "Real failure mode: Never expose Redis Cluster behind NAT without rewriting bus ports."},
+            dict(base_beats[2]),
+        ]
+        with patch("critic_and_fixer.video_critic.call_llm", return_value=None):
+            res_lbl = evaluate_ypp_readiness(slug, raw_lbl, STRONG_ANGLE, [], token=tok)
+        self.assertEqual(res_lbl["verdict"], "BLOCK")
+        self.assertTrue(any("metadata label" in r.lower() for r in res_lbl["reasons"]))
+
+        # 3. Doubled word ("when when") -> immediate BLOCK
+        doubled = [
+            dict(base_beats[0]),
+            dict(base_beats[1]),
+            {"id": 3, "scene_title": "DOUBLED", "narration": "Skip Redis Cluster when when your dataset fits inside 32 GB on one primary."},
+        ]
+        with patch("critic_and_fixer.video_critic.call_llm", return_value=None):
+            res_dw = evaluate_ypp_readiness(slug, doubled, STRONG_ANGLE, [], token=tok)
+        self.assertEqual(res_dw["verdict"], "BLOCK")
+        self.assertTrue(any("doubled" in r.lower() or "when when" in r.lower() for r in res_dw["reasons"]))
+
+        # 4. Multiple Subscribe CTAs -> immediate BLOCK
+        multi_cta = [
+            {"id": 1, "scene_title": "HOOK", "narration": base_beats[0]["narration"] + " Subscribe to Distributed Craft for more."},
+            dict(base_beats[1]),
+            {"id": 3, "scene_title": "END", "narration": base_beats[2]["narration"] + " Subscribe to Distributed Craft for deep dives."},
+        ]
+        with patch("critic_and_fixer.video_critic.call_llm", return_value=None):
+            res_cta = evaluate_ypp_readiness(slug, multi_cta, STRONG_ANGLE, [], token=tok)
+        self.assertEqual(res_cta["verdict"], "BLOCK")
+        self.assertTrue(any("subscribe cta" in r.lower() for r in res_cta["reasons"]))
 
 
 if __name__ == "__main__":

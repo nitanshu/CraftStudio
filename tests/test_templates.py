@@ -112,12 +112,49 @@ class TestVideoTemplates(unittest.TestCase):
         self.assertTrue(iv["default_topic"])
 
     def test_goto_default_template_scales_obsidian_glassdeck_with_video_length(self):
+        import json
+        import re
         import shutil
         from unittest.mock import patch
         from core.config import PROJECTS_DIR
         from engines.scene_schema import plan_to_engine_scene, validate_scene_payload
 
-        with patch("scripts_and_prompts.script_generator.call_llm", return_value=None), patch("templates_library.templates.get_default_template_id", return_value="obsidian_technical_blueprint"):
+        def fake_obsidian_llm(prompt: str, *args, **kwargs):
+            m = re.search(r"EXACTLY\s+(\d+)\s+scenes", prompt)
+            n = int(m.group(1)) if m else 12
+            is_db = "What is Database" in prompt
+            scenes = []
+            for idx in range(1, n + 1):
+                if idx == 1:
+                    sc = {
+                        "id": 1, "scene_title": "WHAT IS DATABASE?" if is_db else "DATABASE SHARDING OVERVIEW",
+                        "archetype": "comparison_split",
+                        "nodes": [{"id": "a", "label": "Flat Files"}, {"id": "b", "label": "Indexed Store"}],
+                        "narration": "Flat files require linear scans while indexed stores jump straight to records.",
+                    }
+                elif idx == 2:
+                    sc = {
+                        "id": 2, "scene_title": "CORE ARCHITECTURE", "archetype": "stacked_anatomy",
+                        "key_points": ["Tables", "B-Tree Indexes", "Query Planner", "Write-Ahead Log"],
+                        "callout": "SELECT id, name FROM users WHERE id = 42;",
+                        "narration": "A query planner selects indexed pages and writes changes safely via the WAL.",
+                    }
+                elif idx == n:
+                    sc = {
+                        "id": n, "scene_title": "DISTRIBUTED CRAFT", "archetype": "outro_summary",
+                        "key_points": ["Distributed Craft"],
+                        "narration": "Subscribe to Distributed Craft for more backend deep dives.",
+                    }
+                else:
+                    sc = {
+                        "id": idx, "scene_title": f"DATABASE LAYER {idx}", "archetype": "concept_pill_flow",
+                        "nodes": [{"id": f"n{idx}a", "label": f"Step {idx}"}, {"id": f"n{idx}b", "label": f"Verify {idx}"}],
+                        "narration": f"Chapter {idx} covers durable database internals and concurrency control.",
+                    }
+                scenes.append(sc)
+            return json.dumps({"header_title": "DATABASES", "scenes": scenes})
+
+        with patch("scripts_and_prompts.script_generator.call_llm", side_effect=fake_obsidian_llm), patch("templates_library.templates.get_default_template_id", return_value="obsidian_technical_blueprint"):
             r = client.post("/api/module3/script", headers={"X-User-Token": "tpl_db_tok"}, json={
                 "context": "Databases",
                 "topic": "What is Database",
@@ -139,7 +176,7 @@ class TestVideoTemplates(unittest.TestCase):
             shutil.rmtree(os.path.join(PROJECTS_DIR, plan["slug"]), ignore_errors=True)
 
         # 5-minute Obsidian Glassdeck video scales automatically to 30 unique slides
-        with patch("scripts_and_prompts.script_generator.call_llm", return_value=None), patch("templates_library.templates.get_default_template_id", return_value="obsidian_technical_blueprint"):
+        with patch("scripts_and_prompts.script_generator.call_llm", side_effect=fake_obsidian_llm), patch("templates_library.templates.get_default_template_id", return_value="obsidian_technical_blueprint"):
             r5 = client.post("/api/module3/script", headers={"X-User-Token": "tpl_db_tok"}, json={
                 "context": "Databases",
                 "topic": "Database Sharding Internals",
@@ -282,7 +319,15 @@ class TestVideoTemplates(unittest.TestCase):
             if thumb.startswith("/static/"):
                 self.assertTrue(os.path.exists(os.path.join(STATIC_DIR, thumb[len("/static/"):])), thumb)
 
-        with patch("scripts_and_prompts.script_generator.call_llm", return_value=None):
+        import json
+        mock_10 = json.dumps({
+            "header_title": "LOAD BALANCING",
+            "scenes": [
+                {"id": i, "scene_title": f"LB CHAPTER {i}", "narration": f"Load balancer stage {i} routes client connections cleanly."}
+                for i in range(1, 11)
+            ],
+        })
+        with patch("scripts_and_prompts.script_generator.call_llm", return_value=mock_10):
             r10 = client.post(
                 "/api/module3/script",
                 headers={"X-User-Token": "tpl_slides_tok"},

@@ -676,14 +676,12 @@ def _obsidian_blueprint_fallback(topic: str, context: str, mins: int, target_sce
             "visual_prompt": f"Key/core lookup diagram branching into 4 slots + callout {s2_callout}.",
         },
     ]
-    middle_needed = max(0, n_scenes - 3)
+    middle_needed = min(max(0, n_scenes - 3), len(middle_pool))
     for m_idx in range(middle_needed):
-        tmpl = dict(middle_pool[m_idx % len(middle_pool)])
+        tmpl = dict(middle_pool[m_idx])
         sid = len(scenes) + 1
         tmpl["id"] = sid
         tmpl["clip"] = f"{sid}.mp4"
-        if m_idx >= len(middle_pool):
-            tmpl["scene_title"] = f"{tmpl['scene_title']} ({sid})"
         scenes.append(tmpl)
 
     outro_id = len(scenes) + 1
@@ -992,6 +990,72 @@ def _strip_banned_beat1_greeting(text: str) -> str:
     return cleaned
 
 
+_RAW_NARRATION_PREFIX_RE = re.compile(
+    r"(?:^|(?<=[.!?\n]\s))(?:real\s+failure\s+mode|my\s+take|when\s+not\s+to\s+use|sign[- ]?in\s+line)\s*:\s*",
+    re.IGNORECASE,
+)
+_DOUBLED_WORD_RE = re.compile(r"\b([a-z]{2,})\s+\1\b", re.IGNORECASE)
+_SUBSCRIBE_CTA_SENTENCE_RE = re.compile(
+    r"\s*[^.!?]*\bsubscribe\s+to\s+(?:distributed\s+craft|(?:our|the|this)\s+channel)\b[^.!?]*[.!?]?",
+    re.IGNORECASE,
+)
+
+
+def _sanitize_spoken_narration(text: str, strip_cta: bool = False) -> str:
+    """Strip leaked metadata labels, doubled consecutive words, and optional Subscribe CTA."""
+    s = str(text or "").strip()
+    s = _RAW_NARRATION_PREFIX_RE.sub("", s)
+    s = _DOUBLED_WORD_RE.sub(lambda m: m.group(1), s)
+    if strip_cta:
+        s = _SUBSCRIBE_CTA_SENTENCE_RE.sub("", s)
+    s = re.sub(r"\s{2,}", " ", s).strip(" ,")
+    if s and s[0].islower():
+        s = s[0].upper() + s[1:]
+    return s
+
+
+def _dedupe_unique_scenes(scenes: list[dict]) -> list[dict]:
+    """Drop duplicate or near-duplicate (>0.7 Jaccard n-gram overlap) scenes without tiling."""
+    unique: list[dict] = []
+    seen_titles: set[str] = set()
+    seen_grams: list[set[tuple[str, ...]]] = []
+    seen_raw: set[str] = set()
+
+    for sc in scenes:
+        if not isinstance(sc, dict):
+            continue
+        title = str(sc.get("scene_title") or "").strip().upper()
+        narr = str(sc.get("narration") or "").strip()
+        norm_narr = re.sub(r"\s+", " ", narr.lower()).strip()
+        if norm_narr and norm_narr in seen_raw:
+            continue
+        toks = re.findall(r"[a-z0-9']+", norm_narr)
+        grams = (
+            {tuple(toks[i : i + 3]) for i in range(len(toks) - 2)}
+            if len(toks) >= 3
+            else ({tuple(toks)} if toks else set())
+        )
+        is_near_dup = False
+        if grams and len(toks) >= 4:
+            for prev in seen_grams:
+                union = grams | prev
+                if union and (len(grams & prev) / float(len(union))) > 0.7:
+                    is_near_dup = True
+                    break
+        if is_near_dup:
+            continue
+        if title and title in seen_titles and not norm_narr:
+            continue
+        if title:
+            seen_titles.add(title)
+        if norm_narr:
+            seen_raw.add(norm_narr)
+        if grams:
+            seen_grams.append(grams)
+        unique.append(dict(sc))
+    return unique
+
+
 def _apply_creator_angle_and_beat_roles(
     scenes: list[dict],
     topic: str,
@@ -999,7 +1063,7 @@ def _apply_creator_angle_and_beat_roles(
     is_kids_mode: bool = False,
     is_animated_reel: bool = False,
 ) -> list[dict]:
-    """Enforce Beat 1/2/Body/Close rules and assign semantic beat_role labels."""
+    """Assign semantic beat_role labels and sanitize spoken narration without concatenating raw labels."""
     if not scenes:
         return scenes
 
@@ -1010,88 +1074,46 @@ def _apply_creator_angle_and_beat_roles(
     has_ca = any((my_take, fail_mode, when_not, sign_in))
     total = len(scenes)
 
-    # Beat 1 (0-10s): role="hook", ban greetings, open with real_failure_mode or my_take
+    # Beat 1 (0-10s): role="hook", strip banned greetings and sanitize narration
     b1 = scenes[0]
     b1["beat_role"] = "hook"
     if not is_animated_reel:
         n1 = _strip_banned_beat1_greeting(b1.get("narration") or "") if (has_ca or not is_kids_mode) else str(b1.get("narration") or "")
-        lead = fail_mode or my_take
-        if lead and lead.lower() not in n1.lower():
-            lead_clean = lead.rstrip(" .!")
-            n1 = f"{lead_clean}. {n1}".strip() if n1 else f"{lead_clean}."
-        elif not n1:
-            n1 = f"Most teams hit a hidden failure mode in {topic} before traffic even doubles."
-        b1["narration"] = n1
+        b1["narration"] = _sanitize_spoken_narration(n1, strip_cta=(total > 1))
 
-    # Beat 2 (10-20s): sign_in (only if provided) + promise, or my_take
+    # Beat 2 (10-20s): assign semantic beat_role without string concatenation
     if total >= 2:
         b2 = scenes[1]
         if sign_in:
             b2["beat_role"] = "sign_in"
-            n2 = str(b2.get("narration") or "").strip()
-            if sign_in.lower() not in n2.lower():
-                sign_clean = sign_in.rstrip(" .!")
-                promise = n2 if n2 else f"Today we break down how {topic} actually holds up in production."
-                b2["narration"] = f"{sign_clean} — {promise}"
         elif my_take and total > 3:
             b2["beat_role"] = "my_take"
-            n2 = str(b2.get("narration") or "").strip()
-            if my_take.lower() not in n2.lower():
-                b2["narration"] = f"{my_take.rstrip(' .!')}. {n2}".strip()
         elif not b2.get("beat_role"):
             b2["beat_role"] = "body"
+        b2["narration"] = _sanitize_spoken_narration(b2.get("narration") or "", strip_cta=(total > 2))
 
-    # Body beats: weave real_failure_mode ("failure_mode") & when_not_to_use ("boundary") into >= 2 beats
+    # Body beats: assign semantic roles cleanly without concatenating raw field strings
     body_start = 2 if total >= 4 else 1
     body_end = total - 1 if total >= 2 else total
     body_indices = list(range(body_start, body_end))
 
     if body_indices:
-        fail_idx = body_indices[0]
-        scenes[fail_idx]["beat_role"] = "failure_mode"
-        if fail_mode and fail_mode.lower() not in str(scenes[fail_idx].get("narration") or "").lower():
-            cur = str(scenes[fail_idx].get("narration") or "").strip()
-            scenes[fail_idx]["narration"] = f"Real failure mode: {fail_mode.rstrip(' .!')}. {cur}".strip()
-
-        if body_indices:
-            bound_idx = body_indices[-1]
-            scenes[bound_idx]["beat_role"] = "boundary"
-            if when_not and when_not.lower() not in str(scenes[bound_idx].get("narration") or "").lower():
-                cur_b = str(scenes[bound_idx].get("narration") or "").strip()
-                prefix = when_not.rstrip(" .!")
-                if not re.match(r"^(?:skip|avoid|never|do not|don't)\b", prefix, re.IGNORECASE):
-                    prefix = f"Skip this approach when {prefix[0].lower() + prefix[1:] if len(prefix) > 1 else prefix}"
-                scenes[bound_idx]["narration"] = f"{prefix}. {cur_b}".strip()
-
+        if fail_mode:
+            scenes[body_indices[0]]["beat_role"] = "failure_mode"
+        if when_not:
+            scenes[body_indices[-1]]["beat_role"] = "boundary"
         for bi in body_indices:
             if not scenes[bi].get("beat_role"):
                 if my_take and bi == body_indices[min(1, len(body_indices) - 1)]:
                     scenes[bi]["beat_role"] = "my_take"
-                    if my_take.lower() not in str(scenes[bi].get("narration") or "").lower():
-                        scenes[bi]["narration"] = f"{my_take.rstrip(' .!')}. {scenes[bi].get('narration', '')}".strip()
                 else:
                     scenes[bi]["beat_role"] = "body"
-    elif total == 2 and when_not:
-        if not scenes[0].get("beat_role"):
-            scenes[0]["beat_role"] = "hook"
+            scenes[bi]["narration"] = _sanitize_spoken_narration(scenes[bi].get("narration") or "", strip_cta=True)
 
-    # Final Beat: role="close", contrast when to use vs when not to use
+    # Final Beat: role="close"
     if total >= 2:
-        blast = scenes[-1]
-        blast["beat_role"] = "close"
-        narr_last = str(blast.get("narration") or "").strip()
-        if when_not and not is_animated_reel and "vs" not in narr_last.lower():
-            wn_clean = when_not.rstrip(" .!")
-            if re.match(r"^(?:skip|avoid|never|do not|don't)\b", wn_clean, re.IGNORECASE):
-                wn_phrase = wn_clean[0].lower() + wn_clean[1:] if len(wn_clean) > 1 else wn_clean
-            else:
-                wn_phrase = f"skip it when {wn_clean}"
-            use_part = f"Use this when workload scale demands {topic}" if len(topic) < 48 else "Use this when production scale demands it"
-            if when_not.lower() not in narr_last.lower():
-                narr_last = f"{use_part}, vs. {wn_phrase}. {narr_last}".strip()
-            else:
-                narr_last = f"{use_part}, vs. when it becomes overkill. {narr_last}".strip()
-            blast["narration"] = narr_last
+        scenes[-1]["beat_role"] = "close"
+        scenes[-1]["narration"] = _sanitize_spoken_narration(scenes[-1].get("narration") or "", strip_cta=False)
 
     valid_roles = {"hook", "sign_in", "my_take", "failure_mode", "boundary", "body", "close"}
     for sc in scenes:
@@ -1179,12 +1201,13 @@ CREATOR ANGLE & OPINION INJECTION (MANDATORY):
 - Boundary Condition / Trade-off (when_not_to_use): "{creator_angle['when_not_to_use']}"
 - Personal Sign-in for Beat 2 (sign_in_line): "{creator_angle['sign_in_line'] or '(omitted — do not add generic sign-in)'}"
 
-STRICT BEAT RULES & TAGGING:
+STRICT BEAT RULES & PROSE QUALITY:
 - Tag EVERY scene with "beat_role": one of "hook" | "sign_in" | "my_take" | "failure_mode" | "boundary" | "body" | "close".
 - Beat 1 (0-10s, beat_role="hook"): Open IMMEDIATELY with the concrete real_failure_mode or my_take. STRICTLY BAN greetings ("Hello guys", "Hey guys", "Welcome back", "In this video").
-- Beat 2 (10-20s): {f'Set beat_role="sign_in", insert "{creator_angle["sign_in_line"]}", then state the core video promise.' if creator_angle["sign_in_line"] else 'Skip personal greeting and sharpen the thesis/my_take + video promise immediately.'}
-- Body Beats: Weave real_failure_mode (beat_role="failure_mode") and when_not_to_use (beat_role="boundary") into AT LEAST 2 distinct beats with concrete production judgment rather than textbook definitions.
-- Final Beat (beat_role="close"): Explicitly contrast when to use the approach vs. when_not_to_use it, closing cleanly with the Subscribe CTA.
+- Beat 2 (10-20s): {f'Set beat_role="sign_in" and weave "{creator_angle["sign_in_line"]}" naturally before stating the video promise.' if creator_angle["sign_in_line"] else 'Skip personal greeting and sharpen the creator take + video promise immediately.'}
+- Body Beats: Weave real_failure_mode (beat_role="failure_mode") and when_not_to_use (beat_role="boundary") into AT LEAST 2 distinct beats as natural spoken prose.
+- Final Beat (beat_role="close"): Contrast when to use vs. when not to use the approach, ending ONCE with the Subscribe CTA.
+- NEVER emit raw field labels ("My take:", "Real failure mode:", "When not to use:", "Sign-in line:"), prompt instructions, repeated adjacent words ("when when"), duplicate beats, or mid-video Subscribe CTAs.
 """
     bible_hint = f"\nCharacter Bible Seed: {json.dumps(req.character_bible)}\n" if req.character_bible else ""
 
@@ -1276,103 +1299,62 @@ Return strict JSON:
         except Exception:
             plan = None
 
-    if plan and isinstance(plan.get("scenes"), list) and (not is_animated_reel) and (not is_kids_mode):
-        existing_scenes = list(plan["scenes"])
-        if 0 < len(existing_scenes) < est_scenes - 2:
-            filler_plan = (
-                _paper_sketch_fallback(req.topic, req.context, mins, language=eff_lang, target_scenes=est_scenes)
-                if is_paper_sketch
-                else _obsidian_blueprint_fallback(req.topic, req.context, mins, target_scenes=est_scenes)
-            )
-            seen_t = {str(s.get("scene_title") or "").strip().upper() for s in existing_scenes}
-            has_outro = str(existing_scenes[-1].get("archetype") or "").strip().lower() == "outro_summary" or "DISTRIBUTED CRAFT" in str(existing_scenes[-1].get("scene_title") or "").upper()
-            outro_sc = existing_scenes.pop() if has_outro and len(existing_scenes) > 1 else None
-            need = max(0, est_scenes - len(existing_scenes) - (1 if outro_sc else 0))
-            candidates = [
-                s for s in (filler_plan.get("scenes") or [])[2:-1]
-                if str(s.get("scene_title") or "").strip().upper() not in seen_t
-            ]
-            while len(candidates) < need:
-                for s in (filler_plan.get("scenes") or [])[2:-1]:
-                    candidates.append(dict(s))
-                    if len(candidates) >= need:
-                        break
-            for extra in candidates[:need]:
-                existing_scenes.append(dict(extra))
-            if outro_sc:
-                existing_scenes.append(outro_sc)
-            plan["scenes"] = existing_scenes
-            emit_step_log(f"Expanded storyboard to {len(existing_scenes)} scenes to match {mins}m target length")
+    if plan and isinstance(plan.get("scenes"), list):
+        unique_scenes = _dedupe_unique_scenes(plan["scenes"])
+        if (not is_animated_reel) and (not is_kids_mode) and 0 < len(unique_scenes) < est_scenes - 2:
+            missing_n = est_scenes - len(unique_scenes)
+            covered_titles = [str(s.get("scene_title") or "").strip() for s in unique_scenes]
+            cont_prompt = f"""Generate ONLY the remaining {missing_n} NEW unique visual explainer scenes for "{req.topic}" (context: "{req.context}").
+Already covered scenes (DO NOT repeat, rephrase, or tile any of these): {json.dumps(covered_titles)}
+Rules:
+- Every scene must cover a fresh topic-specific concept for "{req.topic}".
+- NEVER repeat earlier beats, emit raw labels ("Real failure mode:", "My take:"), duplicate words ("when when"), or include "Subscribe to Distributed Craft" in non-final scenes.
+- Only include "Subscribe to Distributed Craft" ONCE at the end of the very last scene.
+Return strict JSON: {{"scenes": [{{"scene_title": "...", "beat_role": "body", "duration_sec": 10.0, "key_points": ["..."], "narration": "...", "visual_prompt": "..."}}]}}"""
+            cont_raw = call_llm(cont_prompt, json_mode=True, token=x_user_token)
+            if cont_raw:
+                try:
+                    cont_parsed = json.loads(cont_raw)
+                    cont_scenes = cont_parsed.get("scenes") if isinstance(cont_parsed, dict) else None
+                    if isinstance(cont_scenes, list) and cont_scenes:
+                        has_outro = str(unique_scenes[-1].get("archetype") or "").lower() == "outro_summary" or "DISTRIBUTED CRAFT" in str(unique_scenes[-1].get("scene_title") or "").upper()
+                        outro_sc = unique_scenes.pop() if has_outro and len(unique_scenes) > 1 else None
+                        merged = _dedupe_unique_scenes(unique_scenes + cont_scenes)[: (est_scenes - (1 if outro_sc else 0))]
+                        if outro_sc:
+                            merged.append(outro_sc)
+                        unique_scenes = merged
+                        emit_step_log(f"Fetched missing beats cleanly in one pass -> {len(unique_scenes)} unique scenes")
+                except Exception:
+                    pass
+            if len(unique_scenes) < est_scenes:
+                warn_msg = f"LLM generated {len(unique_scenes)} unique scenes (requested {est_scenes}); returned unique script without duplicating beats."
+                plan["script_warning"] = warn_msg
+                emit_step_log(warn_msg)
+        plan["scenes"] = unique_scenes
 
-    if not plan or "scenes" not in plan:
+    if not plan or not isinstance(plan.get("scenes"), list) or not plan.get("scenes"):
         if grounded_notes and len(grounded_notes) >= 25:
             pasted_plan = _story_notes_to_plan(req.topic, req.context, grounded_notes, mins, active_story_mode, eff_lang)
             if pasted_plan:
                 emit_step_log(f"Built {len(pasted_plan['scenes'])}-scene storyboard directly from your pasted story")
                 plan = pasted_plan
-        if not plan or "scenes" not in plan:
-            if is_animated_reel:
-                emit_step_log("Using verified Animated Character Reel storyboard + Character & Art-Style Bible")
-                plan = _animated_reel_fallback(req.topic, req.context, mins, char_bible_override=req.character_bible)
-            elif is_kids_mode:
-                emit_step_log("Using verified 6-Slide Kids Learning Studio storyboard")
-                plan = _kids_learning_fallback(req.topic, req.context, mins)
-            elif is_paper_sketch:
-                emit_step_log(f"Using verified Paper-Drawn Sketch storyboard ({est_scenes} slides · {eff_lang.upper()})")
-                plan = _paper_sketch_fallback(req.topic, req.context, mins, language=eff_lang, target_scenes=est_scenes)
-            elif use_blueprint:
-                emit_step_log(f"Using verified Obsidian Glassdeck Blueprint storyboard fallback ({est_scenes} slides)")
-                plan = _obsidian_blueprint_fallback(req.topic, req.context, mins, target_scenes=est_scenes)
-            else:
-                emit_step_log("Using verified deterministic system-design storyboard beats fallback")
-                beats = [
-                    ("The Scaling Bottleneck", "Single-node limits vs distributed demand",
-                     f"A single node for {req.topic} quickly hits CPU and memory limits under heavy traffic, creating a bottleneck and single point of failure.",
-                     "0-3s: Camera pushes in on a glowing cyan 3D glass server cube labeled 'SINGLE NODE' pulsing red at 98% CPU. 3-7s: Request packets pile up and turn amber as latency spikes. 7-10s: Camera pulls back revealing 3 empty dark-obsidian slots."),
-                    ("Zero-Proxy Smart Routing", "Direct client-to-node routing in one hop",
-                     f"Instead of a central proxy, smart clients cache the cluster map locally and route ninety-nine percent of requests straight to the right node.",
-                     "0-3s: A 'SMART CLIENT' cube appears on the left linked by cyan beams to 3 emerald nodes. 3-7s: Packets shoot directly in 1 hop past a crossed-out 'PROXY' box. 7-10s: Routing table icon locks onto the client."),
-                    ("Deterministic Partitioning", "Hash-based placement across shards",
-                     f"Every key passes through a fast hash function so data lands deterministically on its assigned shard, keeping throughput predictable at scale.",
-                     "0-3s: A 3D beam enters a glowing prism labeled 'HASH(KEY) MOD N'. 3-7s: Colored packets split cleanly into three 3D glass buckets ('SHARD 1', 'SHARD 2', 'SHARD 3'). 7-10s: Co-located packets pulse inside Shard 1."),
-                    ("Replication & Quorum", "Heartbeats and majority failure confirmation",
-                     f"Primaries stream updates to replicas while exchanging millisecond heartbeats, so a majority quorum quickly confirms any crashed node.",
-                     "0-3s: Three Primary cubes link to Replica cubes via emerald streams. 3-7s: Cyan 'PING/PONG' pulses cross the mesh. 7-10s: Primary 1 dims red with 'TIMEOUT' while Primaries 2 and 3 glow 'QUORUM 2/3'."),
-                    ("Failover & Guardrails", "Replica promotion and write protection",
-                     f"Once quorum agrees, the replica promotes to primary, clients refresh their map, and write guardrails reduce stale split-brain writes.",
-                     "0-3s: Red X locks on Primary 1 while Replica 1 rises and turns emerald 'NEW PRIMARY'. 3-7s: Routing beams redirect cleanly inside a green shield ring. 7-10s: Traffic stabilizes with zero dropped flows."),
-                    ("Production Summary", "High throughput with resilient failover",
-                     f"That is how {req.topic} scales cleanly: deterministic shards, single-hop routing, gossip heartbeats, and quorum failover. Subscribe to Distributed Craft for more backend deep dives.",
-                     "0-3s: Wide 3D orbit around the healthy glowing cluster. 3-7s: Floating badges light up: 'SHARDS', '1-HOP', 'QUORUM', 'GUARDRAILS'. 7-10s: Clean hold on the glowing 3D topology."),
-                ]
-                scenes = []
-                for i in range(est_scenes):
-                    b_title, b_sub, b_nar, b_vis = beats[i % len(beats)]
-                    full_prompt = (
-                        f"Create a 10-second 16:9 3D isometric technical explainer animation on a deep dark obsidian (#07080c) "
-                        f"background with subtle perspective grid, glowing cyan (#66fcf1) and emerald (#10b981) 3D glass server nodes, "
-                        f"and crisp sans-serif labels. No logos or watermarks.\n"
-                        f"Scene {i+1} — {b_title} ({req.topic}):\n"
-                        f"{b_vis}\n"
-                        f"Voiceover (10s): \"{b_nar}\""
-                    )
-                    scenes.append({
-                        "id": i + 1,
-                        "clip": f"{i + 1}.mp4",
-                        "scene_title": b_title,
-                        "key_points": [b_sub, f"10s beat • {req.topic}"],
-                        "narration": b_nar,
-                        "visual_prompt": full_prompt,
-                    })
-                plan = {
-                    "header_title": req.topic.upper()[:24],
-                    "header_badge": f"{req.context.upper()}  •  {mins}M DEEP DIVE",
-                    "youtube_title": f"{req.topic} — Visual Breakdown ({mins} Min)",
-                    "youtube_description": f"Visual breakdown of {req.topic}.\n\n#SystemDesign #DistributedSystems",
-                    "youtube_tags": f"{req.topic.lower()}, {req.context.lower()}, architecture",
-                    "instagram_caption": f"{req.topic} explained visually ⚡\n\nFollow @distributedcraft!",
-                    "scenes": scenes,
-                }
+        if not plan or not isinstance(plan.get("scenes"), list) or not plan.get("scenes"):
+            err_detail = (
+                f"Script generation failed for '{req.topic}': LLM failed or returned invalid scene JSON. "
+                "Configure a working LLM provider/model or paste source notes instead of falling back to unrelated templates."
+            )
+            emit_step_log(err_detail)
+            upsert_project_state(
+                x_user_token,
+                slug=slug,
+                title=req.topic,
+                status="needs_review",
+                last_module="module3_script",
+                last_action="llm_generation_failed",
+                meta={"error": err_detail, "topic": req.topic},
+                creator_angle=creator_angle if has_creator_angle else None,
+            )
+            raise HTTPException(status_code=502, detail=err_detail)
 
     from engines.scene_schema import cap_label_words, _dedupe_labels, _derive_scene_title, _is_archetype_or_generic_title
 
@@ -1423,7 +1405,7 @@ Return strict JSON:
         )
         plan["youtube_description"] = f"{meta_header}\n\n{desc_body}" + (f"\n\n{scene_outline}" if scene_outline and "• " not in desc_body else "")
 
-    # Guarantee final scene ends with Distributed Craft Subscribe CTA & enforce Creator Angle beat rules
+    # Guarantee final scene ends with AT MOST ONE Subscribe CTA & enforce Creator Angle beat rules
     if plan["scenes"]:
         _apply_creator_angle_and_beat_roles(
             plan["scenes"],
@@ -1432,20 +1414,23 @@ Return strict JSON:
             is_kids_mode=is_kids_mode,
             is_animated_reel=is_animated_reel,
         )
+        # Strip any accidental CTA from non-final scenes
+        for non_final in plan["scenes"][:-1]:
+            non_final["narration"] = _sanitize_spoken_narration(non_final.get("narration") or "", strip_cta=True)
         last_sc = plan["scenes"][-1]
-        narr = str(last_sc.get("narration") or "").strip()
+        narr = _sanitize_spoken_narration(last_sc.get("narration") or "", strip_cta=False)
         if is_animated_reel:
             for sc in plan["scenes"]:
                 sc.setdefault("duration_sec", 5.0)
         else:
-            if "subscribe to distributed craft" not in narr.lower():
-                narr_clean = re.sub(r"\s*(?:stay tuned[^.!]*|subscribe[^.!]*)[.!🚀]*$", "", narr, flags=re.IGNORECASE).rstrip(" .!🚀")
-                cta_tail = (
-                    "Subscribe to Distributed Craft for more fun kids study videos."
-                    if is_kids_mode
-                    else "Subscribe to Distributed Craft for more backend deep dives."
-                )
-                last_sc["narration"] = (narr_clean + ". " + cta_tail).lstrip(". ")
+            # Strip any duplicate Subscribe CTA sentences before appending a single clean CTA
+            narr_clean = _SUBSCRIBE_CTA_SENTENCE_RE.sub("", narr).strip(" .!🚀")
+            cta_tail = (
+                "Subscribe to Distributed Craft for more fun kids study videos."
+                if is_kids_mode
+                else "Subscribe to Distributed Craft for more deep dives."
+            )
+            last_sc["narration"] = f"{narr_clean}. {cta_tail}".lstrip(". ") if narr_clean else cta_tail
             last_sc["archetype"] = "outro_summary"
             last_sc["scene_title"] = "DISTRIBUTED CRAFT"
             last_sc["beat_role"] = "close"

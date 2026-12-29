@@ -56,8 +56,28 @@ class TestAnimatedReelsAndUi(unittest.TestCase):
         self.assertEqual(captured[0]["body"]["image_url"], "https://cdn.example/pony.png")
 
     def test_module3_animated_reel_story_mode(self):
+        import json
         h = {"X-User-Token": "anim_reel_tok"}
-        with patch("scripts_and_prompts.script_generator.call_llm", return_value=None):
+        mock_reel = json.dumps({
+            "header_title": "BABY PONY",
+            "character_bible": {
+                "character_name": "Happy Pony & Baby",
+                "character_look": "Smiling toddler with round cheeks riding a fluffy chestnut pony",
+                "outfit": "Cozy blue overalls and warm yellow knit scarf",
+                "art_style": "3D Pixar storybook animation",
+            },
+            "scenes": [
+                {
+                    "id": i,
+                    "scene_title": f"SHOT {i}",
+                    "duration_sec": 5.0,
+                    "narration": f"Shot {i} follows their sunny meadow ride.",
+                    "visual_prompt": f"5-second tracking shot {i} maintaining locked character continuity.",
+                }
+                for i in range(1, 6)
+            ],
+        })
+        with patch("scripts_and_prompts.script_generator.call_llm", return_value=mock_reel):
             r = client.post("/api/module3/script", headers=h, json={
                 "topic": "Baby Riding a Happy Pony",
                 "context": "3D Pixar Kids Short",
@@ -268,12 +288,21 @@ class TestAnimatedReelsAndUi(unittest.TestCase):
         self.assertNotIn("btnIngestUrl", joined)
 
     def test_module3_paper_sketch_and_hindi_language(self):
+        import json
         slug = "battle_of_buxar_1764"
         pdir = os.path.join(PROJECTS_DIR, slug)
         shutil.rmtree(pdir, ignore_errors=True)
         h = {"X-User-Token": "test_paper_hindi"}
+        mock_hi_buxar = json.dumps({
+            "header_title": "बक्सर का युद्ध 1764",
+            "scenes": [
+                {"id": i, "scene_title": f"अध्याय {i}", "narration": f"बक्सर के युद्ध का चरण {i} इतिहास और राजनीति पर गहरा असर छोड़ता है।"}
+                for i in range(1, 7)
+            ],
+        })
         try:
-            r = client.post("/api/module3/script", json={
+            with patch("scripts_and_prompts.script_generator.call_llm", return_value=mock_hi_buxar):
+                r = client.post("/api/module3/script", json={
                 "context": "Indian History",
                 "topic": "Battle of Buxar 1764",
                 "target_minutes": 2,

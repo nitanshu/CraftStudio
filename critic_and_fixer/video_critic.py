@@ -372,6 +372,25 @@ def _run_module7_critic(req: RenderReq, x_user_token: Optional[str] = None):
                     )
                 if rh:
                     raw_seen_hdrs.add(rh.upper())
+            intra_chk = _detect_intra_script_defects(plan_obj.get("scenes") or [])
+            if intra_chk["duplicate_pairs"]:
+                _dedup_push(
+                    l3_issues, planned_fixes,
+                    {"type": "content", "severity": "high", "timestamp": "", "detail": f"Looped/duplicate scenes detected ({', '.join(intra_chk['duplicate_pairs'][:3])})."},
+                    "Replace duplicated beats with unique topic-specific scenes.",
+                )
+            if intra_chk["raw_label_hits"] or intra_chk["doubled_word_hits"]:
+                _dedup_push(
+                    l3_issues, planned_fixes,
+                    {"type": "content", "severity": "high", "timestamp": "", "detail": "Spoken narration contains raw metadata labels or doubled consecutive words."},
+                    "Rewrite affected narration naturally without field labels or doubled words.",
+                )
+            if len(intra_chk["cta_scene_indices"]) > 1:
+                _dedup_push(
+                    l3_issues, planned_fixes,
+                    {"type": "content", "severity": "high", "timestamp": "", "detail": f"Subscribe CTA appears in {len(intra_chk['cta_scene_indices'])} scenes; keep it only in the final scene."},
+                    "Strip Subscribe CTAs from all non-final scenes.",
+                )
             for val_err in validate_scene_payload(spec_chk, strict=False, min_tail_sec=min_tail):
                 if "tail" in val_err.lower():
                     _dedup_push(
@@ -743,6 +762,76 @@ def _classify_hook_pattern(beat1_text: str) -> str:
     return "statement"
 
 
+_RAW_METADATA_LABEL_RE = re.compile(
+    r"\b(?:real\s+failure\s+mode|my\s+take|when\s+not\s+to\s+use|sign[- ]?in\s+line)\s*:",
+    re.IGNORECASE,
+)
+_DOUBLED_WORD_RE = re.compile(r"\b([a-z]{2,})\s+\1\b", re.IGNORECASE)
+_SUBSCRIBE_CTA_RE = re.compile(
+    r"\bsubscribe\s+to\s+(?:distributed\s+craft|(?:our|the|this)\s+channel)\b",
+    re.IGNORECASE,
+)
+
+
+def _detect_intra_script_defects(beats: list[dict]) -> dict:
+    """Inspect pairwise intra-script beat similarity, leaked raw metadata labels, doubled words, and repeated CTAs."""
+    duplicate_pairs: list[str] = []
+    max_intra_overlap = 0.0
+    raw_label_hits: list[str] = []
+    doubled_word_hits: list[str] = []
+    cta_scene_indices: list[int] = []
+
+    norm_lines: list[str] = []
+    tok_lists: list[list[str]] = []
+    bi_sets: list[set[tuple[str, ...]]] = []
+    tri_sets: list[set[tuple[str, ...]]] = []
+
+    for idx, b in enumerate(beats, 1):
+        narr = str(b.get("narration") or "").strip()
+        m_lbl = _RAW_METADATA_LABEL_RE.search(narr)
+        if m_lbl:
+            raw_label_hits.append(f"Scene {idx}: '{m_lbl.group(0).strip()}'")
+        for m_dw in _DOUBLED_WORD_RE.finditer(narr):
+            doubled_word_hits.append(f"Scene {idx}: '{m_dw.group(0)}'")
+        if _SUBSCRIBE_CTA_RE.search(narr):
+            cta_scene_indices.append(idx)
+
+        norm = re.sub(r"\s+", " ", narr.lower()).strip()
+        toks = _tokenize_words(narr)
+        norm_lines.append(norm)
+        tok_lists.append(toks)
+        bi_sets.append(_ngram_set(toks, 2))
+        tri_sets.append(_ngram_set(toks, 3))
+
+    n = len(beats)
+    for i in range(n):
+        if not norm_lines[i]:
+            continue
+        for j in range(i + 1, n):
+            if not norm_lines[j]:
+                continue
+            if norm_lines[i] == norm_lines[j]:
+                ov = 1.0
+            elif len(tok_lists[i]) >= 4 and len(tok_lists[j]) >= 4:
+                j2 = _jaccard(bi_sets[i], bi_sets[j])
+                j3 = _jaccard(tri_sets[i], tri_sets[j])
+                ov = max(j2, j3)
+            else:
+                ov = 0.0
+            if ov > max_intra_overlap:
+                max_intra_overlap = ov
+            if ov > 0.7:
+                duplicate_pairs.append(f"Scenes {i + 1}&{j + 1} ({int(round(ov * 100))}%)")
+
+    return {
+        "duplicate_pairs": duplicate_pairs,
+        "max_intra_overlap": round(max_intra_overlap, 3),
+        "raw_label_hits": raw_label_hits,
+        "doubled_word_hits": doubled_word_hits,
+        "cta_scene_indices": cta_scene_indices,
+    }
+
+
 def _angle_keywords(text: str) -> set[str]:
     stop = {
         "that", "this", "with", "from", "when", "what", "which", "have", "your",
@@ -873,9 +962,33 @@ def evaluate_ypp_readiness(
 
     seen_lines = [str(b.get("narration") or "").strip().lower() for b in beats if str(b.get("narration") or "").strip()]
     duplicate_beats = len(seen_lines) - len(set(seen_lines))
-    if duplicate_beats > 0:
+
+    # 4b. Intra-script duplicate/loop detector, leaked metadata labels, doubled words, and multiple Subscribe CTAs
+    intra = _detect_intra_script_defects(beats)
+    intra_duplicate_block = bool(intra["duplicate_pairs"])
+    narration_artifact_block = bool(intra["raw_label_hits"] or intra["doubled_word_hits"])
+    multi_cta_block = len(intra["cta_scene_indices"]) > 1
+
+    if intra_duplicate_block:
+        det_reasons.append(
+            f"Intra-script duplicate/near-duplicate scenes detected ({', '.join(intra['duplicate_pairs'][:4])}); looped template beats are blocked."
+        )
+        det_fixes.append("Replace duplicated/looped beats with distinct, topic-specific narration for every scene.")
+    elif duplicate_beats > 0:
         det_reasons.append(f"Script repeats {duplicate_beats} identical beat line(s), increasing repetitious/templated content risk.")
         det_fixes.append("Make every scene's narration distinct and add concrete proof points.")
+
+    if intra["raw_label_hits"]:
+        det_reasons.append(f"Raw metadata label leaked into spoken narration ({', '.join(intra['raw_label_hits'][:3])}).")
+        det_fixes.append("Weave Creator Angle insights naturally into spoken prose without raw field prefixes.")
+    if intra["doubled_word_hits"]:
+        det_reasons.append(f"Doubled consecutive words in spoken narration ({', '.join(intra['doubled_word_hits'][:4])}).")
+        det_fixes.append("Clean up accidental repeated words (such as 'when when') from narration.")
+    if multi_cta_block:
+        det_reasons.append(
+            f"Subscribe CTA appears in {len(intra['cta_scene_indices'])} scenes ({intra['cta_scene_indices']}); must appear at most once in the final scene."
+        )
+        det_fixes.append("Keep the Subscribe CTA only once at the end of the final scene.")
 
     # Deterministic category scores before LLM audit
     presence_score = 25
@@ -888,7 +1001,7 @@ def evaluate_ypp_readiness(
         presence_score -= len(ignored_fields) * 6
     presence_score = max(0, min(25, presence_score))
 
-    if max_overlap >= 0.65:
+    if max_overlap >= 0.65 or intra_duplicate_block:
         sim_score = 2
     elif max_overlap >= 0.45:
         sim_score = 6
@@ -911,6 +1024,8 @@ def evaluate_ypp_readiness(
     pol_score = 14
     if duplicate_beats > 0:
         pol_score -= min(8, duplicate_beats * 4)
+    if intra_duplicate_block or narration_artifact_block or multi_cta_block:
+        pol_score = min(pol_score, 3)
     if angle_completely_missing and max_overlap >= 0.45:
         pol_score -= 6
     elif not full_script_text:
@@ -1001,7 +1116,8 @@ Return strict JSON:
         or breakdown["creator_angle_presence"] <= 8
     )
 
-    if readiness_score < 60 or missing_or_ignored_angle or high_policy_risk:
+    immediate_block = intra_duplicate_block or narration_artifact_block or multi_cta_block
+    if immediate_block or readiness_score < 60 or missing_or_ignored_angle or high_policy_risk:
         verdict = "BLOCK"
     elif readiness_score >= 80 and not weak_cats and not short_or_empty:
         verdict = "PASS"
