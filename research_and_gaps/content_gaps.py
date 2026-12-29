@@ -47,11 +47,11 @@ def module2_select_gap(req: GapSelectReq, x_user_token: Optional[str] = Header(d
 def module2_gaps(req: GapReq, x_user_token: Optional[str] = Header(default="default")):
     covered = [h.get("topic", "") for h in load_history()]
     prompt = f"""Analyze trending topics and existing YouTube videos for context "{req.context}".
-Trending topics: {json.dumps(req.trends[:6])}
-Existing videos: {json.dumps(req.videos[:6])}
+Trending topics: {json.dumps(req.trends[:8])}
+Existing videos: {json.dumps(req.videos[:8])}
 Already covered by our channel (DO NOT repeat): {json.dumps(covered)}
 
-Find 4 high-demand MISSING content gaps (angles viewers want that existing videos miss or make too long).
+Find 6 distinct, high-demand MISSING content gaps (angles viewers want that existing videos miss, gloss over, or make unnecessarily long).
 Return strict JSON:
 {{"gaps": [{{"title": "...", "demand_score": 90, "angle": "...", "recommended_length": "90s or 3m"}}]}}"""
     raw = call_llm(prompt, json_mode=True)
@@ -61,13 +61,21 @@ Return strict JSON:
             result = json.loads(raw)
         except Exception:
             result = None
-    if not result:
+    if not result or not isinstance(result.get("gaps"), list) or len(result["gaps"]) == 0:
         result = {
             "gaps": [
-                {"title": f"{req.context}: Real-World Bottlenecks & Failure Modes", "demand_score": 91,
+                {"title": f"{req.context}: Real-World Bottlenecks & Failure Modes", "demand_score": 92,
                  "angle": "Visual architecture walkthrough skipping fluff", "recommended_length": "90s – 2m"},
-                {"title": f"How {req.context} Works Under the Hood", "demand_score": 87,
+                {"title": f"How {req.context} Works Under the Hood", "demand_score": 89,
                  "angle": "Step-by-step animated breakdown for interviews & production", "recommended_length": "2m – 3m"},
+                {"title": f"{req.context} Trade-Offs Nobody Warns You About", "demand_score": 86,
+                 "angle": "When to adopt vs avoid in real production systems", "recommended_length": "90s"},
+                {"title": f"Debugging a Live {req.context} Outage (Step by Step)", "demand_score": 84,
+                 "angle": "Concrete incident timeline, root cause & recovery", "recommended_length": "2m"},
+                {"title": f"{req.context} at 10x Scale: What Breaks First?", "demand_score": 82,
+                 "angle": "Capacity math, hot spots, and pragmatic fixes", "recommended_length": "90s – 2m"},
+                {"title": f"Stop Misconfiguring {req.context}: 5 Silent Traps", "demand_score": 80,
+                 "angle": "Default config pitfalls and production-safe settings", "recommended_length": "90s"},
             ]
         }
     log_activity(x_user_token, "module2_gaps", "analyze_gaps", topic_or_context=req.context, payload=result)

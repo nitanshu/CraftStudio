@@ -13,7 +13,7 @@ from core.cancel_registry import TaskCancelledError, raise_if_cancelled, set_tas
 from core.config import PROJECTS_DIR, slugify
 from core.db import get_channel_project, link_video_to_channel_project, log_activity, upsert_project_state
 from core.llm import call_llm
-from core.schemas import ScriptReq, UrlIngestReq
+from core.schemas import CreatorAngleSuggestReq, ScriptReq, UrlIngestReq
 from scripts_and_prompts.retention_checker import simulate_retention_logic
 
 router = APIRouter(tags=["module3"])
@@ -385,8 +385,154 @@ def _kids_learning_fallback(topic: str, context: str, mins: int) -> dict:
     }
 
 
-def _obsidian_blueprint_fallback(topic: str, context: str, mins: int) -> dict:
-    """Build a crisp 8-slide Obsidian Glass technical explainer blueprint for any backend topic."""
+def _obsidian_extended_chapters(subj: str) -> list[dict]:
+    """Generate distinct progressive Obsidian Glass deep-dive slides beyond the core 7 beats."""
+    specs = [
+        ("WRITE PATH FLOW", "concept_pill_flow",
+         ["Client Write", "Log Append", "Ack & Commit"],
+         [{"id": "w1", "label": "Client Write", "sublabel": "REQUEST IN", "accent": "#66fcf1"},
+          {"id": "w2", "label": f"{subj[:14]} Log", "sublabel": "DURABLE APPEND", "accent": "#10b981"},
+          {"id": "w3", "label": "Ack Response", "sublabel": "QUORUM SAFE", "accent": "#38bdf8"}],
+         f"Every incoming mutation enters the write path cleanly—validated first, appended sequentially to durable storage, and acknowledged only after quorum safety."),
+        ("READ PATH & CACHING", "comparison_split",
+         ["Cold Disk Read", "Warm Memory Hit"],
+         [{"id": "c1", "label": "Cold Disk Seek (Slow)", "sublabel": "CACHE MISS", "accent": "#f59e0b"},
+          {"id": "c2", "label": f"{subj[:14]} Hot Cache", "sublabel": "SUB-MS HIT", "accent": "#10b981"}],
+         f"Reads hit hot in-memory structures before touching disk, cutting tail latency dramatically when working sets fit in RAM."),
+        ("MEMORY & INDEX LAYOUT", "stacked_anatomy",
+         ["Page Alignment", "Hash Buckets", "Bloom Filters", "Eviction Ring"],
+         [],
+         f"Inside {subj}, aligned pages, bloom filters, and bounded eviction keep lookup overhead constant even as total record counts climb."),
+        ("CONNECTION POOLING", "concept_pill_flow",
+         ["Worker Pool", "Multiplex Socket", "Fast Reuse"],
+         [{"id": "cp1", "label": "App Workers", "sublabel": "BOUNDED POOL", "accent": "#66fcf1"},
+          {"id": "cp2", "label": "Socket Mux", "sublabel": "ZERO HANDSHAKE", "accent": "#10b981"},
+          {"id": "cp3", "label": f"{subj[:14]} Engine", "sublabel": "STEADY CPU", "accent": "#38bdf8"}],
+         f"Persistent connection pools eliminate repeated TLS handshakes and prevent idle client sockets from exhausting {subj} server threads."),
+        ("CONCURRENCY & LOCKS", "comparison_split",
+         ["Coarse Mutex", "Lock-Free Shards"],
+         [{"id": "lk1", "label": "Global Lock Contention", "sublabel": "THREAD STALLS", "accent": "#f59e0b"},
+          {"id": "lk2", "label": "Shard-Local State", "sublabel": "PARALLEL CORES", "accent": "#10b981"}],
+         f"Instead of blocking on a single global mutex, {subj} partitions ownership across cores so concurrent requests run without stepping on each other."),
+        ("CONSENSUS & QUORUM", "partition_grid",
+         ["Coordinator", "Vote Node A", "Vote Node B", "Vote Node C"],
+         [{"id": "q0", "label": "Coordinator", "sublabel": "MAJORITY N/2+1", "accent": "#66fcf1"},
+          {"id": "q1", "label": "Node A (Ack)", "sublabel": "QUORUM MEMBER", "accent": "#10b981"},
+          {"id": "q2", "label": "Node B (Ack)", "sublabel": "QUORUM MEMBER", "accent": "#10b981"},
+          {"id": "q3", "label": "Node C (Lagging)", "sublabel": "ASYNC CATCHUP", "accent": "#f59e0b"}],
+         f"Quorum coordination guarantees majority agreement across replicas before confirming state transitions—preventing silent split-brain divergence."),
+        ("BACKPRESSURE CONTROL", "concept_pill_flow",
+         ["Burst Arrival", "Bounded Queue", "Rate Shedding"],
+         [{"id": "bp1", "label": "Traffic Spike", "sublabel": "10X INGRESS", "accent": "#f59e0b"},
+          {"id": "bp2", "label": "Token Bucket", "sublabel": "FAIR QUEUE", "accent": "#66fcf1"},
+          {"id": "bp3", "label": "Healthy Core", "sublabel": "ZERO OOM", "accent": "#10b981"}],
+         f"Bounded queues and early rate shedding stop runaway bursts from triggering memory exhaustion across {subj} workers."),
+        ("BATCHING & PIPELINING", "roadmap",
+         ["Group Commits", "Frame Pipelining", "Zero-Copy Buffers", "Amortized I/O"],
+         [],
+         f"Combining group commits with request pipelining amortizes kernel syscalls and disk fsync costs across hundreds of operations."),
+        ("SERIALIZATION OVERHEAD", "stacked_anatomy",
+         ["Compact Binary Wire", "Schema Versioning", "Zero Alloc Parse", "Compression Frame"],
+         [],
+         f"A compact binary wire format avoids expensive JSON reflection on hot paths while keeping schema upgrades backwards compatible."),
+        ("HOT SHARD MITIGATION", "partition_grid",
+         ["Adaptive Router", "Hot Key Split", "Read Replicas", "Local Cache"],
+         [{"id": "hs0", "label": "Skewed Key Detector", "sublabel": "TRAFFIC GUARD", "accent": "#f59e0b"},
+          {"id": "hs1", "label": "Salted Sub-Keys", "sublabel": "SPREAD WRITES", "accent": "#10b981"},
+          {"id": "hs2", "label": "Read Follower", "sublabel": "OFFLOAD BURST", "accent": "#66fcf1"},
+          {"id": "hs3", "label": "Edge TTL Cache", "sublabel": "SHIELD CORE", "accent": "#38bdf8"}],
+         f"When one viral key saturates a single partition, key salting and short-TTL edge caching spread load evenly before queues back up."),
+        ("REBALANCING & SCALING", "offset_timeline",
+         ["Cluster Snapshot", "Stream Delta", "Range Handover", "Drain Old Node"],
+         [{"id": "rb1", "label": "Snapshot Transfer", "sublabel": "ZERO DOWNTIME", "accent": "#66fcf1"},
+          {"id": "rb2", "label": "Delta Catch-Up", "sublabel": "STREAM SYNC", "accent": "#10b981"},
+          {"id": "rb3", "label": "Atomic Cutover", "sublabel": "ROUTE UPDATE", "accent": "#38bdf8"},
+          {"id": "rb4", "label": "Retire Source", "sublabel": "CLEAN DRAIN", "accent": "#10b981"}],
+         f"Live rebalancing streams background snapshots and deltas before atomically flipping routing tables—scaling {subj} capacity with zero outage."),
+        ("FAILURE DETECTION", "concept_pill_flow",
+         ["Gossip Heartbeat", "Phi Accrual Check", "Isolate Node"],
+         [{"id": "fd1", "label": "Gossip Ping", "sublabel": "EVERY 100MS", "accent": "#66fcf1"},
+          {"id": "fd2", "label": "Jitter Window", "sublabel": "AVOID FALSE HIT", "accent": "#f59e0b"},
+          {"id": "fd3", "label": "Safe Eviction", "sublabel": "FENCE STALE", "accent": "#10b981"}],
+         f"Heartbeats paired with adaptive jitter windows detect dead nodes quickly without triggering false failovers during brief GC pauses."),
+        ("SPLIT-BRAIN GUARDRAILS", "comparison_split",
+         ["Two Active Leaders", "Epoch Fencing Token"],
+         [{"id": "sb1", "label": "Stale Leader Writes", "sublabel": "DATA CORRUPTION", "accent": "#f59e0b"},
+          {"id": "sb2", "label": "Monotonic Epoch Fence", "sublabel": "STALE REJECTED", "accent": "#10b981"}],
+         f"Monotonic fencing tokens ensure a paused former leader cannot overwrite fresher commits after network partitions heal."),
+        ("CHECKPOINTS & RECOVERY", "offset_timeline",
+         ["Append WAL", "Periodic Snapshot", "Crash Replay", "Ready State"],
+         [{"id": "cr1", "label": "Write-Ahead Log", "sublabel": "EVERY COMMIT", "accent": "#66fcf1"},
+          {"id": "cr2", "label": "Async Checkpoint", "sublabel": "BOUND REPLAY", "accent": "#10b981"},
+          {"id": "cr3", "label": "Ordered Replay", "sublabel": "FAST STARTUP", "accent": "#38bdf8"},
+          {"id": "cr4", "label": "Verified Integrity", "sublabel": "CRC CHECKED", "accent": "#10b981"}],
+         f"Periodic checkpoints bound recovery replay time after sudden power loss while checksums catch silent disk corruption."),
+        ("TAIL LATENCY (P99)", "roadmap",
+         ["Hedged Requests", "Bounded GC Pause", "Isolated Slow Lane", "Priority Queues"],
+         [],
+         f"Even when average latency looks healthy, hedged reads and isolated slow lanes keep {subj}'s p99 latency predictable under load."),
+        ("OBSERVABILITY METRICS", "cluster_hub",
+         [subj[:20], "P99 Latency", "Queue Depth", "Error Rate", "Saturation", "Trace Spans"],
+         [{"id": "om0", "label": subj[:20], "accent": "#66fcf1"},
+          {"id": "om1", "label": "P99 Latency", "accent": "#10b981"},
+          {"id": "om2", "label": "Queue Depth", "accent": "#38bdf8"},
+          {"id": "om3", "label": "Error Rate", "accent": "#f59e0b"},
+          {"id": "om4", "label": "CPU & I/O", "accent": "#10b981"},
+          {"id": "om5", "label": "Trace Spans", "accent": "#66fcf1"}],
+         f"Tracking queue depth, saturation, and distributed trace spans surfaces bottlenecks in {subj} long before users notice timeouts."),
+        ("SECURITY & ACCESS CONTROL", "stacked_anatomy",
+         ["Mutual TLS Wire", "Scoped RBAC Roles", "Audit Trail Log", "Encrypted At Rest"],
+         [],
+         f"Production {subj} deployments enforce mTLS between nodes, least-privilege tokens for clients, and immutable audit logs."),
+        ("MULTI-REGION TOPOLOGY", "partition_grid",
+         ["Global Geo Router", "Region US-East", "Region EU-West", "Region AP-South"],
+         [{"id": "mr0", "label": "Geo DNS / Anycast", "sublabel": "NEAREST POP", "accent": "#66fcf1"},
+          {"id": "mr1", "label": "US-East Primary", "sublabel": "LOCAL QUORUM", "accent": "#10b981"},
+          {"id": "mr2", "label": "EU-West Replica", "sublabel": "ASYNC MIRROR", "accent": "#38bdf8"},
+          {"id": "mr3", "label": "AP-South Replica", "sublabel": "READ LOCAL", "accent": "#10b981"}],
+         f"Serving reads from local regional replicas cuts cross-ocean round trips while keeping conflict resolution explicit for writes."),
+        ("CAPACITY & COST SIZING", "roadmap",
+         ["Working Set RAM", "Disk IOPS Headroom", "Network Bandwidth", "30% Burst Buffer"],
+         [],
+         f"Sizing nodes around working-set RAM, disk IOPS, and a thirty percent burst buffer prevents cascading retries during peak events."),
+        ("SCHEMA & VERSION UPGRADES", "concept_pill_flow",
+         ["Canary Node", "Dual-Read Rolling", "Cluster Cutover"],
+         [{"id": "su1", "label": "Canary Upgrade", "sublabel": "VERIFY METRICS", "accent": "#66fcf1"},
+          {"id": "su2", "label": "Rolling Nodes", "sublabel": "COMPAT PROTOCOL", "accent": "#10b981"},
+          {"id": "su3", "label": "Clean Rollout", "sublabel": "ZERO DROP", "accent": "#38bdf8"}],
+         f"Wire-compatible rolling upgrades and canary checks let teams evolve {subj} clusters without scheduling maintenance windows."),
+        ("COMMON PRODUCTION TRAPS", "stacked_anatomy",
+         ["Unbounded Timeouts", "Retry Storms", "Missing Jitter", "Unindexed Scans"],
+         [],
+         f"Most {subj} incidents stem not from engine bugs, but from missing client timeouts, unjittered retry storms, or oversized payloads."),
+        ("WHEN TO AVOID IT", "comparison_split",
+         ["Sweet Spot Workload", "Wrong Fit Workload"],
+         [{"id": "wa1", "label": f"High-Scale {subj[:14]}", "sublabel": "CLEAR ROI", "accent": "#10b981"},
+          {"id": "wa2", "label": "Simple Single App", "sublabel": "AVOID OVERKILL", "accent": "#f59e0b"}],
+         f"Every architecture carries operational weight: skip {subj} when a simpler single-process store meets latency and durability goals."),
+        ("DEPLOYMENT CHECKLIST", "roadmap",
+         ["Set Hard Timeouts", "Enable Backups", "Test Failover Drill", "Monitor Saturation"],
+         [],
+         f"Before shipping {subj} to production, lock down client timeouts, verify automated restore drills, and alert on queue saturation."),
+    ]
+    out = []
+    for title, arch, kps, nodes, nar in specs:
+        item = {
+            "scene_title": title,
+            "archetype": arch,
+            "key_points": kps,
+            "narration": nar,
+            "visual_prompt": f"Obsidian Glass diagram for {title}: {', '.join(kps[:4])}.",
+        }
+        if nodes:
+            item["nodes"] = nodes
+        out.append(item)
+    return out
+
+
+def _obsidian_blueprint_fallback(topic: str, context: str, mins: int, target_scenes: Optional[int] = None) -> dict:
+    """Build a length-scaled Obsidian Glassdeck technical explainer blueprint for any backend topic."""
+    n_scenes = int(target_scenes) if target_scenes and int(target_scenes) >= 3 else max(6, int(mins) * 6)
     subj = _subject_from_topic(topic)
     low = f"{topic} {context}".lower()
     is_db = any(k in low for k in ("database", "postgres", "mysql", "sql", "sqlite", "mongo", "dynamo"))
@@ -453,7 +599,62 @@ def _obsidian_blueprint_fallback(topic: str, context: str, mins: int) -> dict:
             {"id": "s3", "label": "Shard / Node 3", "sublabel": "RANGE 67 - 100%", "accent": "#10b981"},
         ]
 
-    scenes = [
+    core_middle = [
+        {
+            "scene_title": "REAL-WORLD USE CASES",
+            "archetype": "roadmap",
+            "key_points": s3_kps,
+            "narration": s3_vo,
+            "visual_prompt": "4 frosted glass icon cards in 2x2 grid.",
+        },
+        {
+            "scene_title": "HOW IT EXECUTES",
+            "archetype": "concept_pill_flow",
+            "key_points": [n["label"] for n in s4_nodes],
+            "nodes": s4_nodes,
+            "narration": s4_vo,
+            "visual_prompt": "3-step horizontal flow pipeline with glowing connectors.",
+        },
+        {
+            "scene_title": "ECOSYSTEM",
+            "archetype": "cluster_hub",
+            "key_points": [subj[:20], "Python", "Java", "Node.js", "Go", "Ruby"],
+            "nodes": [
+                {"id": "hub", "label": subj[:20], "accent": "#66fcf1"},
+                {"id": "py", "label": "Python", "accent": "#66fcf1"},
+                {"id": "java", "label": "Java", "accent": "#10b981"},
+                {"id": "node", "label": "Node.js", "accent": "#66fcf1"},
+                {"id": "go", "label": "Go", "accent": "#10b981"},
+                {"id": "rb", "label": "Ruby", "accent": "#66fcf1"},
+            ],
+            "narration": f"It integrates cleanly with mature SDKs for Python, Java, Node.js, Go, and Ruby—so you can drop {subj} into an existing stack in minutes.",
+            "visual_prompt": f"Central {subj} hub connected to Python, Java, Node.js, Go, Ruby icons revealing as spoken.",
+        },
+        {
+            "scene_title": "SCALABILITY",
+            "archetype": "partition_grid",
+            "key_points": ["Smart Client (Routing)", *[s["label"] for s in s6_shards]],
+            "nodes": [{"id": "router", "label": "Smart Client (Routing)", "sublabel": "HORIZONTAL SHARDING", "accent": "#66fcf1"}, *s6_shards],
+            "narration": f"When a single machine isn't enough, {subj} scales horizontally through partitioning—splitting workloads across distributed nodes automatically.",
+            "visual_prompt": "Smart Client branching cleanly into 3 Shard / Node boxes.",
+        },
+        {
+            "scene_title": "RELIABILITY",
+            "archetype": "offset_timeline",
+            "key_points": ["Primary Node", "Replica Node 1", "Replica Node 2", "Disk Persistence"],
+            "nodes": [
+                {"id": "pri", "label": "Primary Node", "sublabel": "READ / WRITE", "accent": "#66fcf1"},
+                {"id": "rep1", "label": "Replica Node 1", "sublabel": "AUTO FAILOVER", "accent": "#10b981"},
+                {"id": "rep2", "label": "Replica Node 2", "sublabel": "ASYNC REPLICATION", "accent": "#10b981"},
+                {"id": "disk", "label": "Disk Persistence", "sublabel": "WAL & SNAPSHOTS", "accent": "#38bdf8"},
+            ],
+            "narration": f"Production workloads demand durability. {subj} pairs disk persistence with primary-replica replication and automatic failover to stay online.",
+            "visual_prompt": "Primary Node arrows to Replica Nodes plus Disk Persistence underneath.",
+        },
+    ]
+    middle_pool = core_middle + _obsidian_extended_chapters(subj)
+
+    scenes: list[dict] = [
         {
             "id": 1,
             "clip": "1.mp4",
@@ -474,77 +675,27 @@ def _obsidian_blueprint_fallback(topic: str, context: str, mins: int) -> dict:
             "narration": s2_vo,
             "visual_prompt": f"Key/core lookup diagram branching into 4 slots + callout {s2_callout}.",
         },
-        {
-            "id": 3,
-            "clip": "3.mp4",
-            "scene_title": "REAL-WORLD USE CASES",
-            "archetype": "roadmap",
-            "key_points": s3_kps,
-            "narration": s3_vo,
-            "visual_prompt": "4 frosted glass icon cards in 2x2 grid.",
-        },
-        {
-            "id": 4,
-            "clip": "4.mp4",
-            "scene_title": "HOW IT EXECUTES",
-            "archetype": "concept_pill_flow",
-            "key_points": [n["label"] for n in s4_nodes],
-            "nodes": s4_nodes,
-            "narration": s4_vo,
-            "visual_prompt": "3-step horizontal flow pipeline with glowing connectors.",
-        },
-        {
-            "id": 5,
-            "clip": "5.mp4",
-            "scene_title": "ECOSYSTEM",
-            "archetype": "cluster_hub",
-            "key_points": [subj[:20], "Python", "Java", "Node.js", "Go", "Ruby"],
-            "nodes": [
-                {"id": "hub", "label": subj[:20], "accent": "#66fcf1"},
-                {"id": "py", "label": "Python", "accent": "#66fcf1"},
-                {"id": "java", "label": "Java", "accent": "#10b981"},
-                {"id": "node", "label": "Node.js", "accent": "#66fcf1"},
-                {"id": "go", "label": "Go", "accent": "#10b981"},
-                {"id": "rb", "label": "Ruby", "accent": "#66fcf1"},
-            ],
-            "narration": f"It integrates cleanly with mature SDKs for Python, Java, Node.js, Go, and Ruby—so you can drop {subj} into an existing stack in minutes.",
-            "visual_prompt": f"Central {subj} hub connected to Python, Java, Node.js, Go, Ruby icons revealing as spoken.",
-        },
-        {
-            "id": 6,
-            "clip": "6.mp4",
-            "scene_title": "SCALABILITY",
-            "archetype": "partition_grid",
-            "key_points": ["Smart Client (Routing)", *[s["label"] for s in s6_shards]],
-            "nodes": [{"id": "router", "label": "Smart Client (Routing)", "sublabel": "HORIZONTAL SHARDING", "accent": "#66fcf1"}, *s6_shards],
-            "narration": f"When a single machine isn't enough, {subj} scales horizontally through partitioning—splitting workloads across distributed nodes automatically.",
-            "visual_prompt": "Smart Client branching cleanly into 3 Shard / Node boxes.",
-        },
-        {
-            "id": 7,
-            "clip": "7.mp4",
-            "scene_title": "RELIABILITY",
-            "archetype": "offset_timeline",
-            "key_points": ["Primary Node", "Replica Node 1", "Replica Node 2", "Disk Persistence"],
-            "nodes": [
-                {"id": "pri", "label": "Primary Node", "sublabel": "READ / WRITE", "accent": "#66fcf1"},
-                {"id": "rep1", "label": "Replica Node 1", "sublabel": "AUTO FAILOVER", "accent": "#10b981"},
-                {"id": "rep2", "label": "Replica Node 2", "sublabel": "ASYNC REPLICATION", "accent": "#10b981"},
-                {"id": "disk", "label": "Disk Persistence", "sublabel": "WAL & SNAPSHOTS", "accent": "#38bdf8"},
-            ],
-            "narration": f"Production workloads demand durability. {subj} pairs disk persistence with primary-replica replication and automatic failover to stay online.",
-            "visual_prompt": "Primary Node arrows to Replica Nodes plus Disk Persistence underneath.",
-        },
-        {
-            "id": 8,
-            "clip": "8.mp4",
-            "scene_title": "DISTRIBUTED CRAFT",
-            "archetype": "outro_summary",
-            "key_points": ["Distributed Craft"],
-            "narration": f"Structured, scalable, and built for real-world traffic—that's {subj} in under two minutes. Subscribe to Distributed Craft for more backend deep dives.",
-            "visual_prompt": "Clean Distributed Craft end screen with logo and glowing Subscribe CTA.",
-        },
     ]
+    middle_needed = max(0, n_scenes - 3)
+    for m_idx in range(middle_needed):
+        tmpl = dict(middle_pool[m_idx % len(middle_pool)])
+        sid = len(scenes) + 1
+        tmpl["id"] = sid
+        tmpl["clip"] = f"{sid}.mp4"
+        if m_idx >= len(middle_pool):
+            tmpl["scene_title"] = f"{tmpl['scene_title']} ({sid})"
+        scenes.append(tmpl)
+
+    outro_id = len(scenes) + 1
+    scenes.append({
+        "id": outro_id,
+        "clip": f"{outro_id}.mp4",
+        "scene_title": "DISTRIBUTED CRAFT",
+        "archetype": "outro_summary",
+        "key_points": ["Distributed Craft"],
+        "narration": f"Structured, scalable, and built for real-world traffic—that's {subj} end to end. Subscribe to Distributed Craft for more backend deep dives.",
+        "visual_prompt": "Clean Distributed Craft end screen with logo and glowing Subscribe CTA.",
+    })
     return {
         "header_title": subj.upper()[:24],
         "header_badge": f"{(context or 'SYSTEM DESIGN').upper()[:24]}",
@@ -567,11 +718,11 @@ def _is_paper_sketch_topic(topic: str, context: str = "") -> bool:
     return any(t in blob for t in sketch_terms)
 
 
-def _paper_sketch_fallback(topic: str, context: str, mins: int, language: str = "en") -> dict:
+def _paper_sketch_fallback(topic: str, context: str, mins: int, language: str = "en", target_scenes: Optional[int] = None) -> dict:
     """Build a Whiteboard / Paper-Drawn Ink Sketch storyboard (English or Hindi)."""
     subj = _subject_from_topic(topic)
     is_hi = str(language or "en").strip().lower().startswith("hi")
-    n_scenes = max(5, min(10, 6 if mins <= 2 else mins * 3))
+    n_scenes = int(target_scenes) if target_scenes and int(target_scenes) >= 3 else max(6, int(mins) * 6)
     if is_hi:
         beats = [
             ("OPENING CONTEXT", "comparison_split",
@@ -997,19 +1148,17 @@ def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
         )
     )
     req_slides = getattr(req, "target_slides", None)
-    custom_slides = int(req_slides) if req_slides and 3 <= int(req_slides) <= 25 else None
+    custom_slides = int(req_slides) if req_slides and 3 <= int(req_slides) <= 60 else None
     use_blueprint = (
         (not is_animated_reel)
         and (not is_kids_mode)
         and (not is_paper_sketch)
         and (active_tpl_id == DEFAULT_GO_TO_TEMPLATE_ID)
-        and (custom_slides is None or custom_slides == 8)
-        and (req.template_id is not None or mins >= 2)
     )
     est_scenes = (
         custom_slides
         if custom_slides is not None
-        else (5 if is_animated_reel else (6 if (is_kids_mode or is_paper_sketch) else (8 if use_blueprint else max(5, mins * 6))))
+        else (5 if is_animated_reel else max(6, mins * 6))
     )
 
     grounded_notes = (req.source_notes or "").strip()
@@ -1061,24 +1210,20 @@ Follow the 6-Slide Interactive Kids Learning Studio format:
 - Slide 6 MUST be "DISTRIBUTED CRAFT" with archetype "outro_summary".
 """
     elif is_paper_sketch:
-        blueprint_instructions = """
-Follow the Whiteboard / Paper-Drawn Ink Sketch Explainer format:
+        blueprint_instructions = f"""
+Follow the Whiteboard / Paper-Drawn Ink Sketch Explainer format across ALL {est_scenes} slides (scaled to {mins} minute(s)):
 - Visual world: aged warm cream parchment paper with hand-drawn black fountain-pen & charcoal ink sketches, period/concept illustrations, map arrows, and clear inked annotations (NO dark cyber/server obsidian styling!).
 - Tailor every scene specifically to the user's topic (e.g. for history like Battle of Buxar 1764: context/background, opposing commanders & alliances, chronological phases, turning point, treaties/impact).
 - Pick fitting archetypes from: comparison_split | cluster_hub | concept_pill_flow | stacked_anatomy | roadmap | outro_summary.
 - Final slide MUST be "DISTRIBUTED CRAFT" with archetype "outro_summary".
 """
     elif use_blueprint:
-        blueprint_instructions = """
-Follow the 8-Slide Obsidian Glass Tech Blueprint strictly:
+        blueprint_instructions = f"""
+Follow the Obsidian Glassdeck Tech Blueprint visual style across ALL {est_scenes} slides (scaled to {mins} minute(s) — NEVER cap at 8 slides):
 - Slide 1: "WHAT IS <TOPIC>?" | archetype "comparison_split" | 2 nodes comparing Legacy/Slow path vs <Topic>/Fast path.
 - Slide 2: "CORE ARCHITECTURE" | archetype "stacked_anatomy" | 4 key_points (3-5 words each) + 1 concrete "callout" example (e.g. a real SQL query, CLI command, or key lookup).
-- Slide 3: "REAL-WORLD USE CASES" | archetype "roadmap" | 4 key_points (1-3 words each) for 4 icon cards.
-- Slide 4: "HOW IT EXECUTES" (or "WHY IT'S FAST") | archetype "concept_pill_flow" | 3 horizontal flow nodes with short sublabels.
-- Slide 5: "ECOSYSTEM" | archetype "cluster_hub" | nodes: [central <Topic> hub, 4-5 real stack languages/integrations].
-- Slide 6: "SCALABILITY" | archetype "partition_grid" | nodes: [1 Smart Client / Router node, 3 Shard / Node boxes with ranges in sublabel].
-- Slide 7: "RELIABILITY" | archetype "offset_timeline" | nodes: [Primary Node, Replica Node 1, Replica Node 2 (ASYNC REPLICATION), Disk Persistence].
-- Slide 8: "DISTRIBUTED CRAFT" | archetype "outro_summary" | narration ends with "Subscribe to Distributed Craft for more backend deep dives."
+- Slides 3 to {max(3, est_scenes - 1)}: Deep progressive architectural chapters tailored to {mins} minute(s) ({est_scenes} total slides) covering Real-World Use Cases ("roadmap"), Execution Flow ("concept_pill_flow"), Ecosystem ("cluster_hub"), Scalability/Sharding ("partition_grid"), Replication/Durability ("offset_timeline"), Write/Read Paths, Bottlenecks, Benchmarks, Failure Modes, and Trade-Offs — every slide MUST have a unique UPPERCASE scene_title.
+- Slide {est_scenes} (FINAL SLIDE): "DISTRIBUTED CRAFT" | archetype "outro_summary" | narration ends with "Subscribe to Distributed Craft for more backend deep dives."
 """
 
     lang_instructions = (
@@ -1131,6 +1276,34 @@ Return strict JSON:
         except Exception:
             plan = None
 
+    if plan and isinstance(plan.get("scenes"), list) and (not is_animated_reel) and (not is_kids_mode):
+        existing_scenes = list(plan["scenes"])
+        if 0 < len(existing_scenes) < est_scenes - 2:
+            filler_plan = (
+                _paper_sketch_fallback(req.topic, req.context, mins, language=eff_lang, target_scenes=est_scenes)
+                if is_paper_sketch
+                else _obsidian_blueprint_fallback(req.topic, req.context, mins, target_scenes=est_scenes)
+            )
+            seen_t = {str(s.get("scene_title") or "").strip().upper() for s in existing_scenes}
+            has_outro = str(existing_scenes[-1].get("archetype") or "").strip().lower() == "outro_summary" or "DISTRIBUTED CRAFT" in str(existing_scenes[-1].get("scene_title") or "").upper()
+            outro_sc = existing_scenes.pop() if has_outro and len(existing_scenes) > 1 else None
+            need = max(0, est_scenes - len(existing_scenes) - (1 if outro_sc else 0))
+            candidates = [
+                s for s in (filler_plan.get("scenes") or [])[2:-1]
+                if str(s.get("scene_title") or "").strip().upper() not in seen_t
+            ]
+            while len(candidates) < need:
+                for s in (filler_plan.get("scenes") or [])[2:-1]:
+                    candidates.append(dict(s))
+                    if len(candidates) >= need:
+                        break
+            for extra in candidates[:need]:
+                existing_scenes.append(dict(extra))
+            if outro_sc:
+                existing_scenes.append(outro_sc)
+            plan["scenes"] = existing_scenes
+            emit_step_log(f"Expanded storyboard to {len(existing_scenes)} scenes to match {mins}m target length")
+
     if not plan or "scenes" not in plan:
         if grounded_notes and len(grounded_notes) >= 25:
             pasted_plan = _story_notes_to_plan(req.topic, req.context, grounded_notes, mins, active_story_mode, eff_lang)
@@ -1145,11 +1318,11 @@ Return strict JSON:
                 emit_step_log("Using verified 6-Slide Kids Learning Studio storyboard")
                 plan = _kids_learning_fallback(req.topic, req.context, mins)
             elif is_paper_sketch:
-                emit_step_log(f"Using verified Paper-Drawn Sketch storyboard ({eff_lang.upper()})")
-                plan = _paper_sketch_fallback(req.topic, req.context, mins, language=eff_lang)
+                emit_step_log(f"Using verified Paper-Drawn Sketch storyboard ({est_scenes} slides · {eff_lang.upper()})")
+                plan = _paper_sketch_fallback(req.topic, req.context, mins, language=eff_lang, target_scenes=est_scenes)
             elif use_blueprint:
-                emit_step_log("Using verified 8-Slide Obsidian Glass Blueprint storyboard fallback")
-                plan = _obsidian_blueprint_fallback(req.topic, req.context, mins)
+                emit_step_log(f"Using verified Obsidian Glassdeck Blueprint storyboard fallback ({est_scenes} slides)")
+                plan = _obsidian_blueprint_fallback(req.topic, req.context, mins, target_scenes=est_scenes)
             else:
                 emit_step_log("Using verified deterministic system-design storyboard beats fallback")
                 beats = [
@@ -1363,3 +1536,107 @@ Return strict JSON:
             },
         )
     return plan
+
+
+def _build_creator_angle_fallbacks(topic: str, context: str = "", notes: str = "") -> list[dict[str, str]]:
+    """Return 3 deterministic, topic-grounded Creator Angle options (>= 8 words per core field)."""
+    clean_topic = (topic or "").strip() or "this architecture"
+    ctx = (context or "").strip()
+    note_hint = re.sub(r"\s+", " ", (notes or "").strip())[:80].rstrip(".,;:")
+    note_clause = f" especially when dealing with {note_hint}" if note_hint else ""
+    domain_clause = f" in {ctx} workloads" if ctx and ctx.lower() not in clean_topic.lower() else ""
+
+    return [
+        {
+            "label": "Production Outage",
+            "my_take": f"Never deploy {clean_topic}{domain_clause} with default settings before load-testing failover behavior under peak traffic spikes.",
+            "real_failure_mode": f"During a peak traffic surge on {clean_topic}, silent retry storms tripled tail latency and froze downstream writes for 9 minutes{note_clause}.",
+            "when_not_to_use": f"Skip {clean_topic} when a single small dataset or simple synchronous service keeps p99 latency under 20 ms without extra moving parts.",
+            "sign_in_line": f"After troubleshooting how {clean_topic} actually behaves under production stress, here is the rule we follow.",
+        },
+        {
+            "label": "Cost & Boundary Rule",
+            "my_take": f"Treat {clean_topic} as an operational commitment you only add after exhausting simpler caching, indexing, and batching wins.",
+            "real_failure_mode": f"Teams adopting {clean_topic} too early hit subtle state drift and cold-start timeouts that doubled cloud spend during routine deploys.",
+            "when_not_to_use": f"Avoid {clean_topic} for low-throughput internal tools or prototypes where operational simplicity outweighs distributed scale benefits.",
+            "sign_in_line": f"Before adding {clean_topic} to your stack, look closely at where simple setups break and where they win.",
+        },
+        {
+            "label": "Contrarian Reality Check",
+            "my_take": f"Most tutorials gloss over how {clean_topic} shifts failure recovery onto your on-call team instead of eliminating complexity.",
+            "real_failure_mode": f"A subtle misconfiguration inside {clean_topic} bypassed staging checks and dropped 14% of critical background events until queues overflowed.",
+            "when_not_to_use": f"Do not reach for {clean_topic} unless you have observability alerting, replay safety, and clear team ownership already in place.",
+            "sign_in_line": f"Here is what benchmarks never show about running {clean_topic} day to day in real production systems.",
+        },
+    ]
+
+
+@router.post("/api/module3/suggest-creator-angle")
+def suggest_creator_angle(req: CreatorAngleSuggestReq, x_user_token: Optional[str] = Header(default="default")):
+    """Suggest 3 topic-specific Creator Angle presets (My Take, Real Failure Mode, When Not To Use, Sign-In Line)."""
+    topic = (req.topic or "").strip()
+    if not topic:
+        raise HTTPException(400, "Enter a video topic first to suggest Creator Angle options.")
+
+    ctx = (req.context or "").strip()
+    notes = (req.notes or "").strip()
+    prompt = f"""Generate 3 distinct, authentic Creator Angle options specifically tailored for a video on: "{topic}".
+Context / Niche: "{ctx or 'Technical / Educational Explainer'}"
+Reference Notes: "{notes[:600] or 'None provided'}"
+
+STRICT RULES (required to pass YouTube Originality & YPP-Safety checks):
+1. Every suggestion MUST be specific to "{topic}" — avoid generic boilerplate phrases.
+2. Each of `my_take`, `real_failure_mode`, and `when_not_to_use` MUST be 10 to 24 words long (never short vague fragments under 8 words).
+3. `real_failure_mode` must name a concrete bug, outage, bottleneck, edge case, or historical/practical consequence.
+4. `when_not_to_use` must state a concrete boundary condition, threshold, or trade-off.
+5. `sign_in_line` is a brief 1-sentence personal experience lead-in for Beat 2 (8 to 16 words).
+
+Return STRICT JSON:
+{{
+  "suggestions": [
+    {{
+      "label": "Short 2-3 word angle tag",
+      "my_take": "...",
+      "real_failure_mode": "...",
+      "when_not_to_use": "...",
+      "sign_in_line": "..."
+    }}
+  ]
+}}"""
+
+    fallbacks = _build_creator_angle_fallbacks(topic, ctx, notes)
+    parsed: list[dict[str, str]] = []
+    raw = call_llm(prompt, json_mode=True, token=x_user_token)
+    if raw:
+        try:
+            data = json.loads(raw)
+            items = data.get("suggestions") if isinstance(data, dict) else None
+            if isinstance(items, list):
+                for idx, item in enumerate(items[:3]):
+                    if not isinstance(item, dict):
+                        continue
+                    fb = fallbacks[idx % len(fallbacks)]
+                    mt = str(item.get("my_take") or "").strip()
+                    rf = str(item.get("real_failure_mode") or "").strip()
+                    wn = str(item.get("when_not_to_use") or "").strip()
+                    si = str(item.get("sign_in_line") or "").strip()
+                    if len(re.findall(r"\w+", mt)) < 8:
+                        mt = fb["my_take"]
+                    if len(re.findall(r"\w+", rf)) < 8:
+                        rf = fb["real_failure_mode"]
+                    if len(re.findall(r"\w+", wn)) < 8:
+                        wn = fb["when_not_to_use"]
+                    if len(re.findall(r"\w+", si)) < 5:
+                        si = fb["sign_in_line"]
+                    parsed.append({
+                        "label": str(item.get("label") or fb["label"]).strip()[:36],
+                        "my_take": mt,
+                        "real_failure_mode": rf,
+                        "when_not_to_use": wn,
+                        "sign_in_line": si,
+                    })
+        except Exception:
+            parsed = []
+
+    suggestions = parsed[:3] if parsed else fallbacks
+    return {"ok": True, "topic": topic, "suggestions": suggestions}

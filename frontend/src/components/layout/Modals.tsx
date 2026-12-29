@@ -591,9 +591,11 @@ export const Modals: React.FC = () => {
                           onChange={(e) => setQlDuration(Number(e.target.value))}
                           className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10"
                         >
-                          <option value={1}>~1 min (Shorts / Reels)</option>
-                          <option value={2}>~2 min (Explainer)</option>
-                          <option value={3}>~3 min (Deep Dive)</option>
+                          <option value={1}>~1 min (6 slides • Shorts / Reels)</option>
+                          <option value={2}>~2 min (12 slides • Explainer)</option>
+                          <option value={3}>~3 min (18 slides • Deep Dive)</option>
+                          <option value={4}>~4 min (24 slides • Deep Dive)</option>
+                          <option value={5}>~5 min (30 slides • Masterclass)</option>
                         </select>
                       </div>
                     </div>

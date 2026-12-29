@@ -25,8 +25,8 @@ export const PipelinePage: React.FC = () => {
 
   const hasLiveRun = jobs.some((j) => j.status === "running" || j.status === "queued");
   const activeJob = useMemo(() => {
-    if (!jobs.length) return null;
-    return jobs.find((j) => j.id === selectedJobId) || jobs[0];
+    if (!jobs.length || selectedJobId == null) return null;
+    return jobs.find((j) => j.id === selectedJobId) || null;
   }, [jobs, selectedJobId]);
 
   const cancelJob = async (jobId: number) => {
@@ -138,50 +138,64 @@ export const PipelinePage: React.FC = () => {
         </div>
       </div>
 
+      {jobs.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+          <div className="flex items-center gap-2 min-w-0 flex-1 max-w-2xl">
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                activeJob?.status === "completed"
+                  ? "bg-emerald-400"
+                  : activeJob?.status === "running"
+                  ? "bg-teal-400 animate-pulse"
+                  : activeJob?.status === "paused"
+                  ? "bg-amber-400"
+                  : activeJob?.status === "failed"
+                  ? "bg-rose-400"
+                  : "bg-slate-400 dark:bg-zinc-500"
+              }`}
+            />
+            <label htmlFor="autopilotRunSelect" className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-zinc-400">
+              Run
+            </label>
+            <select
+              id="autopilotRunSelect"
+              value={selectedJobId ?? ""}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setSelectedJobId(raw ? Number(raw) : null);
+                setStepFilter("all");
+              }}
+              className="w-full max-w-md bg-white border border-slate-300 text-slate-900 dark:bg-[#0b0d12] dark:border-white/[0.09] dark:text-zinc-100 rounded-lg px-2.5 py-1.5 text-xs"
+            >
+              <option value="">Choose a pipeline run...</option>
+              {jobs.slice(0, 25).map((j) => (
+                <option key={j.id} value={j.id}>
+                  #{j.id} · {j.topic} · {String(j.status).toUpperCase()}
+                </option>
+              ))}
+            </select>
+            <span className="text-[10px] font-mono text-slate-600 dark:text-zinc-400 shrink-0">
+              {jobs.length} run{jobs.length === 1 ? "" : "s"}
+            </span>
+          </div>
+        </div>
+      )}
+
       {!activeJob ? (
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0c0e14] p-10 text-center text-zinc-400">
-          No background automation runs yet. Click <strong className="text-teal-300">+ New Automated Video</strong> to queue a full 8-stage run.
+        <div className="rounded-2xl border border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#0c0e14] p-10 text-center text-slate-600 dark:text-zinc-400">
+          {jobs.length > 0 ? (
+            <>
+              Select a run from <strong className="text-slate-900 dark:text-white">Run</strong> above to inspect stages &amp; logs, or click{" "}
+              <strong className="text-blue-700 dark:text-teal-300">+ New Automated Video</strong> to queue a new 8-stage run.
+            </>
+          ) : (
+            <>
+              No background automation runs yet. Click <strong className="text-blue-700 dark:text-teal-300">+ New Automated Video</strong> to queue a full 8-stage run.
+            </>
+          )}
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-            <div className="flex items-center gap-2 min-w-0 flex-1 max-w-2xl">
-              <span
-                className={`w-2 h-2 rounded-full shrink-0 ${
-                  activeJob.status === "completed"
-                    ? "bg-emerald-400"
-                    : activeJob.status === "running"
-                    ? "bg-teal-400 animate-pulse"
-                    : activeJob.status === "paused"
-                    ? "bg-amber-400"
-                    : activeJob.status === "failed"
-                    ? "bg-rose-400"
-                    : "bg-zinc-500"
-                }`}
-              />
-              <label htmlFor="autopilotRunSelect" className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-                Run
-              </label>
-              <select
-                id="autopilotRunSelect"
-                value={activeJob.id}
-                onChange={(e) => {
-                  setSelectedJobId(Number(e.target.value));
-                  setStepFilter("all");
-                }}
-                className="w-full max-w-md bg-[#0b0d12] border border-white/[0.09] rounded-lg px-2.5 py-1.5 text-xs text-zinc-100"
-              >
-                {jobs.slice(0, 25).map((j) => (
-                  <option key={j.id} value={j.id}>
-                    #{j.id} · {j.topic} · {String(j.status).toUpperCase()}
-                  </option>
-                ))}
-              </select>
-              <span className="text-[10px] font-mono text-zinc-500 shrink-0">
-                {jobs.length} run{jobs.length === 1 ? "" : "s"}
-              </span>
-            </div>
-          </div>
 
           <div id="studioWorkspaceRoot" className="rounded-2xl border border-white/[0.08] bg-[#0a0c11] overflow-hidden shadow-2xl">
             {/* Workspace Header */}
@@ -189,7 +203,7 @@ export const PipelinePage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                 <Box className="w-4 h-4 text-teal-400 shrink-0" />
                 <span className="font-mono text-[11px] font-bold tracking-wider text-zinc-400 uppercase">Studio</span>
-                <span className="text-zinc-600">•</span>
+                <span className="text-zinc-400">•</span>
                 <span className="font-mono text-[11px] font-semibold text-zinc-300">RUN #{activeJob.id}</span>
                 <span className="px-2.5 py-0.5 rounded-md bg-white/[0.05] border border-white/[0.08] text-xs font-semibold text-white truncate max-w-[280px]">
                   {activeJob.topic}

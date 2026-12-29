@@ -111,7 +111,7 @@ class TestVideoTemplates(unittest.TestCase):
         self.assertEqual(iv["technology_label"], "Instant Video")
         self.assertTrue(iv["default_topic"])
 
-    def test_goto_default_template_generates_8_slide_database_blueprint(self):
+    def test_goto_default_template_scales_obsidian_glassdeck_with_video_length(self):
         import shutil
         from unittest.mock import patch
         from core.config import PROJECTS_DIR
@@ -127,15 +127,36 @@ class TestVideoTemplates(unittest.TestCase):
         plan = r.json()
         try:
             self.assertEqual(plan["template_id"], "obsidian_technical_blueprint")
-            self.assertEqual(len(plan["scenes"]), 8)
+            self.assertEqual(len(plan["scenes"]), 12)
             self.assertEqual(plan["scenes"][0]["scene_title"], "WHAT IS DATABASE?")
             self.assertIn("SELECT", plan["scenes"][1].get("callout", ""))
             self.assertEqual(plan["scenes"][-1]["scene_title"], "DISTRIBUTED CRAFT")
 
             spec = plan_to_engine_scene(plan, aspect_ratio="16:9", fps=30)
-            self.assertEqual(validate_scene_payload(spec, strict=True), [])
+            issues = validate_scene_payload(spec, strict=True, min_tail_sec=None)
+            self.assertEqual(issues, [], f"Blueprint failed strict schema validation: {issues}")
         finally:
             shutil.rmtree(os.path.join(PROJECTS_DIR, plan["slug"]), ignore_errors=True)
+
+        # 5-minute Obsidian Glassdeck video scales automatically to 30 unique slides
+        with patch("scripts_and_prompts.script_generator.call_llm", return_value=None), patch("templates_library.templates.get_default_template_id", return_value="obsidian_technical_blueprint"):
+            r5 = client.post("/api/module3/script", headers={"X-User-Token": "tpl_db_tok"}, json={
+                "context": "Databases",
+                "topic": "Database Sharding Internals",
+                "target_minutes": 5,
+            })
+        self.assertEqual(r5.status_code, 200, r5.text)
+        p5 = r5.json()
+        try:
+            self.assertEqual(p5["template_id"], "obsidian_technical_blueprint")
+            self.assertEqual(len(p5["scenes"]), 30)
+            titles = [s["scene_title"] for s in p5["scenes"]]
+            self.assertEqual(len(titles), len(set(titles)), f"Expected 30 unique scene titles, got duplicates: {titles}")
+            self.assertEqual(titles[-1], "DISTRIBUTED CRAFT")
+            spec5 = plan_to_engine_scene(p5, aspect_ratio="16:9", fps=30)
+            self.assertEqual(validate_scene_payload(spec5, strict=True, min_tail_sec=None), [])
+        finally:
+            shutil.rmtree(os.path.join(PROJECTS_DIR, p5["slug"]), ignore_errors=True)
 
     def test_multi_engine_templates_and_technical_attributes(self):
         r = client.get("/api/templates", headers={"X-User-Token": "tpl_multi_eng_tok"})

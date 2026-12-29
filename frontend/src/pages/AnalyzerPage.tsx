@@ -61,7 +61,7 @@ export const AnalyzerPage: React.FC = () => {
   };
 
   useEffect(() => {
-    void loadHistory(true);
+    void loadHistory(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

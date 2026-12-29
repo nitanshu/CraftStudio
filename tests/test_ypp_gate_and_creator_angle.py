@@ -304,6 +304,51 @@ class TestCreatorAngleAndYppGate(unittest.TestCase):
         alerts = r_dash.json().get("ypp_alerts") or []
         self.assertTrue(any(a["slug"] == f"{tok}_slug" for a in alerts))
 
+    def test_suggest_creator_angle_per_topic(self):
+        h = {"X-User-Token": unique_slug("tok_ca_sug")}
+
+        # 1. Deterministic offline suggestions must cite topic and satisfy >= 8 words per core field
+        with patch("scripts_and_prompts.script_generator.call_llm", return_value=None):
+            r = client.post(
+                "/api/module3/suggest-creator-angle",
+                headers=h,
+                json={"topic": "Kafka Consumer Group Rebalancing", "context": "Distributed Systems"},
+            )
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        self.assertTrue(body["ok"])
+        self.assertEqual(len(body["suggestions"]), 3)
+        for sug in body["suggestions"]:
+            self.assertIn("Kafka Consumer Group Rebalancing", sug["my_take"])
+            self.assertGreaterEqual(len(sug["my_take"].split()), 8)
+            self.assertGreaterEqual(len(sug["real_failure_mode"].split()), 8)
+            self.assertGreaterEqual(len(sug["when_not_to_use"].split()), 8)
+            self.assertGreaterEqual(len(sug["sign_in_line"].split()), 5)
+
+        # 2. LLM suggestion guard replaces short <8 word outputs with topic-grounded fallback
+        short_llm = json.dumps({
+            "suggestions": [
+                {
+                    "label": "Custom Rebalance",
+                    "my_take": "Too short.",
+                    "real_failure_mode": "Stop-the-world rebalance paused all 120 consumers for 45 seconds under burst load.",
+                    "when_not_to_use": "Skip eager rebalancing on large partitions where cooperative sticky assignors prevent stalls.",
+                    "sign_in_line": "After tuning Kafka consumers in production, avoid default assignors.",
+                }
+            ]
+        })
+        with patch("scripts_and_prompts.script_generator.call_llm", return_value=short_llm):
+            r_llm = client.post(
+                "/api/module3/suggest-creator-angle",
+                headers=h,
+                json={"topic": "Kafka Consumer Group Rebalancing"},
+            )
+        self.assertEqual(r_llm.status_code, 200)
+        s0 = r_llm.json()["suggestions"][0]
+        self.assertEqual(s0["label"], "Custom Rebalance")
+        self.assertGreaterEqual(len(s0["my_take"].split()), 8)
+        self.assertIn("45 seconds", s0["real_failure_mode"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -87,7 +87,7 @@ export const SmartAdvisorBox: React.FC<SmartAdvisorBoxProps> = ({
 
       {!result && !loading && (
         <p className="mt-1.5 text-[11px] text-slate-600 dark:text-slate-300">
-          Unsure whether to use <b>HyperFrames</b>, <b>Explainer3D (133 styles)</b>, <b>Explainroo</b>, <b>Revideo</b>, or <b>AI Characters</b>? Click <b>Recommend Best Engine</b> based on your prompt.
+          Unsure whether to use <b>HyperFrames</b>, <b>Explainroo</b>, <b>Revideo</b>, <b>2.5D Isometric</b>, or <b>AI Characters</b>? Click <b>Recommend Best Engine</b> based on your prompt.
         </p>
       )}
 

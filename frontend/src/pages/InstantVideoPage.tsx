@@ -102,9 +102,6 @@ export const InstantVideoPage: React.FC = () => {
       const items = (data.items || []).slice(0, 3);
       setHistoryItems(items);
       setSampleItems((data.samples || []).filter((s) => s.rendered && s.video_url).slice(0, 3));
-      if (!renderResult && !activeRunId && !simpleHandoff && items[0]?.video_url) {
-        setRenderResult(items[0]);
-      }
     } catch {}
   };
 

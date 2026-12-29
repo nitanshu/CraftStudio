@@ -123,17 +123,19 @@ def _reconstruct_blueprint_from_mp4(
     custom_prompt: str,
     token: Optional[str],
 ) -> tuple[dict, list[str]]:
-    """Transcribe an uploaded MP4, reconstruct an 8-slide Obsidian Glass plan.json, and patch requested fixes."""
+    """Transcribe an uploaded MP4, reconstruct an Obsidian Glassdeck plan.json scaled to duration, and patch fixes."""
     from scripts_and_prompts.script_generator import _obsidian_blueprint_fallback
 
     meta = _probe_video(vid)
+    est_mins = max(1, min(10, round(float(meta.get("duration") or 120.0) / 60.0)))
+    est_scenes = max(6, est_mins * 6)
     transcript, topic_hint, _ = _build_timestamped_context(pdir, vid, meta.get("has_audio", False))
     topic = topic_hint.replace("_", " ").replace("qa ", "").strip() or slug.replace("_", " ").title()
 
     plan = None
     if transcript or custom_prompt:
         raw = call_llm(
-            f"""Convert this existing technical video transcript + Fixer instructions into an 8-Slide Obsidian Glass HyperFrames blueprint.
+            f"""Convert this existing technical video transcript + Fixer instructions into an Obsidian Glassdeck HyperFrames blueprint (~{est_scenes} slides for {est_mins} min).
 Topic hint: {topic}
 Transcript:
 {transcript[:8000]}
@@ -173,7 +175,7 @@ Return strict JSON matching:
                 plan = None
 
     if not plan:
-        plan = _obsidian_blueprint_fallback(topic, "System Design", 2)
+        plan = _obsidian_blueprint_fallback(topic, "System Design", est_mins, target_scenes=est_scenes)
 
     plan["slug"] = slug
     plan["topic"] = plan.get("topic") or topic
@@ -183,7 +185,7 @@ Return strict JSON matching:
     plan, actions = _apply_studio_scene_fixes(plan, issues, custom_prompt, True, True, token)
     with open(os.path.join(pdir, "plan.json"), "w") as f:
         json.dump(plan, f, indent=2)
-    actions.insert(0, "Reconstructed 8-slide Obsidian Glass HyperFrames blueprint from uploaded MP4")
+    actions.insert(0, f"Reconstructed {len(plan.get('scenes') or [])}-slide Obsidian Glassdeck HyperFrames blueprint from uploaded MP4")
     return plan, actions
 
 

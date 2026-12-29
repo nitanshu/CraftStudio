@@ -76,9 +76,6 @@ export const CriticFixerPanel: React.FC = () => {
       .then((res) => {
         const list = (res.items || []).slice(0, 3);
         setQaHistory(list);
-        if (!criticReport && !qaSlug && !plan?.slug && list[0]) {
-          applySavedQaRun(list[0]);
-        }
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -183,7 +180,7 @@ export const CriticFixerPanel: React.FC = () => {
   const runFixerAgent = async () => {
     if (!targetSlug) return showToast("Upload a video or render a project first.", "warning");
     const previewSteps = [...plannedFixes, ...yppFixes.filter((fx) => !plannedFixes.includes(fx))];
-    if (optRebuild) previewSteps.push("Transcribe & rebuild into 8-slide Obsidian Glass HyperFrames blueprint");
+    if (optRebuild) previewSteps.push("Transcribe & rebuild into Obsidian Glassdeck HyperFrames blueprint");
     if (optBlankFix) previewSteps.push("Preserve native HD quality & bridge blank transition gaps");
     if (optBranding) previewSteps.push("Add Distributed Craft circular bottom logo & Subscribe CTA");
     if (optBgmSfx) previewSteps.push("Mix subtle -24 dB ambient BGM & transition/reveal SFX");
@@ -458,7 +455,7 @@ export const CriticFixerPanel: React.FC = () => {
             </label>
             <label className="inline-flex items-center gap-1.5 cursor-pointer">
               <input type="checkbox" checked={optRebuild} onChange={(e) => setOptRebuild(e.target.checked)} />
-              <span className="text-teal-300 font-semibold">Rebuild in 8-Slide Obsidian Blueprint</span>
+              <span className="text-teal-300 font-semibold">Rebuild in Obsidian Glassdeck Blueprint</span>
             </label>
           </div>
         </div>

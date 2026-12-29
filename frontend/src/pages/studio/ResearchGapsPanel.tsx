@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
+import { ArrowRight, ExternalLink, Search } from "lucide-react";
 import { apiGet, apiPost } from "../../api/client";
 import { useStudio } from "../../context/StudioContext";
 
@@ -20,6 +21,7 @@ export const ResearchGapsPanel: React.FC = () => {
     setResearchVideos: setVideos,
     researchGaps: gaps,
     setResearchGaps: setGaps,
+    setAnalyzerHandoff,
     showView,
     log,
   } = useStudio();
@@ -29,22 +31,6 @@ export const ResearchGapsPanel: React.FC = () => {
 
   const recentSearches = (dashboard?.recent_searches || []).slice(0, 3);
   const recentGaps = dashboard?.recent_gaps || [];
-
-  useEffect(() => {
-    if (trends.length || videos.length || gaps.length || !recentSearches.length) return;
-    const latest = recentSearches[0];
-    if (!latest?.id) return;
-    void apiGet<any>(`/api/activities/${latest.id}`)
-      .then((a) => {
-        if (a?.payload) {
-          if (a.payload.context || a.topic_or_context) setContextTopic(a.payload.context || a.topic_or_context);
-          setTrends(a.payload.trends || []);
-          setVideos(a.payload.videos || []);
-        }
-      })
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recentSearches.length]);
 
   const scanTrendsAndGaps = async () => {
     const ctx = contextTopic.trim() || "System Design";
@@ -105,6 +91,16 @@ export const ResearchGapsPanel: React.FC = () => {
     showView("3", "create");
   };
 
+  const analyzeTrendingVideo = (videoUrl: string) => {
+    const targetUrl = (videoUrl || "").trim();
+    if (!targetUrl) return;
+    setAnalyzerHandoff({
+      url: targetUrl,
+      autoStart: /youtube\.com\/(watch|shorts)|youtu\.be\//i.test(targetUrl),
+    });
+    showView("analyzer", "create");
+  };
+
   return (
     <div id="view-1" className="view glass-card p-5 space-y-4">
       <div className="flex flex-col sm:flex-row gap-2">
@@ -114,14 +110,14 @@ export const ResearchGapsPanel: React.FC = () => {
           value={contextTopic}
           onChange={(e) => setContextTopic(e.target.value)}
           placeholder="Enter context (e.g. System Design, Redis, Kafka, LLM)"
-          className="flex-1 px-3.5 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-sm focus:outline-none focus:border-teal-400"
+          className="flex-1 px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 dark:bg-[#09090b] dark:border-white/10 dark:text-white dark:placeholder:text-zinc-500 text-sm focus:outline-none focus:border-blue-600 dark:focus:border-teal-400"
         />
         <button
           id="btnScanAll"
           type="button"
           disabled={busyTask.active}
           onClick={() => void scanTrendsAndGaps()}
-          className="px-5 py-2.5 rounded-lg bg-teal-400 text-zinc-950 font-semibold text-sm hover:bg-teal-300"
+          className="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white dark:bg-teal-400 dark:text-zinc-950 font-semibold text-sm dark:hover:bg-teal-300"
         >
           Scan Trends &amp; Gaps
         </button>
@@ -130,7 +126,7 @@ export const ResearchGapsPanel: React.FC = () => {
             id="btnStopScanAll"
             type="button"
             onClick={() => void stopActiveStudioTask()}
-            className="px-4 py-2.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 font-bold text-sm"
+            className="px-4 py-2.5 rounded-lg bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-800 dark:bg-rose-500/20 dark:hover:bg-rose-500/35 dark:border-rose-400/50 dark:text-rose-200 font-bold text-sm"
           >
             ⏹ Stop
           </button>
@@ -141,7 +137,7 @@ export const ResearchGapsPanel: React.FC = () => {
         <div id="trendsRecentBar" className="flex items-center gap-1.5 text-[11px] whitespace-nowrap overflow-hidden">
           {recentSearches.length > 0 && (
             <>
-              <span className="text-zinc-500 mr-1 shrink-0">Recent searches:</span>
+              <span className="text-slate-600 dark:text-zinc-400 mr-1 shrink-0">Recent searches:</span>
               {recentSearches.map((s) => (
                 <button
                   key={s.id}
@@ -149,8 +145,8 @@ export const ResearchGapsPanel: React.FC = () => {
                   onClick={() => void restoreSearch(s.id)}
                   className={`px-2.5 py-1 rounded-full border shrink-0 max-w-[170px] truncate ${
                     s.used
-                      ? "bg-emerald-500/15 border-emerald-400/50 text-emerald-300 font-semibold"
-                      : "bg-white/5 border-white/10 text-zinc-300 hover:border-teal-400 hover:text-teal-300"
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-800 dark:bg-emerald-500/15 dark:border-emerald-400/50 dark:text-emerald-300 font-semibold"
+                      : "bg-slate-100 border-slate-300 text-slate-700 hover:border-blue-500 hover:text-blue-700 dark:bg-white/5 dark:border-white/10 dark:text-zinc-300 dark:hover:border-teal-400 dark:hover:text-teal-300"
                   }`}
                 >
                   {s.used ? "✓ " : ""}
@@ -164,7 +160,7 @@ export const ResearchGapsPanel: React.FC = () => {
         <div id="gapsRecentBar" className="flex items-center gap-1.5 text-[11px] shrink-0">
           {recentGaps.length > 0 && (
             <>
-              <span className="text-zinc-500 shrink-0">Used topics:</span>
+              <span className="text-slate-600 dark:text-zinc-400 shrink-0">Used topics:</span>
               <select
                 id="usedGapsSelect"
                 defaultValue=""
@@ -173,7 +169,7 @@ export const ResearchGapsPanel: React.FC = () => {
                   const item = recentGaps[idx];
                   if (item) void pickGap(item.title, item.angle || "");
                 }}
-                className="max-w-[230px] px-2.5 py-1 rounded-lg bg-[#09090b] border border-white/10 text-emerald-300 text-[11px] focus:outline-none focus:border-emerald-400"
+                className="max-w-[230px] px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-emerald-800 dark:bg-[#09090b] dark:border-white/10 dark:text-emerald-300 text-[11px] focus:outline-none focus:border-emerald-500 dark:focus:border-emerald-400"
               >
                 <option value="">Select used gap topic ({recentGaps.length})...</option>
                 {recentGaps.map((g, idx) => (
@@ -189,41 +185,93 @@ export const ResearchGapsPanel: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
         <div className="glass-card-inner p-3.5 space-y-2">
-          <div className="font-bold text-teal-300 uppercase tracking-wider text-[11px]">1. Trending Topics</div>
-          <ul id="trendsList" className="space-y-1.5 text-zinc-300 max-h-[420px] overflow-y-auto">
+          <div className="font-bold text-blue-700 dark:text-teal-300 uppercase tracking-wider text-[11px]">1. Trending Topics</div>
+          <ul id="trendsList" className="space-y-1.5 text-slate-800 dark:text-zinc-300 max-h-[420px] overflow-y-auto">
             {trends.length ? (
-              trends.map((t, i) => (
-                <li key={i} className="p-2 rounded bg-[#111114] border border-white/5">
-                  {t.topic}
-                </li>
-              ))
+              trends.map((t, i) => {
+                const isUsed = usedGapTitles.has((t.topic || "").toLowerCase());
+                return (
+                  <li
+                    key={i}
+                    className={`p-2 rounded border flex items-center justify-between gap-2 ${
+                      isUsed
+                        ? "bg-emerald-50 border-emerald-300 dark:bg-emerald-950/35 dark:border-emerald-400/60"
+                        : "bg-white border-slate-200 dark:bg-[#111114] dark:border-white/5"
+                    }`}
+                  >
+                    <span className="min-w-0 flex-1 leading-snug">{t.topic}</span>
+                    <button
+                      type="button"
+                      data-testid="btnUseTrendingTopic"
+                      onClick={() => void pickGap(t.topic, "")}
+                      title="Use this topic"
+                      aria-label={`Use topic: ${t.topic}`}
+                      className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold transition ${
+                        isUsed
+                          ? "bg-emerald-600 text-white dark:bg-emerald-400 dark:text-zinc-950"
+                          : "bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 dark:bg-teal-500/15 dark:hover:bg-teal-500/30 dark:text-teal-300 dark:border-teal-400/35"
+                      }`}
+                    >
+                      <ArrowRight className="w-3 h-3" />
+                      <span>{isUsed ? "Used" : "Use"}</span>
+                    </button>
+                  </li>
+                );
+              })
             ) : (
-              <li className="text-zinc-500">Run scan above to inspect rising topics.</li>
+              <li className="text-slate-600 dark:text-zinc-400">Run scan above to inspect rising topics.</li>
             )}
           </ul>
         </div>
 
         <div className="glass-card-inner p-3.5 space-y-2">
-          <div className="font-bold text-sky-300 uppercase tracking-wider text-[11px]">2. Trending YouTube Videos</div>
-          <ul id="videosList" className="space-y-1.5 text-zinc-300 max-h-[420px] overflow-y-auto">
+          <div className="font-bold text-sky-700 dark:text-sky-300 uppercase tracking-wider text-[11px]">2. Trending YouTube Videos</div>
+          <ul id="videosList" className="space-y-1.5 text-slate-800 dark:text-zinc-300 max-h-[420px] overflow-y-auto">
             {videos.length ? (
-              videos.map((v, i) => (
-                <li key={i} className="p-2 rounded bg-[#111114] border border-white/5">
-                  <strong>{v.title}</strong>
-                  <div className="text-zinc-400 text-[11px]">{v.channel}</div>
-                </li>
-              ))
+              videos.map((v, i) => {
+                const videoUrl =
+                  v.url && /^https?:\/\//i.test(v.url)
+                    ? v.url
+                    : `https://www.youtube.com/results?search_query=${encodeURIComponent(v.title || "")}`;
+                return (
+                  <li key={i} className="p-2.5 rounded bg-white border border-slate-200 dark:bg-[#111114] dark:border-white/5 space-y-1.5">
+                    <a
+                      href={videoUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-slate-900 hover:text-blue-700 dark:text-white dark:hover:text-sky-300 inline-flex items-start gap-1 leading-snug transition"
+                      title="Open video on YouTube in a new tab"
+                    >
+                      <span>{v.title}</span>
+                      <ExternalLink className="w-3 h-3 mt-0.5 shrink-0 opacity-75" />
+                    </a>
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="text-slate-600 dark:text-zinc-400 text-[11px] truncate">{v.channel || "YouTube"}</span>
+                      <button
+                        type="button"
+                        data-testid="btnAnalyzeTrendingVideo"
+                        onClick={() => analyzeTrendingVideo(videoUrl)}
+                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 dark:bg-sky-500/15 dark:hover:bg-sky-500/30 dark:text-sky-300 dark:border-sky-400/35 text-[11px] font-semibold transition"
+                        title="Open in Video Analyzer"
+                      >
+                        <Search className="w-3 h-3" />
+                        <span>Analyze This</span>
+                      </button>
+                    </div>
+                  </li>
+                );
+              })
             ) : (
-              <li className="text-zinc-500">Top matching videos will appear here.</li>
+              <li className="text-slate-600 dark:text-zinc-400">Top matching videos will appear here.</li>
             )}
           </ul>
         </div>
 
         <div className="glass-card-inner p-3.5 space-y-2">
-          <div className="font-bold text-emerald-300 uppercase tracking-wider text-[11px]">3. Missing Content &amp; Demand</div>
+          <div className="font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider text-[11px]">3. Missing Content &amp; Demand</div>
           <div id="gapsList" className="space-y-2.5 text-xs max-h-[420px] overflow-y-auto">
             {scanningGaps ? (
-              <div className="text-emerald-300 animate-pulse">Finding missing content &amp; demand gaps...</div>
+              <div className="text-emerald-700 dark:text-emerald-300 animate-pulse">Finding missing content &amp; demand gaps...</div>
             ) : gaps.length ? (
               gaps.map((g, i) => {
                 const isUsed = usedGapTitles.has((g.title || "").toLowerCase());
@@ -231,26 +279,32 @@ export const ResearchGapsPanel: React.FC = () => {
                   <div
                     key={i}
                     className={`p-3 rounded-lg border space-y-1.5 ${
-                      isUsed ? "bg-emerald-950/35 border-emerald-400/60" : "bg-[#111114] border-white/10"
+                      isUsed
+                        ? "bg-emerald-50 border-emerald-300 dark:bg-emerald-950/35 dark:border-emerald-400/60"
+                        : "bg-white border-slate-200 dark:bg-[#111114] dark:border-white/10"
                     }`}
                   >
                     <div className="flex justify-between items-center gap-1">
-                      <span className="font-bold text-teal-300">Demand: {g.demand_score}/100</span>
+                      <span className="font-bold text-blue-700 dark:text-teal-300">Demand: {g.demand_score}/100</span>
                       <span
                         className={`text-[10px] px-2 py-0.5 rounded ${
-                          isUsed ? "bg-emerald-400/20 text-emerald-300 font-bold" : "bg-white/5 text-zinc-300"
+                          isUsed
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-400/20 dark:text-emerald-300 font-bold"
+                            : "bg-slate-100 text-slate-700 dark:bg-white/5 dark:text-zinc-300"
                         }`}
                       >
                         {isUsed ? "✓ USED TOPIC" : g.recommended_length}
                       </span>
                     </div>
-                    <div className="font-semibold text-white">{g.title}</div>
-                    <div className="text-zinc-400 text-[11px]">{g.angle}</div>
+                    <div className="font-semibold text-slate-900 dark:text-white">{g.title}</div>
+                    <div className="text-slate-600 dark:text-zinc-400 text-[11px]">{g.angle}</div>
                     <button
                       type="button"
                       onClick={() => void pickGap(g.title, g.angle || "")}
                       className={`px-3 py-1 rounded font-semibold ${
-                        isUsed ? "bg-emerald-400 text-zinc-950" : "bg-teal-400 text-zinc-950 hover:bg-teal-300"
+                        isUsed
+                          ? "bg-emerald-600 text-white dark:bg-emerald-400 dark:text-zinc-950"
+                          : "bg-blue-600 hover:bg-blue-700 text-white dark:bg-teal-400 dark:text-zinc-950 dark:hover:bg-teal-300"
                       }`}
                     >
                       {isUsed ? "✓ Open in Script →" : "Use This Topic →"}
@@ -259,7 +313,7 @@ export const ResearchGapsPanel: React.FC = () => {
                 );
               })
             ) : (
-              <div className="text-zinc-500">Click Scan Trends &amp; Gaps above.</div>
+              <div className="text-slate-600 dark:text-zinc-400">Click Scan Trends &amp; Gaps above.</div>
             )}
           </div>
         </div>

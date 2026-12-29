@@ -132,7 +132,7 @@ export const ToolsPage: React.FC = () => {
   }, [capRes, arRes, ttsRes]);
 
   useEffect(() => {
-    void loadOutputs(true);
+    void loadOutputs(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

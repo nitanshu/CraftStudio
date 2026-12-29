@@ -153,3 +153,28 @@ export async function evaluateYppGate(
     { signal: opts.signal, taskId: opts.taskId }
   );
 }
+
+export interface CreatorAngleSuggestion {
+  label: string;
+  my_take: string;
+  real_failure_mode: string;
+  when_not_to_use: string;
+  sign_in_line?: string;
+}
+
+export async function suggestCreatorAngles(
+  topic: string,
+  opts: { context?: string; notes?: string; slug?: string } = {},
+  reqOpts: ApiRequestOptions = {}
+): Promise<{ ok: boolean; topic: string; suggestions: CreatorAngleSuggestion[] }> {
+  return apiPost(
+    "/api/module3/suggest-creator-angle",
+    {
+      topic,
+      context: opts.context || "",
+      notes: opts.notes || "",
+      slug: opts.slug || "",
+    },
+    reqOpts
+  );
+}

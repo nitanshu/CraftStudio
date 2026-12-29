@@ -23,7 +23,7 @@ const VIEW_TITLES: Record<string, string> = {
   retention: "Tools — Retention Lab",
   seo: "Tools — Title & SEO",
   thumbs: "Tools — Thumbnail Studio",
-  activities: "Library — Activity Timeline",
+  activities: "My Activities",
 };
 
 const CREATE_HUB_MODS: Array<{ id: ViewId; label: string }> = [
@@ -44,7 +44,6 @@ const TOOL_MODS: Array<{ id: ViewId; label: string }> = [
 const LIBRARY_HUB_MODS: Array<{ id: ViewId; label: string }> = [
   { id: "projects", label: "My Projects" },
   { id: "mydata", label: "All Projects & Vault" },
-  { id: "activities", label: "Activity Timeline" },
 ];
 
 export const TopHeader: React.FC = () => {
@@ -213,7 +212,7 @@ export const TopHeader: React.FC = () => {
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-white/[0.08] bg-white/95 dark:bg-[#0a0c12]/90 backdrop-blur px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 min-w-0 shrink-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           {sidebarCollapsed && (
             <button
               id="btnDesktopSidebarToggle"
@@ -233,17 +232,9 @@ export const TopHeader: React.FC = () => {
           >
             <Menu className="w-4 h-4" />
           </button>
-          <h2 id="panelTitle" className="text-base font-bold text-slate-900 dark:text-white truncate max-w-[160px] xl:max-w-[210px]">
+          <h2 id="panelTitle" className="text-base font-bold text-slate-900 dark:text-white truncate">
             {panelTitle}
           </h2>
-          {currentView !== "dashboard" && plan?.slug && !/^persistence_check_/i.test(plan.slug) && (
-            <span
-              id="activeSlugBadge"
-              className="hidden 2xl:inline-block text-xs mono px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 dark:bg-white/[0.04] dark:border-white/[0.08] dark:text-zinc-400 truncate max-w-[160px]"
-            >
-              {plan.slug}
-            </span>
-          )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">

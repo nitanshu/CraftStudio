@@ -1,5 +1,5 @@
 import React from "react";
-import { Activity, Database, Home, LayoutTemplate, Settings, Sparkles, Wrench, X, PanelLeftClose } from "lucide-react";
+import { Activity, Database, History, Home, LayoutTemplate, Settings, Sparkles, Wrench, X, PanelLeftClose } from "lucide-react";
 import { useStudio } from "../../context/StudioContext";
 import type { ViewId } from "../../types/studio";
 
@@ -10,6 +10,7 @@ export const PRIMARY_NAV: Array<{ id: ViewId; label: string; icon: React.ReactNo
   { id: "jobs", label: "Pipeline", icon: <Activity className="w-4 h-4 shrink-0" /> },
   { id: "tools", label: "Tools", icon: <Wrench className="w-4 h-4 shrink-0" /> },
   { id: "mydata", label: "Library", icon: <Database className="w-4 h-4 shrink-0" /> },
+  { id: "activities", label: "My Activities", icon: <History className="w-4 h-4 shrink-0" /> },
   { id: "settings", label: "Settings", icon: <Settings className="w-4 h-4 shrink-0" /> },
 ];
 
@@ -41,7 +42,7 @@ export const Sidebar: React.FC = () => {
       );
     }
     if (id === "mydata") {
-      return ["mydata", "projects", "activities"].includes(currentView);
+      return ["mydata", "projects"].includes(currentView);
     }
     return currentView === id;
   };

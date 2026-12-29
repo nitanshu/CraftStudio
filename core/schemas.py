@@ -10,6 +10,13 @@ class CreatorAngle(BaseModel):
     sign_in_line: str = ""
 
 
+class CreatorAngleSuggestReq(BaseModel):
+    topic: str
+    context: str = ""
+    notes: str = ""
+    slug: str = ""
+
+
 class YppGateResult(BaseModel):
     readiness_score: int
     verdict: Literal["PASS", "NEEDS_REVIEW", "BLOCK"]

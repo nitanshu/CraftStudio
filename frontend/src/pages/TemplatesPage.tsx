@@ -257,18 +257,6 @@ export const TemplatesPage: React.FC = () => {
               </button>
             ))}
           </div>
-
-          {selectedTemplate && (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-500/12 border border-teal-400/35 text-teal-200 text-[11px]">
-              <span className="text-zinc-400">Active:</span>
-              <strong className="text-white max-w-[220px] truncate">
-                {String(selectedTemplate.name).replace(/^Distributed Craft:\s*/i, "")}
-              </strong>
-              <span className="text-teal-300 mono">
-                · {selectedTemplate.engine} · {selectedTemplate.aspect_ratio}
-              </span>
-            </div>
-          )}
         </div>
 
         <div id="templateEngineFilterBar" className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/[0.06]">
@@ -314,7 +302,6 @@ export const TemplatesPage: React.FC = () => {
                 </thead>
                 <tbody className="divide-y divide-white/[0.06]">
                   {filtered.map((t) => {
-                    const isSel = selectedTemplate?.id === t.id;
                     const isDet = detailId === t.id;
                     const isMenuOpen = openActionId === t.id;
                     const cleanName = String(t.name || "").replace(/^Distributed Craft:\s*/i, "");
@@ -330,7 +317,7 @@ export const TemplatesPage: React.FC = () => {
                           setOpenActionId(null);
                         }}
                         className={`cursor-pointer transition ${
-                          isDet ? "bg-teal-500/10" : isSel ? "bg-white/[0.04]" : "hover:bg-white/[0.03]"
+                          isDet ? "bg-teal-500/10" : "hover:bg-white/[0.03]"
                         }`}
                       >
                         <td className="py-2 px-3" onClick={(e) => e.stopPropagation()}>

@@ -46,12 +46,18 @@ def module1_trends(req: TrendReq, x_user_token: Optional[str] = Header(default="
             proc = run_cancellable(cmd, timeout=20)
             data = json.loads(proc.stdout or "{}")
             for e in data.get("entries", [])[:8]:
+                raw_url = e.get("webpage_url") or e.get("url") or ""
+                vid_id = e.get("id") or ""
+                if raw_url and not raw_url.startswith("http"):
+                    raw_url = f"https://www.youtube.com/watch?v={raw_url}"
+                elif not raw_url and vid_id:
+                    raw_url = f"https://www.youtube.com/watch?v={vid_id}"
                 videos.append({
                     "title": e.get("title", "Untitled"),
                     "channel": e.get("uploader") or e.get("channel") or "Unknown",
                     "views": e.get("view_count") or 0,
                     "duration": e.get("duration") or 0,
-                    "url": e.get("url") or f"https://www.youtube.com/watch?v={e.get('id', '')}",
+                    "url": raw_url,
                 })
         except TaskCancelledError:
             raise HTTPException(499, "Stopped by user.")

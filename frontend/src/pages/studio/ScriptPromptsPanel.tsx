@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { apiPost, getToken, saveCreatorAngle } from "../../api/client";
+import { CreatorAngleCard } from "../../components/common/CreatorAngleCard";
 import { HookSuggestionsBar } from "../../components/common/HookSuggestionsBar";
 import { SmartAdvisorBox } from "../../components/common/SmartAdvisorBox";
 import { StylePickerModal } from "../../components/common/StylePickerModal";
@@ -36,9 +37,7 @@ export const ScriptPromptsPanel: React.FC = () => {
     setAudioMode,
     selectedTemplate,
     activeSeriesProject,
-    savedProjects,
     loadSavedProjects,
-    loadSavedProjectBySlug,
     runWithBusyLock,
     busyTask,
     stopActiveStudioTask,
@@ -50,6 +49,9 @@ export const ScriptPromptsPanel: React.FC = () => {
   const [lastSynthesizedSig, setLastSynthesizedSig] = useState("");
   const [saveStateLabel, setSaveStateLabel] = useState("");
   const [stylePickerOpen, setStylePickerOpen] = useState(false);
+  const [editorMode, setEditorMode] = useState<"scenes" | "full_script">("scenes");
+  const [entireScriptDraft, setEntireScriptDraft] = useState("");
+  const [applyingFullScript, setApplyingFullScript] = useState(false);
 
   const currentSig = useMemo(
     () =>
@@ -188,66 +190,139 @@ export const ScriptPromptsPanel: React.FC = () => {
     showToast("Copied full script!", "success");
   };
 
+  const openFullScriptMode = () => {
+    const curScenes = plan?.scenes || [];
+    if (curScenes.length > 0) {
+      setEntireScriptDraft(curScenes.map((s) => String(s.narration || "").trim()).filter(Boolean).join("\n\n"));
+    } else {
+      setEntireScriptDraft(sourceNotes || "");
+    }
+    setEditorMode("full_script");
+  };
+
+  const applyEntireScriptToScenes = async () => {
+    const raw = entireScriptDraft.trim();
+    if (!raw) {
+      showToast("Paste your entire script first before applying.", "warning");
+      return;
+    }
+    setSourceNotes(raw);
+    const curScenes = plan?.scenes || [];
+    if (!plan?.slug || !curScenes.length) {
+      await synthesizeScript();
+      setEditorMode("scenes");
+      return;
+    }
+
+    // Split pasted script across scenes: by blank lines first, else distribute sentences evenly across existing scenes
+    let chunks = raw
+      .split(/\n\s*\n+/)
+      .map((p) => p.replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+
+    if (chunks.length === 1 && curScenes.length > 1) {
+      const sentences = raw.match(/[^.!?]+[.!?]+|[^.!?]+$/g)?.map((s) => s.trim()).filter(Boolean) || [raw];
+      chunks = [];
+      for (let i = 0; i < curScenes.length; i++) {
+        const start = Math.floor((i * sentences.length) / curScenes.length);
+        const end = Math.floor(((i + 1) * sentences.length) / curScenes.length);
+        const joined = sentences.slice(start, end).join(" ").trim();
+        if (joined) chunks.push(joined);
+      }
+    }
+
+    const nextScenes =
+      chunks.length === curScenes.length
+        ? curScenes.map((sc, i) => ({ ...sc, narration: chunks[i] }))
+        : chunks.length > curScenes.length
+        ? chunks.map((text, i) => {
+            const base = curScenes[Math.min(i, curScenes.length - 1)];
+            return {
+              ...base,
+              id: i + 1,
+              clip: `${i + 1}.mp4`,
+              scene_title: i < curScenes.length ? base.scene_title : `PART ${i + 1}`,
+              narration: text,
+            };
+          })
+        : curScenes.map((sc, i) => ({
+            ...sc,
+            narration: i < chunks.length ? chunks[i] : "",
+          })).filter((sc) => Boolean(sc.narration));
+
+    setApplyingFullScript(true);
+    setSaveStateLabel("Saving entire script...");
+    try {
+      await apiPost(`/api/projects/${encodeURIComponent(plan.slug)}/script`, {
+        topic: plan.topic || topicDraft || "",
+        context: plan.context || contextTopic || "",
+        scenes: nextScenes,
+      });
+      setPlan({ ...plan, scenes: nextScenes });
+      setSaveStateLabel("Entire script saved to scenes");
+      showToast(`Applied pasted script across ${nextScenes.length} scene(s)!`, "success");
+    } catch (e: any) {
+      setSaveStateLabel("Local edit only");
+      showToast(e?.message || "Failed to save full script", "error");
+    } finally {
+      setApplyingFullScript(false);
+    }
+  };
+
   const scenes = plan?.scenes || [];
-  const filteredSaved = savedProjects.filter((it) => !/^Persistence Check persist_script_/i.test(it.topic || it.slug || ""));
 
   return (
     <div id="view-3" className="view glass-card p-5 space-y-4">
-      <div id="savedScriptsShelf" className="glass-card-inner px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="text-[11px] font-semibold text-teal-300 shrink-0">Load Saved Project</span>
-        <select
-          value={plan?.slug || ""}
-          onChange={(e) => {
-            if (e.target.value) void loadSavedProjectBySlug(e.target.value, "3");
-          }}
-          className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg bg-[#05070b] border border-white/10 text-xs text-zinc-100"
-        >
-          <option value="">Choose a saved project / topic...</option>
-          {filteredSaved.map((it) => (
-            <option key={it.slug} value={it.slug}>
-              {it.topic} ({it.scene_count}sc)
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={() => void loadSavedProjects()}
-          className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-[11px] text-zinc-300"
-        >
-          ↻
-        </button>
+      {/* 1. Topic, Hook / Focus / Angle & Length on top with explicit labels */}
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <div className="sm:col-span-2 space-y-1">
+          <label htmlFor="topicInput" className="block text-[10.5px] uppercase font-bold tracking-wider text-slate-600 dark:text-zinc-400">
+            Video Topic / Title
+          </label>
+          <input
+            id="topicInput"
+            type="text"
+            value={topicDraft}
+            onChange={(e) => setTopicDraft(e.target.value)}
+            placeholder="e.g. Battle of Buxar 1764, Redis Cluster, Consistency Models"
+            className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100 focus:outline-none focus:border-teal-400"
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="angleInput" className="block text-[10.5px] uppercase font-bold tracking-wider text-slate-600 dark:text-zinc-400">
+            Hook / Focus / Angle <span className="font-normal text-slate-600 dark:text-zinc-400">(Optional)</span>
+          </label>
+          <input
+            id="angleInput"
+            type="text"
+            value={angleDraft}
+            onChange={(e) => setAngleDraft(e.target.value)}
+            placeholder="Hook angle, focus, or art style..."
+            className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100 focus:outline-none focus:border-teal-400"
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor="lenSelect" className="block text-[10.5px] uppercase font-bold tracking-wider text-slate-600 dark:text-zinc-400">
+            Video Length
+          </label>
+          <select
+            id="lenSelect"
+            value={targetMinutes}
+            onChange={(e) => setTargetMinutes(Number(e.target.value))}
+            className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100"
+          >
+            <option value={1}>~1 min (6 × 10s scenes)</option>
+            <option value={2}>~2 min (12 × 10s scenes)</option>
+            <option value={3}>~3 min (18 × 10s scenes)</option>
+            <option value={4}>~4 min (24 × 10s scenes)</option>
+            <option value={5}>~5 min (30 × 10s scenes)</option>
+            <option value={8}>~8 min (48 × 10s scenes)</option>
+            <option value={10}>~10 min (60 × 10s scenes)</option>
+          </select>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-        <input
-          id="topicInput"
-          type="text"
-          value={topicDraft}
-          onChange={(e) => setTopicDraft(e.target.value)}
-          placeholder="Topic (e.g. Battle of Buxar 1764, Redis Cluster, 1+2=3)"
-          className="sm:col-span-2 px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs"
-        />
-        <input
-          id="angleInput"
-          type="text"
-          value={angleDraft}
-          onChange={(e) => setAngleDraft(e.target.value)}
-          placeholder="Focus angle / art style (optional)"
-          className="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs"
-        />
-        <select
-          id="lenSelect"
-          value={targetMinutes}
-          onChange={(e) => setTargetMinutes(Number(e.target.value))}
-          className="px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs"
-        >
-          <option value={1}>~1 min (5–6 scenes / Short)</option>
-          <option value={2}>~2 min (6–8 scenes)</option>
-          <option value={3}>~3 min (18 × 10s scenes)</option>
-          <option value={5}>~5 min (30 × 10s scenes)</option>
-        </select>
-      </div>
-
+      {/* 2. Suggested Hooks */}
       <HookSuggestionsBar
         topic={topicDraft || contextTopic}
         content={sourceNotes}
@@ -258,29 +333,34 @@ export const ScriptPromptsPanel: React.FC = () => {
         }}
       />
 
+      {/* 3. Format, Script Language & Render Engine */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <div>
-          <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">Format</label>
+          <label htmlFor="storyModeSelect" className="block text-[10px] uppercase font-bold text-slate-600 dark:text-zinc-400 mb-1">
+            Format
+          </label>
           <select
             id="storyModeSelect"
             value={selectedStoryMode}
             onChange={(e) => setSelectedStoryMode(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-teal-200"
+            className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-teal-200"
           >
             <option value="auto">Auto-Detect Format</option>
-            <option value="tech">Technical Explainer (8-Slide Obsidian)</option>
+            <option value="tech">Technical Explainer (Obsidian Glassdeck)</option>
             <option value="paper_sketch">Whiteboard / Paper-Drawn Sketch</option>
             <option value="kids_learning">Kids Study Slides (Math / ABC / English)</option>
             <option value="animated_reel">2D / 3D Animated Story</option>
           </select>
         </div>
         <div>
-          <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">Script Language</label>
+          <label htmlFor="scriptLangSelect" className="block text-[10px] uppercase font-bold text-slate-600 dark:text-zinc-400 mb-1">
+            Script Language
+          </label>
           <select
             id="scriptLangSelect"
             value={selectedLanguage}
             onChange={(e) => handleLanguageChange(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-amber-200 font-semibold"
+            className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-amber-200 font-semibold"
           >
             <option value="en">English</option>
             <option value="hi">Hindi (हिंदी)</option>
@@ -288,11 +368,13 @@ export const ScriptPromptsPanel: React.FC = () => {
         </div>
         <div>
           <div className="flex items-center justify-between gap-2 mb-1">
-            <label className="block text-[10px] uppercase font-bold text-zinc-400">Render Engine</label>
+            <label htmlFor="scriptEngineSelect" className="block text-[10px] uppercase font-bold text-slate-600 dark:text-zinc-400">
+              Render Engine
+            </label>
             <button
               type="button"
               onClick={() => setStylePickerOpen(true)}
-              className="text-[10.5px] font-bold text-blue-500 hover:underline"
+              className="text-[10.5px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
             >
               Browse Visual Styles
             </button>
@@ -301,7 +383,7 @@ export const ScriptPromptsPanel: React.FC = () => {
             id="scriptEngineSelect"
             value={selectedEngine}
             onChange={(e) => setSelectedEngine(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100"
+            className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100"
           >
             <option value="hyperframes">HyperFrames — 2D Diagrams &amp; Paper Sketch ($0 Free)</option>
             <option value="explainroo">Explainroo — Kokoro 82M + Rough.js Sketch Studio ($0 Free)</option>
@@ -316,28 +398,13 @@ export const ScriptPromptsPanel: React.FC = () => {
         </div>
       </div>
 
-      {selectedTemplate && (
-        <div
-          className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-900/70 px-3 py-2 flex flex-wrap items-center gap-2 text-[11px]"
-          data-testid="activeTemplateTechBar"
-        >
-          <span className="rounded bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">
-            {selectedTemplate.created_by_label || `Created by ${selectedTemplate.technology_label || selectedTemplate.engine}`}
-          </span>
-          <span className="font-bold text-slate-900 dark:text-white truncate max-w-xs">
-            {selectedTemplate.name}
-          </span>
-          <span className="text-slate-600 dark:text-slate-300">
-            • {selectedTemplate.technical_attributes?.resolution || selectedTemplate.aspect_ratio} ·{" "}
-            {selectedTemplate.technical_attributes?.fps || 30}fps · {selectedTemplate.voice || selectedVoice} ·{" "}
-            {selectedTemplate.dimension || "2D/3D"}
-          </span>
-        </div>
-      )}
-
+      {/* 4. AI Advisor — Recommend Best Engine & Style */}
       <SmartAdvisorBox prompt={topicDraft} angle={angleDraft} aspectRatio={selectedAspect} compact />
 
       <StylePickerModal open={stylePickerOpen} onClose={() => setStylePickerOpen(false)} />
+
+      {/* 5. Creator Angle & YPP Originality Shield (after Topic & Engine selection) */}
+      <CreatorAngleCard />
 
       <div className="glass-card-inner p-3 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
@@ -416,40 +483,121 @@ export const ScriptPromptsPanel: React.FC = () => {
         </div>
       </div>
 
-      <div id="scriptEditor" className="space-y-3">
-        {scenes.map((s, i) => (
-          <div key={s.clip || i} className="glass-card-inner p-3 space-y-1.5 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="font-bold text-teal-300">
-                  Scene {i + 1}: {s.scene_title || s.clip} (~10s)
-                </span>
-                {s.beat_role && (
-                  <span className="px-1.5 py-0.5 rounded border border-teal-400/30 bg-teal-500/10 text-[10px] font-mono uppercase text-teal-300">
-                    {s.beat_role}
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(s.visual_prompt || "");
-                  showToast(`Copied 10s prompt for Scene ${i + 1}`, "success");
-                }}
-                className="px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-teal-300 text-[11px]"
-              >
-                Copy 10s Prompt
-              </button>
-            </div>
-            <textarea
-              defaultValue={s.narration}
-              onBlur={(e) => void updateSceneNarration(i, e.target.value)}
-              rows={2}
-              className="w-full p-2 rounded bg-[#09090b] border border-white/10 text-zinc-100"
-            />
-          </div>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200 dark:border-white/10">
+        <div id="scriptEditorModeToggle" className="inline-flex items-center rounded-lg border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#09090b] p-0.5 text-[11px]">
+          <button
+            id="btnSceneBySceneMode"
+            type="button"
+            onClick={() => setEditorMode("scenes")}
+            className={`px-3 py-1 rounded-md font-semibold transition ${
+              editorMode === "scenes"
+                ? "bg-white text-blue-700 shadow-xs dark:bg-teal-400 dark:text-zinc-950 font-bold"
+                : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
+            }`}
+          >
+            Scene-by-Scene {scenes.length > 0 ? `(${scenes.length})` : ""}
+          </button>
+          <button
+            id="btnEntireScriptMode"
+            type="button"
+            onClick={openFullScriptMode}
+            className={`px-3 py-1 rounded-md font-semibold transition ${
+              editorMode === "full_script"
+                ? "bg-white text-blue-700 shadow-xs dark:bg-teal-400 dark:text-zinc-950 font-bold"
+                : "text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
+            }`}
+          >
+            Paste Entire Script
+          </button>
+        </div>
+        <span className="text-[11px] text-slate-600 dark:text-zinc-400">
+          {editorMode === "full_script"
+            ? "Paste your full narration once instead of editing scene by scene"
+            : "Edit individual scene lines or switch to Paste Entire Script"}
+        </span>
       </div>
+
+      {editorMode === "full_script" ? (
+        <div id="fullScriptEditorWrap" className="glass-card-inner p-3.5 space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="entireScriptTextarea" className="font-bold text-slate-800 dark:text-teal-300">
+              Entire Video Script (Single Editor — Blank Lines Separate Scenes)
+            </label>
+            <button
+              type="button"
+              onClick={() => setEntireScriptDraft("")}
+              className="text-[11px] text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
+            >
+              Clear Script
+            </button>
+          </div>
+          <textarea
+            id="entireScriptTextarea"
+            rows={10}
+            value={entireScriptDraft}
+            onChange={(e) => setEntireScriptDraft(e.target.value)}
+            placeholder="Paste your entire script here (separate scenes with a blank line, or paste full text to auto-split into scenes)..."
+            className="w-full p-3 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100 leading-relaxed focus:outline-none focus:border-teal-400"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              id="btnApplyEntireScript"
+              type="button"
+              disabled={applyingFullScript || busyTask.active}
+              onClick={() => void applyEntireScriptToScenes()}
+              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white dark:bg-teal-400 dark:hover:bg-teal-300 dark:text-zinc-950 font-bold text-xs transition"
+            >
+              {applyingFullScript
+                ? "Applying..."
+                : scenes.length > 0
+                ? "Apply Entire Script to Scenes & Save"
+                : "Synthesize Scenes from Entire Script"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditorMode("scenes")}
+              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 dark:bg-white/10 dark:hover:bg-white/15 dark:border-white/10 dark:text-zinc-200 font-semibold text-xs"
+            >
+              Back to Scene-by-Scene
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div id="scriptEditor" className="space-y-3">
+          {scenes.map((s, i) => (
+            <div key={s.clip || i} className="glass-card-inner p-3 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-bold text-teal-300">
+                    Scene {i + 1}: {s.scene_title || s.clip} (~10s)
+                  </span>
+                  {s.beat_role && (
+                    <span className="px-1.5 py-0.5 rounded border border-teal-400/30 bg-teal-500/10 text-[10px] font-mono uppercase text-teal-300">
+                      {s.beat_role}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(s.visual_prompt || "");
+                    showToast(`Copied 10s prompt for Scene ${i + 1}`, "success");
+                  }}
+                  className="px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-teal-300 text-[11px]"
+                >
+                  Copy 10s Prompt
+                </button>
+              </div>
+              <textarea
+                defaultValue={s.narration}
+                onBlur={(e) => void updateSceneNarration(i, e.target.value)}
+                rows={2}
+                className="w-full p-2 rounded bg-[#09090b] border border-white/10 text-zinc-100"
+              />
+            </div>
+          ))}
+        </div>
+      )}
 
       {scenes.length > 0 && (
         <details id="scriptPromptsDrawer" className="glass-card-inner p-3 text-xs space-y-2">

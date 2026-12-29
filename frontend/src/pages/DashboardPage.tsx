@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Upload } from "lucide-react";
-import { apiPost, apiUpload } from "../api/client";
+import { apiPost, apiUpload, suggestCreatorAngles } from "../api/client";
 import { MomentumChart } from "../components/common/Charts";
 import { SmartAdvisorBox } from "../components/common/SmartAdvisorBox";
 import { StylePickerModal } from "../components/common/StylePickerModal";
@@ -65,8 +65,12 @@ export const DashboardPage: React.FC = () => {
     log,
     token,
     setSimpleHandoff,
+    setPlan,
     setTopicDraft,
     setAngleDraft,
+    setTargetMinutes,
+    setSelectedStoryMode,
+    setCreatorAngle,
     setSelectedEngine,
     setSelectedAspect,
     setQaSlug,
@@ -82,7 +86,7 @@ export const DashboardPage: React.FC = () => {
   const [bentoPrompt, setBentoPrompt] = useState("");
   const [bentoEngine, setBentoEngine] = useState("hyperframes");
   const [bentoRatio, setBentoRatio] = useState("youtube");
-  const [bentoSlides, setBentoSlides] = useState(8);
+  const [bentoSlides, setBentoSlides] = useState(12);
   const [bentoBusy, setBentoBusy] = useState(false);
 
   const [analyzerUrl, setAnalyzerUrl] = useState("");
@@ -136,7 +140,11 @@ export const DashboardPage: React.FC = () => {
       return;
     }
     const engine = bentoEngine || selectedTemplate?.engine || "hyperframes";
-    const angle = selectedTemplate?.visual_prompt_style || "Obsidian 8-slide architecture breakdown";
+    const angle = selectedTemplate?.visual_prompt_style || "";
+    const estMins = Math.max(1, Math.min(10, Math.round(bentoSlides / 6)));
+    const isAiAnim = ["fal_ai"].includes(engine);
+    const isKidsMath = /kid|math|1\s*\+\s*2|abc|phonics|counting/i.test(topic);
+    const storyMode = isAiAnim ? "animated_reel" : isKidsMath ? "kids_learning" : "tech";
 
     if (mode === "draft") {
       if (engine === "explainroo") {
@@ -150,16 +158,20 @@ export const DashboardPage: React.FC = () => {
         showView("simple");
         return;
       }
+      setPlan(null);
       setTopicDraft(topic);
       setAngleDraft(angle);
+      setTargetMinutes(estMins);
+      setSelectedStoryMode(storyMode);
+      setCreatorAngle({ my_take: "", real_failure_mode: "", when_not_to_use: "", sign_in_line: "" });
       setSelectedAspect(bentoRatio === "reel" ? "9:16" : "16:9");
       setSelectedEngine(engine);
       showView("3", "create");
+      showToast(`Loaded "${topic}" into Pro Editor (${bentoSlides} slides · ${ENGINE_LABELS[engine] || engine}).`, "success");
       return;
     }
 
     setBentoBusy(true);
-    const estMins = bentoSlides <= 5 ? 1 : bentoSlides <= 8 ? 2 : bentoSlides <= 12 ? 3 : bentoSlides <= 16 ? 4 : 5;
     try {
       if (engine === "explainroo") {
         const ar = bentoRatio === "reel" ? "9:16" : "16:9";
@@ -178,10 +190,18 @@ export const DashboardPage: React.FC = () => {
         showToast(`Started Instant Video run #${res.run_id} for "${topic}"`, "success");
         return;
       }
-      const isAiAnim = ["fal_ai"].includes(engine);
+      const sugRes = await suggestCreatorAngles(topic, { context: engine }).catch(() => null);
+      const autoAngle = sugRes?.suggestions?.[0]
+        ? {
+            my_take: sugRes.suggestions[0].my_take,
+            real_failure_mode: sugRes.suggestions[0].real_failure_mode,
+            when_not_to_use: sugRes.suggestions[0].when_not_to_use,
+            sign_in_line: sugRes.suggestions[0].sign_in_line || "",
+          }
+        : undefined;
       const res = await apiPost<any>("/api/jobs/automate", {
         topic,
-        angle,
+        angle: angle || "Obsidian architecture walkthrough",
         target_minutes: isAiAnim ? 1 : estMins,
         target_slides: isAiAnim ? undefined : bentoSlides,
         platform: bentoRatio,
@@ -189,9 +209,10 @@ export const DashboardPage: React.FC = () => {
         visual_mode: engine,
         voice: selectedTemplate?.voice || "en-US-AndrewNeural",
         template_id: isAiAnim ? "animated_character_reel" : selectedTemplate?.id || null,
-        story_mode: isAiAnim ? "animated_reel" : null,
+        story_mode: isAiAnim ? "animated_reel" : isKidsMath ? "kids_learning" : null,
         audio_mode: isAiAnim ? "music_only" : null,
         channel_project_id: activeSeriesProject?.id || null,
+        creator_angle: autoAngle,
       });
       setBentoPrompt("");
       setSelectedJobId(res.job.id);
@@ -372,14 +393,22 @@ export const DashboardPage: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                   <button
                     type="button"
-                    onClick={() => setBentoPrompt("How PostgreSQL Indexing Works")}
+                    onClick={() => {
+                      setBentoPrompt("How PostgreSQL Indexing Works");
+                      setBentoEngine("hyperframes");
+                      setBentoRatio("youtube");
+                    }}
                     className="px-2 py-0.5 rounded-md bg-white/[0.05] hover:bg-white/10 text-zinc-300"
                   >
                     PostgreSQL
                   </button>
                   <button
                     type="button"
-                    onClick={() => setBentoPrompt("How 1 + 2 Adds to 3 for Kids")}
+                    onClick={() => {
+                      setBentoPrompt("How 1 + 2 Adds to 3 for Kids");
+                      setBentoEngine("hyperframes");
+                      setBentoRatio("youtube");
+                    }}
                     className="px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/25 text-amber-200"
                   >
                     1+2=3 Math
@@ -395,11 +424,13 @@ export const DashboardPage: React.FC = () => {
                   >
                     Animated Reel
                   </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                   <select
                     id="bentoPromptEngine"
                     value={bentoEngine}
                     onChange={(e) => setBentoEngine(e.target.value)}
-                    className="px-2 py-0.5 rounded-md bg-[#05070b] border border-white/10 text-zinc-200 text-[11px] ml-auto"
+                    className="px-2 py-1 rounded-md bg-[#05070b] border border-white/10 text-zinc-200 text-[11px]"
                     title="Select Render Engine"
                   >
                     <option value="hyperframes">HyperFrames 2D</option>
@@ -412,31 +443,33 @@ export const DashboardPage: React.FC = () => {
                     id="bentoPromptSlides"
                     value={bentoSlides}
                     onChange={(e) => setBentoSlides(Number(e.target.value))}
-                    className="px-2 py-0.5 rounded-md bg-[#05070b] border border-white/10 text-zinc-200 text-[11px]"
+                    className="px-2 py-1 rounded-md bg-[#05070b] border border-white/10 text-zinc-200 text-[11px]"
                     title="Slide count"
                   >
-                    <option value={5}>5 Slides</option>
+                    <option value={6}>6 Slides (~1 min)</option>
                     <option value={8}>8 Slides</option>
                     <option value={10}>10 Slides</option>
-                    <option value={15}>15 Slides</option>
-                    <option value={20}>20 Slides</option>
+                    <option value={12}>12 Slides (~2 min)</option>
+                    <option value={18}>18 Slides (~3 min)</option>
+                    <option value={24}>24 Slides (~4 min)</option>
+                    <option value={30}>30 Slides (~5 min)</option>
                   </select>
-                  <button
-                    type="button"
-                    onClick={() => showView("templates")}
-                    className="px-2 py-0.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[10.5px] font-bold"
-                  >
-                    Visual Styles →
-                  </button>
                   <select
                     id="bentoPromptRatio"
                     value={bentoRatio}
                     onChange={(e) => setBentoRatio(e.target.value)}
-                    className="px-2 py-0.5 rounded-md bg-[#05070b] border border-white/10 text-teal-300 text-[11px]"
+                    className="px-2 py-1 rounded-md bg-[#05070b] border border-white/10 text-teal-300 text-[11px]"
                   >
                     <option value="youtube">16:9 YouTube</option>
                     <option value="reel">9:16 Reels</option>
                   </select>
+                  <button
+                    type="button"
+                    onClick={() => showView("templates")}
+                    className="px-2 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[10.5px] font-bold ml-auto"
+                  >
+                    Visual Styles →
+                  </button>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -1158,7 +1191,7 @@ export const DashboardPage: React.FC = () => {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
             <span className="px-2 py-0.5 rounded bg-white/[0.04] border border-white/10 text-zinc-300">-24 dB BGM &amp; SFX</span>
-            <span className="px-2 py-0.5 rounded bg-white/[0.04] border border-white/10 text-teal-300">8-Slide Rebuild</span>
+            <span className="px-2 py-0.5 rounded bg-white/[0.04] border border-white/10 text-teal-300">Obsidian Rebuild</span>
             <button
               type="button"
               onClick={() => showView("7", "tools")}

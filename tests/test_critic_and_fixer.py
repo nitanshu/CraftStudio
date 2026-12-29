@@ -156,13 +156,13 @@ class TestModule7QaAndModule8Packaging(unittest.TestCase):
             self.assertEqual(fixed_plan["scenes"][0]["key_points"], [])
             self.assertTrue(fixed_plan["reveal_sfx"])
 
-            # Uploaded MP4 reconstruction builds clean 8-slide Obsidian Glass plan.json
+            # Uploaded MP4 reconstruction builds clean Obsidian Glassdeck plan.json scaled by duration
             with patch("critic_and_fixer.prompt_fixer.call_llm", return_value=None):
                 rec_plan, rec_acts = _reconstruct_blueprint_from_mp4(
                     slug, pdir, os.path.join(pdir, f"{slug}_youtube_16x9.mp4"), [], "Rebuild as obsidian blueprint", "test_m7_tok"
                 )
-            self.assertEqual(len(rec_plan["scenes"]), 8)
-            self.assertIn("Obsidian Glass", " ".join(rec_acts))
+            self.assertGreaterEqual(len(rec_plan["scenes"]), 6)
+            self.assertIn("Obsidian Glassdeck", " ".join(rec_acts))
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
 

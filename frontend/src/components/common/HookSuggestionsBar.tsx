@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { apiPost } from "../../api/client";
 import { useStudio } from "../../context/StudioContext";
@@ -29,29 +29,16 @@ export const HookSuggestionsBar: React.FC<HookSuggestionsBarProps> = ({
   const { showToast } = useStudio();
   const [busy, setBusy] = useState(false);
   const [aiHooks, setAiHooks] = useState<HookSuggestionItem[]>([]);
+  const [fetchedForTopic, setFetchedForTopic] = useState("");
 
-  const starterHooks = useMemo<HookSuggestionItem[]>(() => {
-    const t = (topic || "").trim();
-    const subject = t || "this concept";
-    return [
-      {
-        label: "First-Principles Visual",
-        hook_angle: t
-          ? `Visual step-by-step mental model of ${t} from first principles`
-          : "Visual step-by-step mental model from first principles",
-      },
-      {
-        label: "Problem → Breakthrough",
-        hook_angle: `The exact bottleneck that forced engineers to build ${subject}`,
-      },
-      {
-        label: "Real-World Tradeoffs",
-        hook_angle: `How ${subject} actually behaves under scale & failure`,
-      },
-    ];
-  }, [topic]);
+  useEffect(() => {
+    const clean = (topic || "").trim();
+    if (!clean || (fetchedForTopic && clean !== fetchedForTopic)) {
+      setAiHooks([]);
+    }
+  }, [topic, fetchedForTopic]);
 
-  const displayed = aiHooks.length > 0 ? aiHooks : starterHooks;
+  const displayed = aiHooks;
 
   const fetchAiHooks = async () => {
     const q = (topic || "").trim();
@@ -79,6 +66,7 @@ export const HookSuggestionsBar: React.FC<HookSuggestionsBarProps> = ({
         .filter((s) => Boolean(s.hook_angle));
       if (normalized.length) {
         setAiHooks(normalized);
+        setFetchedForTopic(q);
       }
     } catch (e: any) {
       showToast(e?.message || "Failed to suggest hooks", "error");
@@ -90,7 +78,7 @@ export const HookSuggestionsBar: React.FC<HookSuggestionsBarProps> = ({
   return (
     <div id={`${testIdPrefix}HookSuggestionsWrap`} className="space-y-1.5" data-testid="hookSuggestionsBar">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
           Suggested Hooks
         </span>
         <button
@@ -104,19 +92,21 @@ export const HookSuggestionsBar: React.FC<HookSuggestionsBarProps> = ({
           <span>{busy ? "Generating Hooks..." : "Suggest Hook & Focus"}</span>
         </button>
       </div>
-      <div id={listId || `${testIdPrefix}HookSuggestionsList`} className="flex flex-wrap gap-1.5">
-        {displayed.map((h, i) => (
-          <button
-            key={`${h.label}-${i}`}
-            type="button"
-            onClick={() => onSelectHook(h.hook_angle, h.key_points)}
-            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-slate-800 dark:bg-white/[0.06] dark:hover:bg-sky-500/15 dark:border-white/10 dark:hover:border-sky-400/40 dark:text-slate-200 text-[11px] font-medium text-left transition"
-            title={h.hook_angle}
-          >
-            <strong className="text-blue-700 dark:text-sky-300">{h.label}:</strong> {h.hook_angle}
-          </button>
-        ))}
-      </div>
+      {displayed.length > 0 && (
+        <div id={listId || `${testIdPrefix}HookSuggestionsList`} className="flex flex-wrap gap-1.5">
+          {displayed.map((h, i) => (
+            <button
+              key={`${h.label}-${i}`}
+              type="button"
+              onClick={() => onSelectHook(h.hook_angle, h.key_points)}
+              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-slate-800 dark:bg-white/[0.06] dark:hover:bg-sky-500/15 dark:border-white/10 dark:hover:border-sky-400/40 dark:text-slate-200 text-[11px] font-medium text-left transition"
+              title={h.hook_angle}
+            >
+              <strong className="text-blue-700 dark:text-sky-300">{h.label}:</strong> {h.hook_angle}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

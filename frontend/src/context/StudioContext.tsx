@@ -195,10 +195,10 @@ export interface StudioContextValue {
   setCriticReport: (d: any) => void;
   qaPostVerify: any;
   setQaPostVerify: (d: any) => void;
-  researchTrends: Array<{ topic: string }>;
-  setResearchTrends: React.Dispatch<React.SetStateAction<Array<{ topic: string }>>>;
-  researchVideos: Array<{ title: string; channel?: string }>;
-  setResearchVideos: React.Dispatch<React.SetStateAction<Array<{ title: string; channel?: string }>>>;
+  researchTrends: Array<{ topic: string; source?: string; url?: string }>;
+  setResearchTrends: React.Dispatch<React.SetStateAction<Array<{ topic: string; source?: string; url?: string }>>>;
+  researchVideos: Array<{ title: string; channel?: string; url?: string; views?: number; duration?: number }>;
+  setResearchVideos: React.Dispatch<React.SetStateAction<Array<{ title: string; channel?: string; url?: string; views?: number; duration?: number }>>>;
   researchGaps: Array<{ title: string; angle?: string; demand_score?: number; recommended_length?: string }>;
   setResearchGaps: React.Dispatch<React.SetStateAction<Array<{ title: string; angle?: string; demand_score?: number; recommended_length?: string }>>>;
   toolsCapRes: any;
@@ -323,8 +323,8 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const activeTaskIdRef = useRef<string>("");
   const stoppedByUserRef = useRef<boolean>(false);
 
-  // Domain State
-  const [contextTopic, setContextTopic] = useState("System Design");
+  // Domain State (leave blank until user enters or explicitly selects a project)
+  const [contextTopic, setContextTopic] = useState("");
   const [plan, setPlan] = useState<ScriptPlan | null>(null);
   const [voiceSegments, setVoiceSegments] = useState<VoiceSegment[]>([]);
   const [clipItems, setClipItems] = useState<ClipItem[]>([]);
@@ -360,8 +360,8 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [plannedFixes, setPlannedFixes] = useState<string[]>([]);
   const [criticReport, setCriticReport] = useState<any>(null);
   const [qaPostVerify, setQaPostVerify] = useState<any>(null);
-  const [researchTrends, setResearchTrends] = useState<Array<{ topic: string }>>([]);
-  const [researchVideos, setResearchVideos] = useState<Array<{ title: string; channel?: string }>>([]);
+  const [researchTrends, setResearchTrends] = useState<Array<{ topic: string; source?: string; url?: string }>>([]);
+  const [researchVideos, setResearchVideos] = useState<Array<{ title: string; channel?: string; url?: string; views?: number; duration?: number }>>([]);
   const [researchGaps, setResearchGaps] = useState<Array<{ title: string; angle?: string; demand_score?: number; recommended_length?: string }>>([]);
   const [toolsCapRes, setToolsCapRes] = useState<any>(null);
   const [toolsArRes, setToolsArRes] = useState<any>(null);
@@ -645,7 +645,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const data = await apiGet<{ jobs?: AutomationJob[]; active_count?: number }>("/api/jobs");
       const list = data.jobs || [];
       setJobs(list);
-      setSelectedJobId((prev) => (prev && list.some((j) => j.id === prev) ? prev : list[0]?.id ?? null));
+      setSelectedJobId((prev) => (prev && list.some((j) => j.id === prev) ? prev : null));
       return Number(data.active_count || 0);
     } catch {
       return 0;
@@ -657,7 +657,9 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const data = await apiGet<{ templates?: TemplateItem[] }>("/api/templates");
       const list = data.templates || [];
       setTemplates(list);
-      setSelectedTemplate((prev) => prev || list.find((t) => t.is_default) || list[0] || null);
+      setSelectedTemplate((prev) =>
+        prev && list.some((t) => t.id === prev.id) ? list.find((t) => t.id === prev.id) || null : null
+      );
       return list;
     } catch {
       return [];
@@ -1021,23 +1023,10 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [loadChannelProjects, loadDashboard, loadJobs, loadSavedProjects, loadTemplates, log, showToast, triggerGlobalRefresh]
   );
 
-  // Initial bootstrap & auto-polling when jobs are active
+  // Initial bootstrap & auto-polling when jobs are active (never auto-select project or template until user picks one)
   useEffect(() => {
     void (async () => {
-      const tpls = await loadTemplates();
-      await Promise.allSettled([loadChannelProjects(), loadDashboard(), loadJobs()]);
-      const items = await loadSavedProjects();
-      const savedSlug = localStorage.getItem(`craft_active_slug_${getToken()}`);
-      const targetSlug = savedSlug && items.some((i) => i.slug === savedSlug) ? savedSlug : items[0]?.slug || "";
-      if (targetSlug) {
-        try {
-          const snap = await apiGet<ProjectSnapshot>(`/api/projects/${encodeURIComponent(targetSlug)}/detail`);
-          applyProjectSnapshot(snap, null);
-        } catch {}
-      }
-      if (!selectedTemplate && tpls.length) {
-        setSelectedTemplate(tpls.find((t) => t.is_default) || tpls[0]);
-      }
+      await Promise.allSettled([loadTemplates(), loadChannelProjects(), loadDashboard(), loadJobs(), loadSavedProjects()]);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

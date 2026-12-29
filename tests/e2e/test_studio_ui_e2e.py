@@ -14,7 +14,7 @@ def test_dashboard_navigation_and_live_panels(browser_page):
         "() => Array.from(document.querySelectorAll('#sidebarNav button'))"
         ".map(b => b.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean)"
     )
-    assert nav_labels == ["Home", "Create Video", "Templates", "Pipeline", "Tools", "Library", "Settings"], nav_labels
+    assert nav_labels == ["Home", "Create Video", "Templates", "Pipeline", "Tools", "Library", "My Activities", "Settings"], nav_labels
     assert page.locator("#dashTemplatesGrid > *").count() == 4
     assert page.locator("#dashTopics > *").count() >= 1
     assert page.locator("#btnSyncYoutube").count() == 1
@@ -79,6 +79,13 @@ def test_templates_studio_pro_tools_and_projects_views_render_cleanly(browser_pa
     page.goto(f"{page._craft_base_url}/?view=3", wait_until="networkidle")
     page.wait_for_selector("#view-3")
     page.wait_for_selector("#studioInteractiveSpine")
+    assert page.input_value("#studioEditorTopBar #loadSavedProjectSelect") == ""
+    assert page.locator("#studioTopicQuickSelect").count() == 0
+    assert page.locator('[data-testid="activeTemplateTechBar"]').count() == 0
+    assert page.locator("#btnEntireScriptMode").is_visible()
+    page.click("#btnEntireScriptMode")
+    page.wait_for_selector("#entireScriptTextarea", timeout=3000)
+    page.click("#btnSceneBySceneMode")
     assert page.locator("#storyModeSelect").count() == 1
     assert page.locator("#scriptLangSelect").count() == 1
     page.click("#studioInteractiveSpine >> text=Visual Engine & Clips")
@@ -290,6 +297,18 @@ def test_smart_advisor_style_picker_and_engine_filters(browser_page):
     page.click("#appModalConfirm")
 
     assert page.locator("#activeSlugBadge").count() == 0
+    page.click('#sidebarNav button:has-text("Pipeline")')
+    page.wait_for_selector("#view-jobs", timeout=5000)
+    if page.locator("#autopilotRunSelect").count() > 0:
+        assert page.input_value("#autopilotRunSelect") == ""
+    page.click('#sidebarNav button:has-text("My Activities")')
+    page.wait_for_selector("#view-activities #activitiesTable", timeout=5000)
+    assert page.locator("#activeSlugBadge").count() == 0
+    page.goto(f"{page._craft_base_url}/?view=3", wait_until="domcontentloaded")
+    page.wait_for_selector("#panelTitle")
+    assert page.locator("#activeSlugBadge").count() == 0
+    page.goto(f"{page._craft_base_url}/?view=dashboard", wait_until="domcontentloaded")
+    page.wait_for_selector("#bentoPromptInput")
     assert page.locator("#bentoActiveTplPill").count() == 0
     assert page.locator("#bentoPromptSlides").is_visible()
     assert "Clone Style" not in page.inner_text("#view-dashboard")
@@ -335,14 +354,20 @@ def test_smart_advisor_style_picker_and_engine_filters(browser_page):
         assert expected_tab in sub_tabs
     assert "3D Studio" not in sub_tabs
 
-    # Verify Quick Video and Pro Editor show Suggested Hooks & preserve form state across tabs
-    page.wait_for_selector("#simpleAngleSuggestions button", timeout=5000)
+    # Verify Suggested Hooks stay hidden until clicked, then load on click & preserve form state across tabs
+    assert page.locator("#simpleAngleSuggestions").count() == 0
+    page.fill("#simpleTopicInput", "Consistent Hashing")
+    page.click("#btnSuggestSimpleAngles")
+    page.wait_for_selector("#simpleAngleSuggestions button", timeout=30000)
     assert page.locator("#simpleAngleSuggestions button").count() >= 3
     page.click("#simpleAngleSuggestions button >> nth=0")
     assert len(page.input_value("#simpleAngleInput").strip()) > 5
 
     page.click('#createHubSubNav button:has-text("Pro Editor")')
-    page.wait_for_selector("#scriptHookSuggestionsList button", timeout=5000)
+    assert page.locator("#scriptHookSuggestionsList").count() == 0
+    page.wait_for_selector("#topicInput", timeout=5000)
+    page.click("#scriptSuggestHooksBtn")
+    page.wait_for_selector("#scriptHookSuggestionsList button", timeout=30000)
     assert page.locator("#scriptHookSuggestionsList button").count() >= 3
 
     page.click('#createHubSubNav button:has-text("Quick Video")')
@@ -378,3 +403,78 @@ def test_smart_advisor_style_picker_and_engine_filters(browser_page):
 
     assert page._craft_errors == []
     assert page._craft_failed_requests == []
+
+
+@pytest.mark.e2e
+def test_research_trends_videos_and_gaps_actions(browser_page):
+    """Verify Trending Topics Use icon button, Trending Videos target=_blank link + Analyze This, and 6+ Missing Content gaps."""
+    import json
+
+    page = browser_page
+    sample_yt = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+
+    page.route(
+        "**/api/module1/trends",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps({
+                "context": "Redis",
+                "trends": [{"topic": "Redis Valkey Fork Benchmarks", "source": "Google News RSS", "url": ""}],
+                "videos": [{"title": "Redis Internals Deep Dive", "channel": "ByteByteGo", "url": sample_yt}],
+            }),
+        ),
+    )
+    page.route(
+        "**/api/module2/gaps",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps({
+                "gaps": [
+                    {"title": f"Redis Gap {i}", "demand_score": 90 - i, "angle": "Real failure mode", "recommended_length": "90s"}
+                    for i in range(1, 7)
+                ]
+            }),
+        ),
+    )
+    page.route(
+        "**/api/analyzer/url",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps({"slug": "redis_test", "meta": {"title": "Redis Internals Deep Dive"}, "telemetry": {}, "analysis": {}}),
+        ),
+    )
+
+    page.goto(f"{page._craft_base_url}/?view=1", wait_until="networkidle")
+    page.wait_for_selector("#btnScanAll")
+    page.fill("#ctxInput", "Redis")
+    page.click("#btnScanAll")
+
+    page.wait_for_selector('#trendsList [data-testid="btnUseTrendingTopic"]', timeout=5000)
+    assert page.locator("#gapsList > div").count() == 6
+
+    vid_link = page.locator("#videosList a").first
+    assert vid_link.get_attribute("href") == sample_yt
+    assert vid_link.get_attribute("target") == "_blank"
+    assert page.locator('#videosList [data-testid="btnAnalyzeTrendingVideo"]').count() == 1
+
+    # Clicking "Use" on a Trending Topic loads it into Pro Editor Script step
+    page.click('#trendsList [data-testid="btnUseTrendingTopic"]')
+    page.wait_for_selector("#topicInput", timeout=5000)
+    assert page.input_value("#topicInput") == "Redis Valkey Fork Benchmarks"
+
+    # Returning to Research & Gaps preserves scanned items and "Analyze This" hands off URL to Video Analyzer
+    page.goto(f"{page._craft_base_url}/?view=1", wait_until="networkidle")
+    page.wait_for_selector("#ctxInput")
+    page.fill("#ctxInput", "Redis")
+    page.click("#btnScanAll")
+    page.wait_for_selector('#videosList [data-testid="btnAnalyzeTrendingVideo"]', timeout=5000)
+    page.click('#videosList [data-testid="btnAnalyzeTrendingVideo"]')
+    page.wait_for_selector("#analyzerUrlInput", timeout=5000)
+    assert page.input_value("#analyzerUrlInput") == sample_yt
+
+    assert page._craft_errors == []
+    assert page._craft_failed_requests == []
+

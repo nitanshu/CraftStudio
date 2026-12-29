@@ -37,7 +37,7 @@ def _demo_duration(demo_url: str, default_s: float = 24.0) -> float:
 BUILTIN_TEMPLATES: list[dict] = [
     {
         "id": "obsidian_technical_blueprint",
-        "name": "Distributed Craft: 8-Slide Obsidian Glass Tech Blueprint (Go-To Main)",
+        "name": "Distributed Craft: Obsidian Glassdeck Tech Blueprint (Go-To Main)",
         "category": "Studio Preset",
         "source_label": "Go-To Main Technical Explainer • Verified Redis Masterclass Style",
         "youtube_url": "",
@@ -46,23 +46,21 @@ BUILTIN_TEMPLATES: list[dict] = [
         "aspect_ratio": "16:9",
         "dimension": "2D Frosted Obsidian Glass",
         "camera_angle": "Static Wide Stage + Synchronized Card Reveals",
-        "diagrams": "8-slide tech blueprint: Split VS, Key-Lookup + callout, 2×2 Use Cases, 3-step Flow, Ecosystem Hub, Smart Client Sharding, Primary-Replica + Persistence, Pulsing CTA Outro",
+        "diagrams": "Obsidian Glassdeck visual system: Split VS, Key-Lookup + callout, 2×2 Use Cases, Flow Pipeline, Ecosystem Hub, Sharding Grid, Replication Timeline, Pulsing CTA Outro (slides scale by video length)",
         "background": "#07080c Obsidian Grid + #66fcf1 Cyan & #10b981 Emerald",
         "audio_profile": "en-US-AndrewNeural • -24 dB BGM + transition whooshes & card-reveal pops + 3s fade-to-black tail",
         "visual_prompt_style": (
-            "8-slide Distributed Craft Obsidian Glass technical explainer (#07080c) with uppercase section headers, "
+            "Distributed Craft Obsidian Glassdeck technical explainer (#07080c) with uppercase section headers, "
             "frosted-glass cyan (#66fcf1) and emerald (#10b981) diagrams, 3-5 word labels, concrete code/query callout, "
             "word-synced reveals, consistent bottom-right circular logo, -24 dB BGM + SFX, and 3s end-screen fade-to-black."
         ),
         "description": (
-            "Your verified go-to technical explainer template: 8 structured slides covering What/Why, Core Architecture + example callout, "
-            "Real-World Use Cases, Execution Flow, Ecosystem, Scalability, Reliability, and Distributed Craft Subscribe end screen."
+            "Your verified go-to technical explainer template: frosted Obsidian Glassdeck visual style whose slide count scales automatically with video length (~6 slides/min, e.g. ~30 slides for 5 min)."
         ),
         "demo_url": "/static/templates/obsidian_glass_blueprint_demo.mp4",
         "source_slug": "what_is_redis",
         "default_topic": "What is Redis",
         "story_mode": "tech",
-        "blueprint_slides": 8,
         "is_builtin": True,
     },
     {
@@ -765,7 +763,7 @@ def detect_template_tech(tpl: dict) -> dict:
         "bgm_db": -24 if story_mode == "tech" else -16,
         "sfx_enabled": True,
         "outro_cta": "Subscribe to Distributed Craft for more deep dives",
-        "blueprint_slides": item.get("blueprint_slides") or 8,
+        "blueprint_slides": item.get("blueprint_slides"),
     }
     return item
 
