@@ -6,8 +6,9 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
+from pydantic import BaseModel
 
-from core.config import PROJECTS_DIR, ffprobe_duration
+from core.config import PROJECTS_DIR, STATIC_DIR, ffprobe_duration
 from core.db import log_activity, upsert_project_state
 from core.media_accel import detect_video_encoder
 from tools.auto_captioner import save_upload_temp
@@ -24,16 +25,40 @@ ASPECT_SPECS = {
 }
 
 
-@router.post("/api/tools/convert")
-def tools_ratio_convert(
-    file: UploadFile = File(...),
-    target_ar: str = Form("9:16"),
-    fit_mode: str = Form("blur_bg"),
-    x_user_token: Optional[str] = Header(default="default"),
-):
-    """Convert MP4 cleanly to 9:16 (Reels/Shorts), 16:9 (YouTube), or 1:1 (Square)."""
+class ConvertSourceReq(BaseModel):
+    source_url: str = ""
+    source_slug: str = ""
+    title: str = ""
+    target_ar: str = "9:16"
+    fit_mode: str = "blur_bg"
+
+
+def _resolve_local_source_path(source_url: str = "", source_slug: str = "") -> str:
+    """Resolve a safe local MP4 path from /projects/..., /static/... or a saved project slug."""
+    url = (source_url or "").strip().split("#")[0].split("?")[0]
+    for prefix, base_dir in (("/projects/", PROJECTS_DIR), ("/static/", STATIC_DIR)):
+        if url.startswith(prefix):
+            rel = url[len(prefix):]
+            candidate = os.path.abspath(os.path.join(base_dir, rel))
+            if candidate.startswith(os.path.abspath(base_dir) + os.sep) and os.path.isfile(candidate):
+                return candidate
+    if source_slug:
+        from templates_library.templates import _find_project_demo_source
+        found = _find_project_demo_source(source_slug.strip())
+        if found and os.path.isfile(found):
+            return found
+    return ""
+
+
+def _convert_video_file(
+    src_path: str,
+    label: str,
+    target_ar: str,
+    fit_mode: str,
+    x_user_token: Optional[str],
+) -> dict:
+    """Run FFmpeg aspect-ratio conversion on a local MP4 and persist output + project state."""
     os.makedirs(RATIO_CONVERTER_DIR, exist_ok=True)
-    tmp_in = save_upload_temp(file)
     w, h, ar_tag = ASPECT_SPECS.get(target_ar, ASPECT_SPECS["9:16"])
     base_id = uuid.uuid4().hex[:10]
     out_name = f"{ar_tag}_{base_id}.mp4"
@@ -56,7 +81,7 @@ def tools_ratio_convert(
         enc = detect_video_encoder()
         subprocess.run(
             [
-                "ffmpeg", "-y", "-i", tmp_in,
+                "ffmpeg", "-y", "-i", src_path,
                 "-vf", vf,
                 "-c:v", enc["encoder"], *enc["flags"],
                 "-c:a", "copy", "-movflags", "+faststart",
@@ -78,7 +103,7 @@ def tools_ratio_convert(
         upsert_project_state(
             x_user_token,
             slug=f"convert_{base_id}",
-            title=f"{target_ar} Convert: {file.filename or out_name}",
+            title=f"{target_ar} Convert: {label or out_name}",
             status="working_on",
             last_module="tools.ratio_converter",
             last_action="ratio_convert",
@@ -95,5 +120,33 @@ def tools_ratio_convert(
         }
     except subprocess.CalledProcessError as exc:
         raise HTTPException(500, f"FFmpeg ratio conversion failed: {exc.stderr.decode(errors='ignore')[:260]}")
+
+
+@router.post("/api/tools/convert")
+def tools_ratio_convert(
+    file: UploadFile = File(...),
+    target_ar: str = Form("9:16"),
+    fit_mode: str = Form("blur_bg"),
+    x_user_token: Optional[str] = Header(default="default"),
+):
+    """Convert uploaded MP4 cleanly to 9:16 (Reels/Shorts), 16:9 (YouTube), or 1:1 (Square)."""
+    tmp_in = save_upload_temp(file)
+    try:
+        return _convert_video_file(tmp_in, file.filename or "upload.mp4", target_ar, fit_mode, x_user_token)
     finally:
         Path(tmp_in).unlink(missing_ok=True)
+
+
+@router.post("/api/tools/convert-source")
+def tools_ratio_convert_source(
+    req: ConvertSourceReq,
+    x_user_token: Optional[str] = Header(default="default"),
+):
+    """Convert an existing CraftStudio project/template video URL directly to 9:16, 16:9, or 1:1."""
+    src_path = _resolve_local_source_path(req.source_url, req.source_slug)
+    if not src_path:
+        raise HTTPException(
+            404,
+            "No local MP4 file found for this video. Upload the MP4 in Ratio Converter or re-generate it in the target ratio.",
+        )
+    return _convert_video_file(src_path, req.title or req.source_slug or os.path.basename(src_path), req.target_ar, req.fit_mode, x_user_token)

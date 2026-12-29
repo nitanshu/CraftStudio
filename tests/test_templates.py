@@ -195,6 +195,45 @@ class TestVideoTemplates(unittest.TestCase):
         self.assertIn("kids_learning_math_abc", tpl_ids3)
         self.assertIn("explainroo_paper_math", tpl_ids3)
 
+    def test_youtube_oauth_matching_and_convert_source_endpoint(self):
+        from templates_library.templates import _match_youtube_video_specs
+        from core.config import PROJECTS_DIR
+
+        yt_short = _match_youtube_video_specs({
+            "id": "sh123456789",
+            "title": "Quick Redis Tip #shorts",
+            "aspect_ratio": "9:16",
+            "duration_seconds": 42,
+            "published_at": "2026-12-28",
+            "views": 15,
+            "thumbnail": "https://i.ytimg.com/vi/sh123456789/hqdefault.jpg",
+        })
+        self.assertEqual(yt_short["aspect_ratio"], "9:16")
+        self.assertEqual(yt_short["thumbnail_url"], "https://i.ytimg.com/vi/sh123456789/hqdefault.jpg")
+        self.assertEqual(yt_short["duration_seconds"], 42)
+
+        # Verify POST /api/tools/convert-source converts a local template demo cleanly to 9:16
+        r_conv = client.post(
+            "/api/tools/convert-source",
+            headers={"X-User-Token": "tpl_conv_tok"},
+            json={
+                "source_url": "/static/templates/vertical_9x16_demo.mp4",
+                "title": "Test Convert",
+                "target_ar": "16:9",
+                "fit_mode": "blur_bg",
+            },
+        )
+        self.assertEqual(r_conv.status_code, 200, r_conv.text)
+        body = r_conv.json()
+        self.assertEqual(body["target_ar"], "16:9")
+        out_rel = body["video_url"][len("/projects/"):]
+        out_file = os.path.join(PROJECTS_DIR, out_rel)
+        try:
+            self.assertTrue(os.path.exists(out_file), out_file)
+        finally:
+            if os.path.exists(out_file):
+                os.remove(out_file)
+
 
 if __name__ == "__main__":
     unittest.main()

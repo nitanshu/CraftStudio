@@ -871,6 +871,12 @@ def _match_youtube_video_specs(v: dict) -> dict:
         except Exception:
             pass
 
+    aspect = str(v.get("aspect_ratio") or "16:9").strip() or "16:9"
+    if aspect not in ("16:9", "9:16", "1:1"):
+        aspect = "16:9"
+    if aspect == "9:16" and demo_url == "/static/templates/obsidian_glass_blueprint_demo.mp4":
+        demo_url = "/static/templates/vertical_9x16_demo.mp4"
+
     pub_date = str(v.get("published_at") or "").strip()
     views = v.get("views")
     meta_parts = ["Live on YouTube"]
@@ -889,9 +895,10 @@ def _match_youtube_video_specs(v: dict) -> dict:
         "thumbnail_url": v.get("thumbnail") or "",
         "published_at": pub_date,
         "views": views,
+        "duration_seconds": v.get("duration_seconds"),
         "engine": eng,
         "voice": voice,
-        "aspect_ratio": "16:9",
+        "aspect_ratio": aspect,
         "dimension": dim,
         "camera_angle": cam,
         "diagrams": diagrams,
@@ -920,7 +927,7 @@ def _get_live_youtube_templates(token: Optional[str], discarded: set[str]) -> li
             return []
         recent = yt.get("recent_videos") or []
         out = []
-        for v in recent[:10]:
+        for v in recent[:25]:
             item = _match_youtube_video_specs(v)
             if item["id"] in discarded or (item.get("source_slug") and item["source_slug"] in discarded):
                 continue

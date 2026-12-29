@@ -7,7 +7,8 @@ import { PRIMARY_NAV } from "./Sidebar";
 const VIEW_TITLES: Record<string, string> = {
   dashboard: "Home",
   jobs: "Pipeline — Automated Creation",
-  templates: "Studio Pro — Video Templates",
+  "3dvideos": "3D Videos — Three.js WebGL Studio",
+  templates: "Templates — Styles & Published YouTube",
   simple: "Instant Video",
   analyzer: "Studio Pro — Video Analyzer",
   projects: "Library — My Projects",

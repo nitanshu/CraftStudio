@@ -17,8 +17,19 @@ const ENGINE_LABELS: Record<string, string> = {
   fal_ai: "fal.ai AI",
 };
 
-function pickDashboardTemplates(all: TemplateItem[]): TemplateItem[] {
+function pickDashboardTemplates(all: TemplateItem[], youtubeOnly = false): TemplateItem[] {
   if (!all.length) return [];
+  if (youtubeOnly) {
+    const yt = all.filter((t) => t.category === "Published YouTube" || t.is_youtube_live);
+    if (yt.length) {
+      const picked = yt.slice(0, 4);
+      for (const t of all) {
+        if (picked.length >= 4) break;
+        if (!picked.some((p) => p.id === t.id)) picked.push(t);
+      }
+      return picked;
+    }
+  }
   const picked: TemplateItem[] = [];
   const seenCats = new Set<string>();
   for (const t of all) {
@@ -81,13 +92,21 @@ export const DashboardPage: React.FC = () => {
   const [socialTab, setSocialTab] = useState<"youtube" | "instagram">("youtube");
   const [insightTab, setInsightTab] = useState<"chart" | "trending" | "qa" | "states" | "ytvids">("chart");
   const [playingTplId, setPlayingTplId] = useState<string | null>(null);
+  const [dashTplMode, setDashTplMode] = useState<"mix" | "youtube">("youtube");
   const [syncingYoutube, setSyncingYoutube] = useState(false);
   const [stylePickerOpen, setStylePickerOpen] = useState(false);
 
   const analyzerFileRef = useRef<HTMLInputElement>(null);
   const qaFileRef = useRef<HTMLInputElement>(null);
 
-  const pickedTemplates = useMemo(() => pickDashboardTemplates(templates), [templates]);
+  const ytLiveTemplates = useMemo(
+    () => templates.filter((t) => t.category === "Published YouTube" || t.is_youtube_live),
+    [templates]
+  );
+  const pickedTemplates = useMemo(
+    () => pickDashboardTemplates(templates, dashTplMode === "youtube" && ytLiveTemplates.length > 0),
+    [templates, dashTplMode, ytLiveTemplates.length]
+  );
 
   const yt = dashboard?.social_stats?.youtube;
   const ig = dashboard?.social_stats?.instagram;
@@ -759,14 +778,35 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Row 2: 4-Card Templates Quick Previews */}
+      {/* Row 2: 4-Card Templates & Latest YouTube OAuth Previews */}
       <div className="glass-card bento-card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h3 className="text-sm font-semibold text-white tracking-tight">Templates</h3>
-            <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-teal-500/10 border border-teal-500/30 text-teal-300 font-medium">
-              10s Quick Previews
-            </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-semibold text-white tracking-tight">
+              {dashTplMode === "youtube" && ytLiveTemplates.length > 0 ? "Latest YouTube Videos (OAuth)" : "Templates"}
+            </h3>
+            {ytLiveTemplates.length > 0 && (
+              <div className="inline-flex rounded-lg border border-white/10 p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setDashTplMode("youtube")}
+                  className={`px-2 py-0.5 rounded-md font-semibold ${
+                    dashTplMode === "youtube" ? "subtab-active" : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  Latest YouTube ({ytLiveTemplates.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDashTplMode("mix")}
+                  className={`px-2 py-0.5 rounded-md font-semibold ${
+                    dashTplMode === "mix" ? "subtab-active" : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  All Presets
+                </button>
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -781,7 +821,7 @@ export const DashboardPage: React.FC = () => {
             const isSel = selectedTemplate?.id === t.id;
             const cleanName = String(t.name || "").replace(/^Distributed Craft:\s*/i, "");
             const detEng = detectTemplateEngine(t);
-            const techBadge = t.technology_label || ENGINE_LABELS[detEng] || detEng;
+            const techBadge = t.created_by_label || t.technology_label || ENGINE_LABELS[detEng] || detEng;
             return (
               <div
                 key={t.id}
@@ -791,16 +831,27 @@ export const DashboardPage: React.FC = () => {
                   <span className="px-2 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[11px] text-teal-300 font-medium truncate">
                     {t.category || "Template"}
                   </span>
-                  <span className="text-[11px] text-zinc-400 shrink-0">10s · {t.aspect_ratio || "16:9"}</span>
+                  <span className="text-[11px] text-zinc-400 shrink-0">
+                    {t.published_at || "10s"} · {t.aspect_ratio || "16:9"}
+                  </span>
                 </div>
                 <div className="font-semibold text-white text-xs truncate" title={t.name}>
                   {cleanName}
                 </div>
                 <div className="relative group">
+                  {t.thumbnail_url && playingTplId !== t.id ? (
+                    <img
+                      src={t.thumbnail_url}
+                      alt={cleanName}
+                      onClick={() => toggle10sPreview(t.id, document.getElementById(`dash-tpl-vid-${t.id}`) as HTMLVideoElement)}
+                      className="w-full aspect-video rounded-lg bg-black object-cover border border-white/10 cursor-pointer"
+                    />
+                  ) : null}
                   <video
                     id={`dash-tpl-vid-${t.id}`}
                     playsInline
                     preload="metadata"
+                    poster={t.thumbnail_url || undefined}
                     onTimeUpdate={(e) => {
                       const v = e.currentTarget;
                       const startAt = (v.duration || 24) > 14 ? 3 : 0;
@@ -810,7 +861,9 @@ export const DashboardPage: React.FC = () => {
                     onPause={() => {
                       if (playingTplId === t.id) setPlayingTplId(null);
                     }}
-                    className="w-full aspect-video rounded-lg bg-black object-cover border border-white/10 cursor-pointer"
+                    className={`w-full aspect-video rounded-lg bg-black object-cover border border-white/10 cursor-pointer ${
+                      t.thumbnail_url && playingTplId !== t.id ? "hidden" : ""
+                    }`}
                     src={t.demo_url}
                     onClick={(e) => toggle10sPreview(t.id, e.currentTarget)}
                   />
@@ -819,7 +872,7 @@ export const DashboardPage: React.FC = () => {
                     onClick={() => toggle10sPreview(t.id, document.getElementById(`dash-tpl-vid-${t.id}`) as HTMLVideoElement)}
                     className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded bg-black/85 hover:bg-teal-500/25 border border-teal-400/40 text-[10px] font-semibold text-teal-300 transition"
                   >
-                    {playingTplId === t.id ? "⏸ 10s" : "▶ 10s"}
+                    {playingTplId === t.id ? "⏸ 10s" : t.thumbnail_url ? "▶ Style" : "▶ 10s"}
                   </button>
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-0.5">

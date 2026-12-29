@@ -12,6 +12,7 @@ import { PipelinePage } from "./pages/PipelinePage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TemplatesPage } from "./pages/TemplatesPage";
+import { ThreeDVideosPage } from "./pages/ThreeDVideosPage";
 import { ToolsPage } from "./pages/ToolsPage";
 import { CriticFixerPanel } from "./pages/studio/CriticFixerPanel";
 import { PublishPackPanel } from "./pages/studio/PublishPackPanel";
@@ -37,6 +38,8 @@ const StudioRouter: React.FC = () => {
         return <ToolsPage />;
       case "analyzer":
         return <AnalyzerPage />;
+      case "3dvideos":
+        return <ThreeDVideosPage />;
       case "templates":
         return <TemplatesPage />;
       case "projects":

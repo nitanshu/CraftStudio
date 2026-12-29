@@ -294,15 +294,15 @@ export const RenderStudioPanel: React.FC = () => {
   };
 
   return (
-    <div id="view-6" className="view glass-card p-5 space-y-4">
-      <div className="glass-card-inner px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="text-[11px] font-semibold text-teal-300 shrink-0">Ready Topic / Project</span>
+    <div id="view-6" className="view rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0d1118] p-5 space-y-4">
+      <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090b10] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="text-[11px] font-bold text-blue-700 dark:text-teal-300 shrink-0">Ready Topic / Project</span>
         <select
           value={plan?.slug || ""}
           onChange={(e) => {
             if (e.target.value) void loadSavedProjectBySlug(e.target.value, "6");
           }}
-          className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg bg-[#05070b] border border-white/10 text-xs text-zinc-100"
+          className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#05070b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100"
         >
           <option value="">Choose a saved project / topic...</option>
           {savedProjects.map((it) => (
@@ -315,20 +315,20 @@ export const RenderStudioPanel: React.FC = () => {
 
       {/* Scene Queue */}
       {plan && scenes.length > 0 && (
-        <div className="glass-card-inner p-3.5 space-y-2.5 text-xs">
+        <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090b10] p-3.5 space-y-2.5 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
             <div className="min-w-0 flex-1">
-              <div className="text-[10px] uppercase font-bold text-sky-300">Ready To Render Under Topic</div>
-              <div className="text-sm font-extrabold text-white truncate">
+              <div className="text-[10px] uppercase font-bold text-blue-700 dark:text-sky-300">Ready To Render Under Topic</div>
+              <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
                 {plan.topic || plan.slug} ({plan.context || "Explainer"})
               </div>
             </div>
-            <span className="text-[11px] mono px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-300">
+            <span className="text-[11px] mono px-2.5 py-0.5 rounded-full bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300">
               {scenes.length} scenes • {voiceSegments.length} voiceover tracks • {clipItems.length} clips
             </span>
           </div>
           <details open className="space-y-2">
-            <summary className="cursor-pointer text-[11px] font-semibold text-teal-300">
+            <summary className="cursor-pointer text-[11px] font-bold text-blue-700 dark:text-teal-300">
               Review Scenes, Script Narration &amp; Synced Voiceover Audio
             </summary>
             <div className="space-y-2 max-h-[280px] overflow-y-auto pt-1">
@@ -339,23 +339,27 @@ export const RenderStudioPanel: React.FC = () => {
                 return (
                   <div
                     key={sc.clip || i}
-                    className={`p-2.5 rounded-lg bg-[#09090b] border space-y-1.5 ${
-                      scErr ? "border-rose-500/45" : cl ? "border-emerald-500/25" : "border-white/10"
+                    className={`p-3 rounded-xl bg-white dark:bg-[#09090b] border space-y-1.5 shadow-2xs ${
+                      scErr
+                        ? "border-rose-300 dark:border-rose-500/45"
+                        : cl
+                        ? "border-emerald-300 dark:border-emerald-500/25"
+                        : "border-slate-200 dark:border-white/10"
                     }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="font-bold text-white">
+                      <div className="font-bold text-slate-900 dark:text-white">
                         Scene {i + 1}: {sc.scene_title || sc.clip}{" "}
-                        <span className="mono text-[10px] text-zinc-400">({sc.clip})</span>
+                        <span className="mono text-[10px] text-slate-500 dark:text-zinc-400">({sc.clip})</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                         {vo && (
-                          <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
+                          <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-semibold">
                             {vo.audio_duration}s VO
                           </span>
                         )}
                         {cl && (
-                          <span className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-sky-300">
+                          <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-sky-500/15 border border-blue-200 dark:border-sky-500/35 text-blue-700 dark:text-sky-300 font-semibold">
                             Clip Ready ({cl.duration}s)
                           </span>
                         )}
@@ -364,24 +368,26 @@ export const RenderStudioPanel: React.FC = () => {
                             type="button"
                             disabled={busyTask.active}
                             onClick={() => void generateSingleScene(i)}
-                            className="px-2.5 py-1 rounded-md bg-sky-400/20 hover:bg-sky-400/30 text-sky-200 border border-sky-400/45 font-bold text-[10.5px]"
+                            className="px-2.5 py-1 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 dark:bg-sky-400/20 dark:hover:bg-sky-400/30 dark:text-sky-200 dark:border-sky-400/45 font-bold text-[10.5px]"
                           >
                             {cl ? `↻ Re-Generate Scene ${i + 1}` : `Generate Scene ${i + 1}`}
                           </button>
                         )}
                       </div>
                     </div>
-                    <div className="text-zinc-200 text-[11px] leading-snug">
-                      <strong className="text-teal-300">Script:</strong> {sc.narration}
+                    <div className="text-slate-700 dark:text-zinc-200 text-[11px] leading-snug">
+                      <strong className="text-blue-700 dark:text-teal-300">Script:</strong> {sc.narration}
                     </div>
-                    {scErr && <div className="text-rose-300 font-mono text-[10.5px]">{scErr}</div>}
+                    {scErr && <div className="text-rose-600 dark:text-rose-300 font-mono text-[10.5px]">{scErr}</div>}
                     {cl && (
-                      <video
-                        controls
-                        preload="metadata"
-                        src={cl.synced_preview_url || cl.url}
-                        className="w-full max-w-md max-h-44 rounded bg-black"
-                      />
+                      <div className="rounded-lg overflow-hidden bg-black max-w-md border border-slate-200 dark:border-white/10">
+                        <video
+                          controls
+                          preload="metadata"
+                          src={cl.synced_preview_url || cl.url}
+                          className="w-full max-h-44"
+                        />
+                      </div>
                     )}
                   </div>
                 );
@@ -392,19 +398,19 @@ export const RenderStudioPanel: React.FC = () => {
       )}
 
       {/* Render Config & Actions */}
-      <div className="glass-card-inner p-4 space-y-3.5 text-xs">
+      <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090b10] p-4 space-y-3.5 text-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <div className="text-sm font-bold text-teal-300">Render Studio — 2-Step Single-Mode Export</div>
-            <p className="text-xs text-zinc-400">
+            <div className="text-sm font-bold text-slate-900 dark:text-teal-300">Render Studio — 2-Step Single-Mode Export</div>
+            <p className="text-xs text-slate-600 dark:text-zinc-400">
               Step 1 generates the scenes, then Step 2 stitches them into ONE chosen format (16:9 OR 9:16).
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-300">
+            <span className="text-[11px] px-2.5 py-1 rounded-full bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300">
               {voiceSegments.length ? `Audio: Synced (${voiceSegments.length})` : "Audio: Pending"}
             </span>
-            <span className="text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300">
+            <span className="text-[11px] px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/35 text-amber-800 dark:text-amber-300 font-semibold">
               {selectedEngine === "explainroo"
                 ? "Explainroo Ready"
                 : scenesGenerated
@@ -417,11 +423,11 @@ export const RenderStudioPanel: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
           <div className="md:col-span-4">
             <div className="flex items-center justify-between gap-2 mb-1">
-              <label className="block text-[10px] uppercase font-bold text-zinc-400">1. Scene &amp; Render Engine</label>
+              <label className="block text-[10px] uppercase font-bold text-slate-600 dark:text-zinc-400">1. Scene &amp; Render Engine</label>
               <button
                 type="button"
                 onClick={() => setStylePickerOpen(true)}
-                className="text-[10.5px] font-bold text-blue-500 hover:underline"
+                className="text-[10.5px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
               >
                 Visual Style Picker
               </button>
@@ -430,7 +436,7 @@ export const RenderStudioPanel: React.FC = () => {
               id="renderEngineSelect"
               value={selectedEngine}
               onChange={(e) => setSelectedEngine(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100"
+              className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100"
             >
               <option value="hyperframes">hyperframes — HyperFrames HTML/CSS + GSAP ($0 Free)</option>
               <option value="explainer3d">explainer3d — Three.js 3D Studio (133 Styles · $0 WebGL)</option>
@@ -446,24 +452,24 @@ export const RenderStudioPanel: React.FC = () => {
             </select>
           </div>
           <div className="md:col-span-3">
-            <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">2. Single Output Format</label>
+            <label className="block text-[10px] uppercase font-bold text-slate-600 dark:text-zinc-400 mb-1">2. Single Output Format</label>
             <select
               id="renderAspectSelect"
               value={selectedAspect}
               onChange={(e) => setSelectedAspect(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-teal-200 font-semibold"
+              className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-blue-700 dark:text-teal-200 font-semibold"
             >
               <option value="16:9">16:9 YouTube Only</option>
               <option value="9:16">9:16 Reels / Shorts Only</option>
             </select>
           </div>
           <div className="md:col-span-3">
-            <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">3. Audio Track Mode</label>
+            <label className="block text-[10px] uppercase font-bold text-slate-600 dark:text-zinc-400 mb-1">3. Audio Track Mode</label>
             <select
               id="audioModeSelect"
               value={audioMode}
               onChange={(e) => setAudioMode(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100"
+              className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100"
             >
               <option value="narration">Narration TTS + BGM Mix</option>
               <option value="music_only">Music Only (No Forced Edge-TTS)</option>
@@ -471,25 +477,25 @@ export const RenderStudioPanel: React.FC = () => {
             </select>
           </div>
           <div className="md:col-span-2 flex flex-wrap items-center gap-2.5 md:pt-4">
-            <label className="flex items-center gap-1.5 text-zinc-200 cursor-pointer">
+            <label className="flex items-center gap-1.5 text-slate-800 dark:text-zinc-200 cursor-pointer">
               <input
                 type="checkbox"
                 checked={masterAudio}
                 onChange={(e) => setMasterAudio(e.target.checked)}
-                className="accent-teal-400"
+                className="accent-blue-600 dark:accent-teal-400"
               />
               <span>-14 LUFS</span>
             </label>
-            <label className="flex items-center gap-1.5 text-zinc-200 cursor-pointer">
+            <label className="flex items-center gap-1.5 text-slate-800 dark:text-zinc-200 cursor-pointer">
               <input
                 type="checkbox"
                 checked={useBgm}
                 onChange={(e) => setUseBgm(e.target.checked)}
-                className="accent-teal-400"
+                className="accent-blue-600 dark:accent-teal-400"
               />
               <span>BGM</span>
             </label>
-            <span className="text-[10px] text-zinc-400 truncate">{bgmBadge}</span>
+            <span className="text-[10px] text-slate-500 dark:text-zinc-400 truncate">{bgmBadge}</span>
           </div>
         </div>
 
@@ -672,7 +678,7 @@ export const RenderStudioPanel: React.FC = () => {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-white/10">
           <div className="flex flex-wrap items-center gap-2">
             <button
               id="btnGenerateClips"
@@ -682,7 +688,7 @@ export const RenderStudioPanel: React.FC = () => {
                 if (selectedEngine === "manual") clipsInputRef.current?.click();
                 else requestRenderConfirm("clips", () => void generateAllClips(false));
               }}
-              className="px-4 py-2 rounded-lg bg-sky-400 text-zinc-950 font-extrabold text-xs hover:bg-sky-300"
+              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 dark:bg-sky-400 dark:hover:bg-sky-300 text-white dark:text-zinc-950 font-extrabold text-xs"
             >
               {selectedEngine === "manual"
                 ? "1. Upload Manual Clips"
@@ -695,7 +701,7 @@ export const RenderStudioPanel: React.FC = () => {
                 type="button"
                 disabled={busyTask.active}
                 onClick={() => void generateAllClips(true)}
-                className="px-3.5 py-2 rounded-lg bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 font-bold text-xs"
+                className="px-3.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 dark:bg-emerald-500/20 dark:border-emerald-400/50 dark:text-emerald-200 font-bold text-xs"
               >
                 Generate Remaining ({remainingCount})
               </button>
@@ -705,7 +711,7 @@ export const RenderStudioPanel: React.FC = () => {
               type="button"
               disabled={busyTask.active || (selectedEngine === "explainroo" ? !plan : !scenesGenerated)}
               onClick={() => requestRenderConfirm("stitch", () => void stitchFinalVideo())}
-              className="px-5 py-2 rounded-lg bg-teal-400 text-zinc-950 font-extrabold text-xs hover:bg-teal-300"
+              className="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-zinc-950 font-extrabold text-xs"
             >
               {selectedEngine === "explainroo"
                 ? `2. Render Explainroo ${selectedAspect} Video`
@@ -715,7 +721,7 @@ export const RenderStudioPanel: React.FC = () => {
               type="button"
               disabled={!plan || selectedEngine === "manual" || busyTask.active}
               onClick={() => requestRenderConfirm("compare", () => void compare3Engines())}
-              className="px-3.5 py-2 rounded-lg bg-violet-500/20 border border-violet-400/50 text-violet-200 font-bold text-xs"
+              className="px-3.5 py-2 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-700 dark:bg-violet-500/20 dark:border-violet-400/50 dark:text-violet-200 font-bold text-xs"
             >
               Compare 3 Engines
             </button>
@@ -724,7 +730,7 @@ export const RenderStudioPanel: React.FC = () => {
                 id="btnStopStudioRender"
                 type="button"
                 onClick={() => void stopActiveStudioTask()}
-                className="px-3.5 py-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 font-bold text-xs"
+                className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"
               >
                 ⏹ Stop
               </button>
@@ -739,25 +745,27 @@ export const RenderStudioPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => bgmInputRef.current?.click()}
-              className="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-zinc-100 font-semibold text-xs"
+              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 dark:bg-white/10 dark:hover:bg-white/15 dark:border-white/10 dark:text-zinc-100 font-semibold text-xs"
             >
               Upload BGM
             </button>
           </div>
         </div>
-        <div className="text-xs text-teal-300">{statusText}</div>
+        <div className="text-xs font-medium text-blue-700 dark:text-teal-300">{statusText}</div>
         <StylePickerModal open={stylePickerOpen} onClose={() => setStylePickerOpen(false)} />
       </div>
 
       {/* Manual Upload Panel */}
       <div
-        className={`glass-card-inner p-3 text-xs flex flex-wrap items-center justify-between gap-2 border ${
-          selectedEngine === "manual" ? "border-teal-400/55 bg-teal-500/[0.06]" : "border-white/10"
+        className={`rounded-xl p-3.5 text-xs flex flex-wrap items-center justify-between gap-2 border ${
+          selectedEngine === "manual"
+            ? "border-blue-400 bg-blue-50/70 dark:border-teal-400/55 dark:bg-teal-500/[0.06]"
+            : "border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090b10]"
         }`}
       >
         <div>
-          <div className="font-semibold text-zinc-200">Manual Video Clips Upload</div>
-          <div className="text-[11px] text-zinc-400">
+          <div className="font-semibold text-slate-900 dark:text-zinc-200">Manual Video Clips Upload</div>
+          <div className="text-[11px] text-slate-600 dark:text-zinc-400">
             Upload your own scene clips (1.mp4 .. N.mp4) and stitch with synced voiceover &amp; -14 LUFS mastering.
           </div>
         </div>
@@ -772,7 +780,7 @@ export const RenderStudioPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => clipsInputRef.current?.click()}
-          className="px-3.5 py-1.5 rounded-lg bg-teal-400/20 hover:bg-teal-400/30 border border-teal-400/40 text-teal-200 text-xs font-semibold"
+          className="px-3.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 dark:bg-teal-400/20 dark:hover:bg-teal-400/30 dark:border-teal-400/40 dark:text-teal-200 text-xs font-semibold"
         >
           ⬆ Upload Custom Clips &amp; Unlock Step 2
         </button>
@@ -780,32 +788,34 @@ export const RenderStudioPanel: React.FC = () => {
 
       {/* Rendered Output Card */}
       {renderOutput && renderOutput.url && (
-        <div className="glass-card-inner p-3 space-y-2.5 max-w-2xl border border-teal-500/30">
-          <div className="text-xs text-emerald-300">{renderOutput.badge}</div>
+        <div className="rounded-xl p-4 space-y-2.5 max-w-2xl bg-white dark:bg-[#090b10] border border-blue-200 dark:border-teal-500/30 shadow-xs">
+          <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">{renderOutput.badge}</div>
           <div className="flex items-center justify-between gap-2">
-            <div className="text-xs font-bold text-teal-300">{renderOutput.label}</div>
+            <div className="text-xs font-bold text-blue-700 dark:text-teal-300">{renderOutput.label}</div>
             <a
               href={renderOutput.url}
               download
-              className="px-3 py-1 rounded bg-emerald-400 text-zinc-950 font-bold text-[11px]"
+              className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-400 text-white dark:text-zinc-950 font-bold text-[11px]"
             >
               ⬇ Download MP4
             </a>
           </div>
-          <video controls className="w-full max-h-[420px] rounded bg-black" src={renderOutput.url} />
-          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/[0.08]">
+          <div className="rounded-lg overflow-hidden bg-black border border-slate-200 dark:border-white/10">
+            <video controls className="w-full max-h-[420px]" src={renderOutput.url} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200 dark:border-white/[0.08]">
             <button
               id="btnMoveToCriticUnderVideo"
               type="button"
               onClick={() => moveRenderedVideoToCritic(renderOutput.url, plan?.slug || "", "create")}
-              className="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-extrabold text-xs"
+              className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 dark:bg-amber-400 dark:hover:bg-amber-300 text-white dark:text-zinc-950 font-extrabold text-xs"
             >
               Move to Critic Audit &amp; Fix It →
             </button>
             <button
               type="button"
               onClick={() => showView("8", "create")}
-              className="px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/10 text-zinc-100 font-semibold text-xs"
+              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 dark:bg-white/10 dark:hover:bg-white/15 dark:border-white/10 dark:text-zinc-100 font-semibold text-xs"
             >
               Packaging &amp; Export Pack →
             </button>
@@ -816,28 +826,30 @@ export const RenderStudioPanel: React.FC = () => {
 
       {/* 3-Engine Comparison */}
       {engineRenders.length > 0 && (
-        <div className="glass-card-inner p-4 space-y-3">
-          <div className="text-xs font-extrabold uppercase tracking-wider text-violet-300">Engine Look Comparison</div>
+        <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090b10] p-4 space-y-3">
+          <div className="text-xs font-extrabold uppercase tracking-wider text-violet-700 dark:text-violet-300">Engine Look Comparison</div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {engineRenders.map((it, i) => (
-              <div key={i} className="p-3 rounded-xl bg-[#09090b] border border-white/10 space-y-2">
+              <div key={i} className="p-3 rounded-xl bg-white dark:bg-[#09090b] border border-slate-200 dark:border-white/10 space-y-2 shadow-2xs">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <strong className="text-violet-200">{it.engine}</strong>
-                  <span className="mono text-[10px] text-zinc-400">{it.aspectRatio}</span>
+                  <strong className="text-violet-700 dark:text-violet-200">{it.engine}</strong>
+                  <span className="mono text-[10px] text-slate-500 dark:text-zinc-400">{it.aspectRatio}</span>
                 </div>
-                <video controls preload="metadata" src={it.url} className="w-full max-h-48 rounded bg-black" />
+                <div className="rounded-lg overflow-hidden bg-black">
+                  <video controls preload="metadata" src={it.url} className="w-full max-h-48" />
+                </div>
                 <div className="flex items-center gap-2">
                   <a
                     href={it.url}
                     download
-                    className="flex-1 text-center py-1 rounded bg-white/10 hover:bg-white/15 text-zinc-200 text-[11px] font-semibold"
+                    className="flex-1 text-center py-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-800 dark:text-zinc-200 text-[11px] font-semibold"
                   >
                     ⬇ Download MP4
                   </a>
                   <button
                     type="button"
                     onClick={() => void discardVideoProject(plan?.slug || "", it.url, it.engine)}
-                    className="px-2.5 py-1 rounded bg-rose-500/15 text-rose-300 text-[11px]"
+                    className="px-2.5 py-1 rounded bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[11px] font-semibold"
                   >
                     Discard
                   </button>

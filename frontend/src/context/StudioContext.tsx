@@ -40,6 +40,19 @@ export interface RenderConfirmState {
   onConfirm?: () => void;
 }
 
+export interface RatioConverterHandoff {
+  templateId?: string;
+  title: string;
+  sourceUrl?: string;
+  sourceSlug?: string;
+  youtubeUrl?: string;
+  currentAr: string;
+  targetAr: string;
+  engine?: string;
+  voice?: string;
+  topic?: string;
+}
+
 export interface SimpleDraftPayload {
   topic?: string;
   angle?: string;
@@ -177,6 +190,8 @@ export interface StudioContextValue {
   setAnalysisData: (d: any) => void;
   simpleHandoff: SimpleDraftPayload | null;
   setSimpleHandoff: React.Dispatch<React.SetStateAction<SimpleDraftPayload | null>>;
+  ratioConverterHandoff: RatioConverterHandoff | null;
+  setRatioConverterHandoff: React.Dispatch<React.SetStateAction<RatioConverterHandoff | null>>;
 
   // Workspace collections
   dashboard: DashboardResponse | null;
@@ -309,6 +324,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Analyzer & Instant Video handoffs
   const [analysisData, setAnalysisData] = useState<any>(null);
   const [simpleHandoff, setSimpleHandoff] = useState<SimpleDraftPayload | null>(null);
+  const [ratioConverterHandoff, setRatioConverterHandoff] = useState<RatioConverterHandoff | null>(null);
 
   // Collections
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
@@ -1084,6 +1100,8 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setAnalysisData,
         simpleHandoff,
         setSimpleHandoff,
+        ratioConverterHandoff,
+        setRatioConverterHandoff,
         dashboard,
         loadDashboard,
         jobs,

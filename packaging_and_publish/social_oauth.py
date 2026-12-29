@@ -36,6 +36,14 @@ def _resolve_oauth_creds(token: Optional[str]) -> dict:
     }
 
 
+def _parse_iso_duration_sec(iso_dur: str) -> int:
+    import re
+    m = re.match(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$", (iso_dur or "").strip())
+    if not m:
+        return 0
+    return int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + int(m.group(3) or 0)
+
+
 def _fetch_youtube_stats(access_token: str) -> tuple[str, dict]:
     resp = requests.get(
         "https://www.googleapis.com/youtube/v3/channels",
@@ -68,7 +76,7 @@ def _fetch_youtube_stats(access_token: str) -> tuple[str, dict]:
         try:
             pl_r = requests.get(
                 "https://www.googleapis.com/youtube/v3/playlistItems",
-                params={"part": "contentDetails", "playlistId": uploads_pl, "maxResults": 10},
+                params={"part": "contentDetails", "playlistId": uploads_pl, "maxResults": 25},
                 headers={"Authorization": f"Bearer {access_token}"},
                 timeout=15,
             )
@@ -81,7 +89,7 @@ def _fetch_youtube_stats(access_token: str) -> tuple[str, dict]:
                 if vid_ids:
                     v_r = requests.get(
                         "https://www.googleapis.com/youtube/v3/videos",
-                        params={"part": "snippet,statistics", "id": ",".join(vid_ids)},
+                        params={"part": "snippet,statistics,contentDetails", "id": ",".join(vid_ids[:25])},
                         headers={"Authorization": f"Bearer {access_token}"},
                         timeout=15,
                     )
@@ -89,13 +97,22 @@ def _fetch_youtube_stats(access_token: str) -> tuple[str, dict]:
                         for v in (v_r.json().get("items") or []):
                             vs = v.get("snippet") or {}
                             vst = v.get("statistics") or {}
+                            vcd = v.get("contentDetails") or {}
                             vt = vs.get("thumbnails") or {}
-                            thumb = (vt.get("medium") or vt.get("default") or {}).get("url", "")
+                            thumb = (
+                                (vt.get("high") or vt.get("medium") or vt.get("default") or {}).get("url", "")
+                            )
                             vid = v.get("id", "")
+                            dur_s = _parse_iso_duration_sec(vcd.get("duration") or "")
+                            title_txt = vs.get("title") or "Untitled Video"
+                            desc_txt = vs.get("description") or ""
+                            is_short = "#shorts" in title_txt.lower() or "#shorts" in desc_txt.lower() or (0 < dur_s <= 60)
                             recent_videos.append({
                                 "id": vid,
-                                "title": vs.get("title") or "Untitled Video",
+                                "title": title_txt,
                                 "thumbnail": thumb,
+                                "duration_seconds": dur_s,
+                                "aspect_ratio": "9:16" if is_short else "16:9",
                                 "published_at": (vs.get("publishedAt") or "")[:10],
                                 "published_at_full": vs.get("publishedAt") or "",
                                 "views": int(vst.get("viewCount") or 0),

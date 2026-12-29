@@ -1,5 +1,5 @@
 import React from "react";
-import { Activity, Columns3, Database, Home, Play, Settings, Wrench, X, PanelLeftClose } from "lucide-react";
+import { Activity, Box, Columns3, Database, Home, LayoutTemplate, Play, Settings, Wrench, X, PanelLeftClose } from "lucide-react";
 import { useStudio } from "../../context/StudioContext";
 import type { ViewId } from "../../types/studio";
 
@@ -7,6 +7,8 @@ export const PRIMARY_NAV: Array<{ id: ViewId; label: string; icon: React.ReactNo
   { id: "dashboard", label: "Home", icon: <Home className="w-4 h-4 shrink-0" /> },
   { id: "simple", label: "Instant Video", icon: <Play className="w-4 h-4 shrink-0" /> },
   { id: "create", label: "Studio Pro", icon: <Columns3 className="w-4 h-4 shrink-0" /> },
+  { id: "3dvideos", label: "3D Videos", icon: <Box className="w-4 h-4 shrink-0" /> },
+  { id: "templates", label: "Templates", icon: <LayoutTemplate className="w-4 h-4 shrink-0" /> },
   { id: "jobs", label: "Pipeline", icon: <Activity className="w-4 h-4 shrink-0" /> },
   { id: "tools", label: "Tools", icon: <Wrench className="w-4 h-4 shrink-0" /> },
   { id: "mydata", label: "Library", icon: <Database className="w-4 h-4 shrink-0" /> },
@@ -30,7 +32,7 @@ export const Sidebar: React.FC = () => {
   const isNavActive = (id: ViewId): boolean => {
     if (id === "create") {
       return (
-        ["3", "5", "6", "8", "analyzer", "templates", "create"].includes(currentView) ||
+        ["3", "5", "6", "8", "analyzer", "create"].includes(currentView) ||
         (["1", "7"].includes(currentView) && studioNavOrigin === "create")
       );
     }

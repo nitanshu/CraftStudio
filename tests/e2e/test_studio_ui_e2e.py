@@ -14,7 +14,7 @@ def test_dashboard_navigation_and_live_panels(browser_page):
         "() => Array.from(document.querySelectorAll('#sidebarNav button'))"
         ".map(b => b.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean)"
     )
-    assert nav_labels[:3] == ["Home", "Instant Video", "Studio Pro"], nav_labels
+    assert nav_labels[:5] == ["Home", "Instant Video", "Studio Pro", "3D Videos", "Templates"], nav_labels
     assert page.locator("#dashTemplatesGrid > *").count() == 4
     assert page.locator("#dashTopics > *").count() >= 1
     assert page.locator("#btnSyncYoutube").count() == 1
@@ -126,7 +126,7 @@ def test_light_and_dark_theme_all_pages_contrast_and_layout(browser_page):
     """Audit every route, sub-tab, and modal in both Light and Dark mode for overflow, dark controls, and text contrast."""
     page = browser_page
     views = [
-        "dashboard", "simple", "jobs", "templates", "analyzer",
+        "dashboard", "simple", "3dvideos", "jobs", "templates", "analyzer",
         "tools", "projects", "mydata", "activities", "settings",
         "1", "3", "5", "6", "7", "8", "retention", "seo", "thumbs",
     ]
@@ -310,6 +310,30 @@ def test_smart_advisor_style_picker_and_engine_filters(browser_page):
     page.click('#templateEngineFilterBar button:has-text("Revideo TS")')
     page.wait_for_timeout(150)
     assert "Created by Revideo TS" in page.inner_text("#templatesGrid")
+
+    # Verify Actions dropdown exposes Convert Ratio -> 9:16 and Discard, and Convert navigates to Ratio Converter
+    page.click('#templatesGrid [data-testid="tplActionsDropdownBtn"]')
+    page.wait_for_selector('[data-testid="tplActionsMenu"]', timeout=4000)
+    menu_txt = page.inner_text('[data-testid="tplActionsMenu"]')
+    assert "Convert Ratio → 9:16" in menu_txt
+    assert "Re-Generate in 9:16" in menu_txt
+    assert "Discard" in menu_txt
+    page.click('[data-testid="tplActionsMenu"] button:has-text("Convert Ratio")')
+    page.wait_for_selector('[data-testid="ratioConverterHandoffBanner"]', timeout=5000)
+    assert page.input_value("#ratioConverterTargetSelect") == "9:16"
+
+    # Verify dedicated 3D Videos tab & 133 channel styles grid
+    page.click('#sidebarNav button:has-text("3D Videos")')
+    page.wait_for_selector("#view-3dvideos", timeout=5000)
+    page.wait_for_selector("#threeDStylesGrid > div", timeout=8000)
+    assert page.locator("#threeDStylesGrid > div").count() >= 100
+    assert page.locator("#btnGenerate3DVideo").count() == 1
+
+    # Verify Visual Engine & Clips (view=6) uses white/light cards in Light Mode, not old black widgets
+    page.goto(f"{page._craft_base_url}/?view=6", wait_until="networkidle")
+    page.wait_for_selector("#view-6", timeout=5000)
+    v6_bg = page.evaluate("() => getComputedStyle(document.querySelector('#view-6')).backgroundColor")
+    assert v6_bg == "rgb(255, 255, 255)", f"Expected white Visual Engine card in light mode, got {v6_bg}"
 
     assert page._craft_errors == []
     assert page._craft_failed_requests == []

@@ -266,18 +266,18 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
       </aside>
 
       {/* Main Stage Column */}
-      <section id="mainSection" className="lg:col-span-8 p-4 bg-[#08090d] min-w-0 w-full space-y-4">
+      <section id="mainSection" className="lg:col-span-8 p-4 bg-white dark:bg-[#08090d] min-w-0 w-full space-y-4">
         {errObj && (
           <div
             id="studioStepRetryBanner"
-            className="rounded-xl border border-rose-500/45 bg-rose-950/35 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+            className="rounded-xl border border-rose-300 bg-rose-50 dark:border-rose-500/45 dark:bg-rose-950/35 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
           >
             <div className="space-y-0.5 min-w-0">
-              <div className="font-bold text-rose-300 flex items-center gap-1.5">
+              <div className="font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>Step Failed: {errObj.actionName}</span>
               </div>
-              <div className="text-rose-100/90 font-mono text-[11px] break-words">{errObj.message}</div>
+              <div className="text-rose-900 dark:text-rose-100/90 font-mono text-[11px] break-words">{errObj.message}</div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {errObj.retryFn && (
@@ -287,7 +287,7 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
                     clearStudioStepError(currentView);
                     errObj.retryFn?.();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/50 text-white font-bold text-[11px]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px]"
                 >
                   <RotateCcw className="w-3 h-3" /> Retry {errObj.actionName}
                 </button>
@@ -295,7 +295,7 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
               <button
                 type="button"
                 onClick={() => clearStudioStepError(currentView)}
-                className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-zinc-300 text-[11px]"
+                className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/10 dark:text-zinc-300 text-[11px]"
               >
                 Dismiss
               </button>

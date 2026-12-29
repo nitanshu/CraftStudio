@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { apiDelete, apiGet, apiPost } from "../api/client";
 import { useStudio } from "../context/StudioContext";
-import { detectTemplateEngine } from "../utils/format";
+import type { TemplateItem } from "../types/studio";
+import { detectTemplateEngine, extractTemplateTopic, extractYouTubeId } from "../utils/format";
 
 const ENGINE_LABELS: Record<string, string> = {
   hyperframes: "HyperFrames",
@@ -19,12 +20,15 @@ export const TemplatesPage: React.FC = () => {
     selectedTemplate,
     setSelectedTemplate,
     loadTemplates,
+    loadDashboard,
     applyTemplate,
     plan,
     qaSlug,
     showConfirmModal,
     showToast,
     setSimpleHandoff,
+    setRatioConverterHandoff,
+    setSelectedAspect,
     setSelectedEngine,
     setExplainer3dStyleId,
     showView,
@@ -33,6 +37,9 @@ export const TemplatesPage: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [engineFilter, setEngineFilter] = useState("all");
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [openActionId, setOpenActionId] = useState<string | null>(null);
+  const [syncingYt, setSyncingYt] = useState(false);
+  const [detailPlayDemoMp4, setDetailPlayDemoMp4] = useState(false);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [styles3d, setStyles3d] = useState<any[]>([]);
   const [stations3d, setStations3d] = useState<any[]>([]);
@@ -147,16 +154,72 @@ export const TemplatesPage: React.FC = () => {
     }
   };
 
-  const deleteCustomTemplate = async (templateId: string) => {
+  const discardTemplateItem = async (tpl: TemplateItem) => {
+    setOpenActionId(null);
+    const label = String(tpl.name || tpl.id).replace(/^Distributed Craft:\s*/i, "");
     const ok = await showConfirmModal({
-      title: "Delete Custom Template?",
-      message: "Remove this saved template?",
-      confirmText: "Delete",
+      title: tpl.category === "Published YouTube" ? "Discard Published YouTube Template?" : "Discard Template?",
+      message: `Remove "${label}" from your Templates library?`,
+      confirmText: "Discard",
       tone: "error",
     });
     if (!ok) return;
-    await apiDelete(`/api/templates/${encodeURIComponent(templateId)}`);
-    await loadTemplates();
+    await apiDelete(`/api/templates/${encodeURIComponent(tpl.id)}`);
+    if (detailId === tpl.id) setDetailId(null);
+    if (selectedTemplate?.id === tpl.id) setSelectedTemplate(null);
+    showToast(`Discarded "${label}" from Templates.`, "success");
+    await Promise.all([loadTemplates(), loadDashboard()]);
+  };
+
+  const syncYoutubeTemplates = async () => {
+    if (syncingYt) return;
+    setSyncingYt(true);
+    try {
+      const res = await apiPost<any>("/api/social/refresh", {});
+      await Promise.all([loadTemplates(), loadDashboard()]);
+      if (!res?.youtube?.connected) {
+        showToast("Connect your YouTube channel via OAuth in Settings first.", "warning");
+      } else {
+        const cnt = (res?.youtube?.recent_videos || []).length;
+        showToast(`Synced ${cnt} YouTube upload(s) from your connected OAuth channel.`, "success");
+      }
+    } catch (e: any) {
+      showToast(e?.message || "YouTube OAuth sync failed", "error");
+    } finally {
+      setSyncingYt(false);
+    }
+  };
+
+  const convertTemplateRatio = (tpl: TemplateItem, mode: "converter" | "regenerate" = "converter") => {
+    setOpenActionId(null);
+    const currentAr = tpl.aspect_ratio || "16:9";
+    const targetAr = currentAr === "9:16" ? "16:9" : "9:16";
+    const detEng = detectTemplateEngine(tpl);
+    const topicVal = extractTemplateTopic(tpl);
+    const cleanName = String(tpl.name || "").replace(/^Distributed Craft:\s*/i, "");
+
+    if (mode === "regenerate") {
+      void applyTemplate(tpl.id, "studio").then(() => {
+        setSelectedAspect(targetAr);
+        showToast(`Configured "${cleanName}" to re-generate natively in ${targetAr}!`, "success");
+      });
+      return;
+    }
+
+    setRatioConverterHandoff({
+      templateId: tpl.id,
+      title: cleanName,
+      sourceUrl: tpl.demo_url || "",
+      sourceSlug: tpl.source_slug || "",
+      youtubeUrl: tpl.youtube_url || "",
+      currentAr,
+      targetAr,
+      engine: detEng,
+      voice: tpl.voice || "en-US-AndrewNeural",
+      topic: topicVal,
+    });
+    showView("tools", "tools");
+    showToast(`Opened Ratio Converter for "${cleanName}" (${currentAr} → ${targetAr}).`, "info");
   };
 
   const saveActiveAsTemplate = async () => {
@@ -218,6 +281,15 @@ export const TemplatesPage: React.FC = () => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              id="btnSyncTemplatesYt"
+              type="button"
+              disabled={syncingYt}
+              onClick={() => void syncYoutubeTemplates()}
+              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px]"
+            >
+              {syncingYt ? "Syncing YT..." : "↻ Sync YouTube"}
+            </button>
             <button
               type="button"
               onClick={() => void saveActiveAsTemplate()}
@@ -477,11 +549,11 @@ export const TemplatesPage: React.FC = () => {
           </>
         ) : (
         <>
-        <div id="templatesGrid" className={`${detailTpl ? "lg:col-span-7" : "lg:col-span-12"} glass-card overflow-hidden`}>
+        <div id="templatesGrid" className={`${detailTpl ? "lg:col-span-7" : "lg:col-span-12"} glass-card overflow-visible`}>
           {!filtered.length ? (
             <div className="p-6 text-center text-zinc-400">No templates in this category yet.</div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto pb-28">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-white/10 bg-white/[0.03] text-[10px] uppercase tracking-wider text-zinc-400">
@@ -495,37 +567,61 @@ export const TemplatesPage: React.FC = () => {
                   {filtered.map((t) => {
                     const isSel = selectedTemplate?.id === t.id;
                     const isDet = detailId === t.id;
+                    const isMenuOpen = openActionId === t.id;
                     const cleanName = String(t.name || "").replace(/^Distributed Craft:\s*/i, "");
                     const detEng = detectTemplateEngine(t);
                     const engTxt = ENGINE_LABELS[detEng] || detEng;
+                    const targetAr = t.aspect_ratio === "9:16" ? "16:9" : "9:16";
                     return (
                       <tr
                         key={t.id}
-                        onClick={() => setDetailId(isDet ? null : t.id)}
+                        onClick={() => {
+                          setDetailId(isDet ? null : t.id);
+                          setDetailPlayDemoMp4(false);
+                          setOpenActionId(null);
+                        }}
                         className={`cursor-pointer transition ${
                           isDet ? "bg-teal-500/10" : isSel ? "bg-white/[0.04]" : "hover:bg-white/[0.03]"
                         }`}
                       >
                         <td className="py-2 px-3" onClick={(e) => e.stopPropagation()}>
                           <div className="relative w-20 h-11 rounded overflow-hidden bg-black border border-white/15 shrink-0">
-                            <video
-                              id={`tpl-row-vid-${t.id}`}
-                              playsInline
-                              preload="metadata"
-                              onTimeUpdate={(e) => {
-                                const v = e.currentTarget;
-                                const startAt = (v.duration || 24) > 14 ? 3 : 0;
-                                if (v.currentTime >= Math.min(v.duration || 24, startAt + 10)) v.currentTime = startAt;
-                              }}
-                              onClick={(e) => toggle10s(t.id, e.currentTarget)}
-                              className="w-full h-full object-cover cursor-pointer"
-                              src={t.demo_url}
-                            />
+                            {t.thumbnail_url && playingId !== t.id ? (
+                              <img
+                                src={t.thumbnail_url}
+                                alt={cleanName}
+                                onClick={() => {
+                                  setDetailId(t.id);
+                                  setDetailPlayDemoMp4(false);
+                                }}
+                                className="w-full h-full object-cover cursor-pointer"
+                              />
+                            ) : (
+                              <video
+                                id={`tpl-row-vid-${t.id}`}
+                                playsInline
+                                preload="metadata"
+                                poster={t.thumbnail_url || undefined}
+                                onTimeUpdate={(e) => {
+                                  const v = e.currentTarget;
+                                  const startAt = (v.duration || 24) > 14 ? 3 : 0;
+                                  if (v.currentTime >= Math.min(v.duration || 24, startAt + 10)) v.currentTime = startAt;
+                                }}
+                                onClick={(e) => toggle10s(t.id, e.currentTarget)}
+                                className="w-full h-full object-cover cursor-pointer"
+                                src={t.demo_url}
+                              />
+                            )}
                             <button
                               type="button"
-                              onClick={() =>
-                                toggle10s(t.id, document.getElementById(`tpl-row-vid-${t.id}`) as HTMLVideoElement)
-                              }
+                              onClick={() => {
+                                if (t.thumbnail_url && playingId !== t.id) {
+                                  setDetailId(t.id);
+                                  setDetailPlayDemoMp4(false);
+                                } else {
+                                  toggle10s(t.id, document.getElementById(`tpl-row-vid-${t.id}`) as HTMLVideoElement);
+                                }
+                              }}
                               className="absolute bottom-0.5 right-0.5 px-1 rounded bg-black/80 text-[9px] font-bold text-teal-300"
                             >
                               {playingId === t.id ? "⏸" : "▶"}
@@ -559,45 +655,97 @@ export const TemplatesPage: React.FC = () => {
                           <span className="text-sky-300 mono">{t.aspect_ratio || "16:9"}</span>
                         </td>
                         <td className="py-2 px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          <div className="inline-flex items-center gap-1">
+                          <div className="relative inline-flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => setDetailId(isDet ? null : t.id)}
-                              className="px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-[10px] font-semibold"
+                              onClick={() => {
+                                setDetailId(isDet ? null : t.id);
+                                setDetailPlayDemoMp4(false);
+                                setOpenActionId(null);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-[10.5px] font-semibold"
                             >
                               {isDet ? "Hide" : "Details"}
                             </button>
                             <button
                               type="button"
-                              onClick={() => void applyTemplate(t.id, "studio")}
-                              className="px-2.5 py-1 rounded bg-teal-400 hover:bg-teal-300 text-zinc-950 text-[10px] font-extrabold"
+                              data-testid="tplActionsDropdownBtn"
+                              onClick={() => setOpenActionId(isMenuOpen ? null : t.id)}
+                              className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10.5px] font-bold"
                             >
-                              Use
+                              Actions ▾
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => void applyTemplate(t.id, "automate")}
-                              className="px-2 py-1 rounded bg-amber-400/90 hover:bg-amber-300 text-zinc-950 text-[10px] font-bold"
-                            >
-                              Auto
-                            </button>
-                            {!t.is_default && (
-                              <button
-                                type="button"
-                                onClick={() => void setDefaultTemplate(t.id)}
-                                className="px-1.5 py-1 rounded bg-white/5 hover:bg-white/10 text-amber-300 text-[10px]"
+
+                            {isMenuOpen && (
+                              <div
+                                data-testid="tplActionsMenu"
+                                className="absolute right-0 top-full mt-1 z-30 w-52 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#13141a] shadow-2xl py-1 text-left"
                               >
-                                ★
-                              </button>
-                            )}
-                            {!t.is_builtin && (
-                              <button
-                                type="button"
-                                onClick={() => void deleteCustomTemplate(t.id)}
-                                className="px-1.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10px]"
-                              >
-                                ✕
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenActionId(null);
+                                    void applyTemplate(t.id, "studio");
+                                  }}
+                                  className="w-full px-3 py-1.5 text-[11px] font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10"
+                                >
+                                  Use in Studio Pro
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenActionId(null);
+                                    void applyTemplate(t.id, "instant");
+                                  }}
+                                  className="w-full px-3 py-1.5 text-[11px] font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-white/10"
+                                >
+                                  Use in Instant Video
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => convertTemplateRatio(t, "converter")}
+                                  className="w-full px-3 py-1.5 text-[11px] font-bold text-blue-700 dark:text-sky-300 hover:bg-blue-50 dark:hover:bg-white/10"
+                                >
+                                  Convert Ratio → {targetAr}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => convertTemplateRatio(t, "regenerate")}
+                                  className="w-full px-3 py-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10"
+                                >
+                                  Re-Generate in {targetAr}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenActionId(null);
+                                    void applyTemplate(t.id, "automate");
+                                  }}
+                                  className="w-full px-3 py-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-white/10"
+                                >
+                                  Auto-Run Pipeline
+                                </button>
+                                {!t.is_default && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionId(null);
+                                      void setDefaultTemplate(t.id);
+                                    }}
+                                    className="w-full px-3 py-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-white/10"
+                                  >
+                                    ★ Set Default
+                                  </button>
+                                )}
+                                <div className="my-1 border-t border-slate-200 dark:border-white/10" />
+                                <button
+                                  type="button"
+                                  onClick={() => void discardTemplateItem(t)}
+                                  className="w-full px-3 py-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15"
+                                >
+                                  Discard
+                                </button>
+                              </div>
                             )}
                           </div>
                         </td>
@@ -625,7 +773,52 @@ export const TemplatesPage: React.FC = () => {
                 ✕
               </button>
             </div>
-            <video controls preload="metadata" className="w-full max-h-52 rounded-xl bg-black border border-white/10" src={detailTpl.demo_url} />
+            {extractYouTubeId(detailTpl.youtube_url) && !detailPlayDemoMp4 ? (
+              <div className="space-y-1.5">
+                <iframe
+                  className="w-full aspect-video max-h-56 rounded-xl bg-black border border-white/10"
+                  src={`https://www.youtube.com/embed/${extractYouTubeId(detailTpl.youtube_url)}?rel=0`}
+                  title={detailTpl.name}
+                  allowFullScreen
+                />
+                <div className="flex items-center justify-between text-[10.5px]">
+                  <a
+                    href={detailTpl.youtube_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-blue-600 dark:text-sky-300 hover:underline"
+                  >
+                    Watch on YouTube ↗
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setDetailPlayDemoMp4(true)}
+                    className="text-zinc-400 hover:text-white underline"
+                  >
+                    Preview Local Style Demo MP4
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <video
+                  controls
+                  preload="metadata"
+                  poster={detailTpl.thumbnail_url || undefined}
+                  className="w-full max-h-52 rounded-xl bg-black border border-white/10"
+                  src={detailTpl.demo_url}
+                />
+                {extractYouTubeId(detailTpl.youtube_url) && (
+                  <button
+                    type="button"
+                    onClick={() => setDetailPlayDemoMp4(false)}
+                    className="text-[10.5px] font-semibold text-blue-600 dark:text-sky-300 hover:underline"
+                  >
+                    ← Back to YouTube Video Embed
+                  </button>
+                )}
+              </div>
+            )}
             <p className="text-[11px] text-zinc-300 leading-relaxed">{detailTpl.description || ""}</p>
             <div className="grid grid-cols-2 gap-2 text-[11px]" data-testid="templateTechnicalSpecsGrid">
               <div className="glass-card-inner p-2">
@@ -685,6 +878,13 @@ export const TemplatesPage: React.FC = () => {
               </button>
               <button
                 type="button"
+                onClick={() => convertTemplateRatio(detailTpl, "converter")}
+                className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs"
+              >
+                Convert → {detailTpl.aspect_ratio === "9:16" ? "16:9" : "9:16"}
+              </button>
+              <button
+                type="button"
                 onClick={() => void applyTemplate(detailTpl.id, "automate")}
                 className="px-3 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-bold text-xs"
               >
@@ -699,6 +899,13 @@ export const TemplatesPage: React.FC = () => {
                   ★ Set Default
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => void discardTemplateItem(detailTpl)}
+                className="px-2.5 py-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 font-bold text-[11px]"
+              >
+                Discard
+              </button>
             </div>
           </div>
         )}

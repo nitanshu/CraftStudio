@@ -1,9 +1,20 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { apiPost, apiUpload } from "../api/client";
 import { useStudio } from "../context/StudioContext";
 
 export const ToolsPage: React.FC = () => {
-  const { showToast, log } = useStudio();
+  const {
+    showToast,
+    log,
+    ratioConverterHandoff,
+    setRatioConverterHandoff,
+    setSelectedAspect,
+    setSelectedEngine,
+    setSelectedVoice,
+    setTopicDraft,
+    setSimpleHandoff,
+    showView,
+  } = useStudio();
 
   // Auto-Captioner -> /projects/auto_captioner/
   const capFileRef = useRef<HTMLInputElement>(null);
@@ -18,6 +29,14 @@ export const ToolsPage: React.FC = () => {
   const [arFit, setArFit] = useState("blur_bg");
   const [arBusy, setArBusy] = useState(false);
   const [arRes, setArRes] = useState<any>(null);
+
+  useEffect(() => {
+    if (!ratioConverterHandoff) return;
+    if (["9:16", "16:9", "1:1"].includes(ratioConverterHandoff.targetAr)) {
+      setArTarget(ratioConverterHandoff.targetAr);
+    }
+    setArRes(null);
+  }, [ratioConverterHandoff]);
 
   // AI Voice (TTS) -> /projects/ai_voice/
   const [ttsText, setTtsText] = useState("");
@@ -49,21 +68,60 @@ export const ToolsPage: React.FC = () => {
 
   const runRatio = async () => {
     const f = arFileRef.current?.files?.[0];
-    if (!f) return showToast("Choose an MP4 video first.", "warning");
+    if (!f && !(ratioConverterHandoff?.sourceUrl || ratioConverterHandoff?.sourceSlug)) {
+      return showToast("Choose an MP4 video first.", "warning");
+    }
     setArBusy(true);
     try {
-      const fd = new FormData();
-      fd.append("file", f);
-      fd.append("target_ar", arTarget);
-      fd.append("fit_mode", arFit);
-      const res = await apiUpload<any>("/api/tools/convert", fd);
+      let res: any;
+      if (f) {
+        const fd = new FormData();
+        fd.append("file", f);
+        fd.append("target_ar", arTarget);
+        fd.append("fit_mode", arFit);
+        res = await apiUpload<any>("/api/tools/convert", fd);
+      } else if (ratioConverterHandoff) {
+        res = await apiPost<any>("/api/tools/convert-source", {
+          source_url: ratioConverterHandoff.sourceUrl || "",
+          source_slug: ratioConverterHandoff.sourceSlug || "",
+          title: ratioConverterHandoff.title || "",
+          target_ar: arTarget,
+          fit_mode: arFit,
+        });
+      }
       setArRes(res);
       log(res.message);
+      showToast(res.message, "success");
     } catch (e: any) {
       showToast(e?.message || "Ratio conversion failed", "error");
     } finally {
       setArBusy(false);
     }
+  };
+
+  const regenerateInTargetRatio = () => {
+    if (!ratioConverterHandoff) return;
+    const target = ["9:16", "16:9"].includes(arTarget) ? arTarget : "9:16";
+    const eng = ratioConverterHandoff.engine || "hyperframes";
+    if (eng === "explainroo") {
+      setSimpleHandoff({
+        topic: ratioConverterHandoff.topic || ratioConverterHandoff.title,
+        engine: "explainroo",
+        aspectRatio: target,
+        voice: ratioConverterHandoff.voice,
+      });
+      showView("simple");
+      showToast(`Loaded "${ratioConverterHandoff.title}" into Instant Video (${target}).`, "success");
+      return;
+    }
+    setSelectedEngine(eng);
+    setSelectedAspect(target);
+    if (ratioConverterHandoff.voice) setSelectedVoice(ratioConverterHandoff.voice);
+    if (ratioConverterHandoff.topic || ratioConverterHandoff.title) {
+      setTopicDraft(ratioConverterHandoff.topic || ratioConverterHandoff.title);
+    }
+    showView("3", "create");
+    showToast(`Configured Studio Pro to generate "${ratioConverterHandoff.title}" in ${target}.`, "success");
   };
 
   const runTts = async () => {
@@ -153,21 +211,58 @@ export const ToolsPage: React.FC = () => {
         </div>
 
         {/* 2. Ratio Converter */}
-        <div className="glass-card p-4 flex flex-col space-y-3">
-          <div>
-            <div className="text-xs font-bold text-fuchsia-300 uppercase tracking-wider">2. Ratio Converter</div>
-            <div className="text-[11px] text-zinc-400">
-              Reframe MP4 cleanly (outputs to <span className="mono">/projects/ratio_converter/</span>)
+        <div
+          id="ratioConverterCard"
+          className={`glass-card p-4 flex flex-col space-y-3 ${
+            ratioConverterHandoff ? "ring-2 ring-blue-500 border-blue-500" : ""
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-xs font-bold text-fuchsia-300 uppercase tracking-wider">2. Ratio Converter</div>
+              <div className="text-[11px] text-zinc-400">
+                Reframe MP4 cleanly (outputs to <span className="mono">/projects/ratio_converter/</span>)
+              </div>
             </div>
+            {ratioConverterHandoff && (
+              <button
+                type="button"
+                onClick={() => setRatioConverterHandoff(null)}
+                className="text-[10px] px-2 py-0.5 rounded border border-white/10 text-zinc-400 hover:text-white"
+              >
+                Clear Source
+              </button>
+            )}
           </div>
+          {ratioConverterHandoff && (
+            <div
+              data-testid="ratioConverterHandoffBanner"
+              className="rounded-lg border border-blue-200 dark:border-blue-500/35 bg-blue-50 dark:bg-blue-950/30 p-2.5 space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-bold text-blue-900 dark:text-blue-200 truncate">
+                  Source: {ratioConverterHandoff.title}
+                </span>
+                <span className="mono font-bold text-blue-700 dark:text-blue-300 shrink-0">
+                  {ratioConverterHandoff.currentAr} → {arTarget}
+                </span>
+              </div>
+              <div className="text-[10px] text-slate-600 dark:text-slate-300">
+                Convert existing MP4 cleanly via FFmpeg, or generate a native {arTarget} version from this template.
+              </div>
+            </div>
+          )}
           <div>
-            <label className="block text-[11px] text-zinc-400 mb-1">Source MP4</label>
+            <label className="block text-[11px] text-zinc-400 mb-1">
+              {ratioConverterHandoff ? "Optional Custom MP4 Override" : "Source MP4"}
+            </label>
             <input ref={arFileRef} type="file" accept="video/mp4" className="w-full text-[11px] text-zinc-300" />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="block text-[11px] text-zinc-400 mb-1">Target Ratio</label>
               <select
+                id="ratioConverterTargetSelect"
                 value={arTarget}
                 onChange={(e) => setArTarget(e.target.value)}
                 className="w-full px-2.5 py-2 rounded-lg bg-[#09090b] border border-white/10"
@@ -191,13 +286,24 @@ export const ToolsPage: React.FC = () => {
             </div>
           </div>
           <button
+            id="btnConvertRatio"
             type="button"
             disabled={arBusy}
             onClick={() => void runRatio()}
             className="w-full py-2 rounded-lg bg-fuchsia-400 text-zinc-950 font-semibold hover:bg-fuchsia-300"
           >
-            {arBusy ? "Converting..." : "Convert Aspect Ratio"}
+            {arBusy ? "Converting..." : `Convert to ${arTarget}`}
           </button>
+          {ratioConverterHandoff && (
+            <button
+              id="btnRegenerateTargetRatio"
+              type="button"
+              onClick={regenerateInTargetRatio}
+              className="w-full py-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-slate-800 text-slate-800 dark:text-white font-semibold hover:bg-slate-100 dark:hover:bg-slate-700"
+            >
+              Generate Fresh Native {arTarget} Video →
+            </button>
+          )}
           {arRes && (
             <div className="space-y-2">
               <div className="text-emerald-300 font-semibold">✓ {arRes.message}</div>
