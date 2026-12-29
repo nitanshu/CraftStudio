@@ -652,7 +652,11 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
     from packaging_and_publish.social_oauth import get_formatted_social_status
     social_stats = get_formatted_social_status(tok)
     yt_info = social_stats.get("youtube") or {}
-    yt_recent = yt_info.get("recent_videos") or []
+    yt_recent = sorted(
+        yt_info.get("recent_videos") or [],
+        key=lambda rv: rv.get("published_at_full") or rv.get("published_at") or "",
+        reverse=True,
+    )
     yt_by_id = {rv.get("id"): rv for rv in yt_recent if rv.get("id")}
     yt_connected = bool(yt_info.get("connected") and yt_by_id)
 
@@ -668,7 +672,7 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
             vid = rv.get("id") or ""
             st_match = state_by_yt_id.get(vid)
             live_states.append(st_match or {
-                "slug": f"yt_{vid}",
+                "slug": f"yt_{vid.lower()}",
                 "title": rv.get("title") or "YouTube Upload",
                 "status": "live",
                 "last_module": "youtube_oauth",
@@ -676,8 +680,14 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
                 "video_url": "",
                 "youtube_url": rv.get("url") or "",
                 "meta": {"views": rv.get("views")},
-                "updated_at": rv.get("published_at") or "",
+                "updated_at": rv.get("published_at_full") or rv.get("published_at") or "",
             })
+        # If user manually pinned another Live state more recently, keep it at top only if not superseded by recent youtube_sync
+        latest_rv_id = (yt_recent[0].get("id") or "") if yt_recent else ""
+        for s in raw_live_states:
+            vid = _extract_youtube_vid_id(s.get("youtube_url") or "")
+            if vid == latest_rv_id and s.get("last_action") == "youtube_sync":
+                break
     else:
         live_states = raw_live_states
     working_states = [s for s in states if s["status"] in ("working_on", "qa_fixed")]
@@ -709,7 +719,11 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
         if not v_url:
             continue
         if v_url.startswith("/projects/"):
-            disk_path = os.path.join(BASE_DIR, v_url.lstrip("/"))
+            disk_path = os.path.join(PROJECTS_DIR, v_url[len("/projects/"):])
+            if not os.path.exists(disk_path):
+                continue
+        elif v_url.startswith("/simple-videos/"):
+            disk_path = os.path.join(SIMPLE_VIDEOS_DIR, v_url[len("/simple-videos/"):])
             if not os.path.exists(disk_path):
                 continue
         working_vid = {

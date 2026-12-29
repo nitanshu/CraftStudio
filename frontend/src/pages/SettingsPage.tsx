@@ -3,10 +3,12 @@ import { apiGet, apiPost } from "../api/client";
 import { useStudio } from "../context/StudioContext";
 
 export const SettingsPage: React.FC = () => {
-  const { token, switchWorkspaceToken, showToast, refreshTick } = useStudio();
+  const { token, switchWorkspaceToken, showToast, refreshTick, loadDashboard, loadTemplates } = useStudio();
 
   const [tokenInput, setTokenInput] = useState(token);
   const [settingsData, setSettingsData] = useState<any>({});
+  const [socialStatus, setSocialStatus] = useState<any>({});
+  const [syncingSocial, setSyncingSocial] = useState(false);
   const [healthChecks, setHealthChecks] = useState<any[]>([]);
   const [healthBadge, setHealthBadge] = useState("— / — Ready");
 
@@ -47,9 +49,41 @@ export const SettingsPage: React.FC = () => {
     } catch {}
   };
 
+  const loadSocialStatus = async () => {
+    try {
+      const st = await apiGet<any>("/api/social/status");
+      setSocialStatus(st || {});
+    } catch {}
+  };
+
+  const handleSyncYoutube = async () => {
+    setSyncingSocial(true);
+    try {
+      const res = await apiPost<any>("/api/social/refresh", {});
+      setSocialStatus(res || {});
+      await Promise.all([loadDashboard(), loadTemplates()]);
+      const latest = res?.latest_video?.title || res?.youtube?.recent_videos?.[0]?.title || "";
+      showToast(latest ? `YouTube synced! Latest video: "${latest}".` : "YouTube channel synced.", "success");
+    } catch (e: any) {
+      showToast(e?.message || "YouTube sync failed", "error");
+    } finally {
+      setSyncingSocial(false);
+    }
+  };
+
+  const handleConnectYoutube = async () => {
+    try {
+      const res = await apiGet<any>("/api/social/youtube/auth");
+      if (res?.auth_url) window.open(res.auth_url, "_blank", "noopener,noreferrer");
+    } catch (e: any) {
+      showToast(e?.message || "Add YouTube OAuth credentials first", "warning");
+    }
+  };
+
   useEffect(() => {
     setTokenInput(token);
     void loadSettings();
+    void loadSocialStatus();
     void runHealthCheck();
   }, [token, refreshTick]);
 
@@ -166,6 +200,65 @@ export const SettingsPage: React.FC = () => {
             </div>
           ))}
         </div>
+      </div>
+
+      {/* Connected YouTube & Social Channels */}
+      <div id="settingsSocialCard" className="glass-card p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-white/10">
+          <div>
+            <div className="text-sm font-extrabold text-white uppercase tracking-wider">YouTube Channel Sync</div>
+            <p className="text-zinc-400 mt-0.5">
+              Sync live channel analytics and fetch your latest uploaded video into the Home Latest Live section.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {socialStatus?.youtube?.connected ? (
+              <button
+                id="btnSettingsSyncYt"
+                type="button"
+                disabled={syncingSocial}
+                onClick={() => void handleSyncYoutube()}
+                className="px-4 py-2 rounded-lg bg-teal-400 text-zinc-950 font-bold text-xs hover:bg-teal-300"
+              >
+                {syncingSocial ? "Syncing..." : "↻ Sync YouTube Now"}
+              </button>
+            ) : (
+              <button
+                id="btnSettingsConnectYt"
+                type="button"
+                onClick={() => void handleConnectYoutube()}
+                className="px-4 py-2 rounded-lg bg-rose-500/20 border border-rose-400/45 text-rose-200 font-bold text-xs hover:bg-rose-500/30"
+              >
+                Connect YouTube Channel
+              </button>
+            )}
+          </div>
+        </div>
+        {socialStatus?.youtube?.connected ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs glass-card-inner p-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src={socialStatus.youtube.avatar_url || "/static/distributed_craft_logo.png"}
+                alt="Channel"
+                className="w-8 h-8 rounded-full border border-white/10 shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="font-bold text-white truncate">{socialStatus.youtube.account_name || "YouTube Channel"}</div>
+                <div className="text-[11px] text-zinc-400">
+                  {Number(socialStatus.youtube.subscribers || 0).toLocaleString()} subscribers •{" "}
+                  {Number(socialStatus.youtube.total_videos || 0).toLocaleString()} videos
+                </div>
+              </div>
+            </div>
+            {socialStatus.youtube.recent_videos?.[0] && (
+              <div className="text-[11px] text-teal-300 font-semibold truncate max-w-md">
+                Latest Upload: {socialStatus.youtube.recent_videos[0].title}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="text-xs text-zinc-400">Save YouTube OAuth Client ID &amp; Secret below, then click Connect YouTube Channel.</div>
+        )}
       </div>
 
       {/* API Keys & OAuth */}

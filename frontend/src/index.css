@@ -75,10 +75,12 @@
   color: #1d4ed8;
 }
 
-.subtab-active {
-  background: #2563eb;
-  color: #ffffff;
-  border-color: #1d4ed8;
+.subtab-active,
+html:not(.dark) button.subtab-active,
+html:not(.dark) .subtab-active {
+  background: #2563eb !important;
+  color: #ffffff !important;
+  border-color: #1d4ed8 !important;
 }
 
 .studio-grid-bg {
@@ -138,14 +140,22 @@ html:not(.dark) [class*="text-[11px]"] {
 }
 
 /* Light surfaces replacing dark obsidian backgrounds inside inner pages & modals */
-html:not(.dark) :is([class*="bg-[#05070b]"], [class*="bg-[#07080c]"], [class*="bg-[#07090e]"], [class*="bg-[#08090d]"], [class*="bg-[#080a0f]"], [class*="bg-[#09090b]"], [class*="bg-[#090b10]"], [class*="bg-[#0b0c10]"], [class*="bg-[#0b0d13]"], [class*="bg-[#0e0f14]"]):not(:has(> video)):not(video) {
+html:not(.dark) :is([class*="bg-[#05070b]"], [class*="bg-[#07080c]"], [class*="bg-[#07090e]"], [class*="bg-[#08090d]"], [class*="bg-[#080a0f]"], [class*="bg-[#09090b]"], [class*="bg-[#090b10]"], [class*="bg-[#0b0c10]"], [class*="bg-[#0b0d12]"], [class*="bg-[#0b0d13]"], [class*="bg-[#0e0f14]"]):not(:has(> video)):not(video) {
   background-color: #f8fafc !important;
   color: #0f172a;
 }
 
-html:not(.dark) :is([class*="bg-[#0a0c11]"], [class*="bg-[#0a0c12]"], [class*="bg-[#0c0e14]"], [class*="bg-[#0c121b]"], [class*="bg-[#0d0d11]"], [class*="bg-[#0d1017]"], [class*="bg-[#0d1118]"], [class*="bg-[#0f0f0f]"], [class*="bg-[#111114]"], [class*="bg-[#13141a]"], .bg-zinc-900):not(:has(> video)) {
+html:not(.dark) :is([class*="bg-[#0a0c11]"], [class*="bg-[#0a0c12]"], [class*="bg-[#0c0e14]"], [class*="bg-[#0c121b]"], [class*="bg-[#0d0d11]"], [class*="bg-[#0d1017]"], [class*="bg-[#0d1118]"], [class*="bg-[#0f0f0f]"], [class*="bg-[#111114]"], [class*="bg-[#13141a]"], .bg-zinc-800, .bg-zinc-900, .bg-zinc-950, [class*="bg-zinc-900"]):not(:has(> video)):not(video) {
   background-color: #ffffff !important;
   color: #0f172a;
+}
+
+html:not(.dark) select:not([class*="bg-transparent"]),
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([class*="bg-transparent"]),
+html:not(.dark) textarea:not([class*="bg-transparent"]) {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
 }
 
 html:not(.dark) :is([class*="bg-white/["], .bg-white\/5, .bg-white\/10, [class*="bg-black/"]:not(.fixed)) {
@@ -165,7 +175,8 @@ html:not(.dark) [class*="border-white/"] {
   border-color: #e2e8f0 !important;
 }
 
-html:not(.dark) [class*="border-teal-"] {
+html:not(.dark) [class*="border-teal-"],
+html:not(.dark) [class*="border-[#66fcf1]"] {
   border-color: #93c5fd !important;
 }
 
@@ -195,21 +206,21 @@ html:not(.dark) :is(.text-zinc-500, .text-zinc-600) {
 }
 
 /* Map dark-mode neon teal & cyan accents -> Cobalt Blue (#2563EB / #1D4ED8) in Light Mode */
-html:not(.dark) :is(.text-teal-200, .text-teal-300, .text-teal-400) {
+html:not(.dark) :is(.text-teal-200, .text-teal-300, .text-teal-400, [class*="text-[#66fcf1]"]) {
   color: #1d4ed8 !important;
 }
 
-html:not(.dark) :is(.bg-teal-400, .bg-teal-500, [class*="bg-[#66fcf1]"]) {
+html:not(.dark) :is(.bg-teal-400, .bg-teal-500, .bg-\[\#66fcf1\]) {
   background-color: #2563eb !important;
   color: #ffffff !important;
   box-shadow: 0 1px 3px rgba(37, 99, 235, 0.25) !important;
 }
 
-html:not(.dark) :is(.bg-teal-400, .bg-teal-500, [class*="bg-[#66fcf1]"]):hover {
+html:not(.dark) :is(.bg-teal-400, .bg-teal-500, .bg-\[\#66fcf1\]):hover {
   background-color: #1d4ed8 !important;
 }
 
-html:not(.dark) :is(.bg-teal-500\/10, .bg-teal-500\/15, .bg-teal-500\/20, .bg-teal-950\/35) {
+html:not(.dark) :is(.bg-teal-500\/10, .bg-teal-500\/15, .bg-teal-500\/20, .bg-teal-950\/35, [class*="bg-[#66fcf1]/"]) {
   background-color: #eff6ff !important;
 }
 
@@ -243,7 +254,7 @@ html:not(.dark) :is(.bg-rose-500\/10, .bg-rose-500\/15, .bg-rose-500\/20) {
   background-color: #fff1f2 !important;
 }
 
-html:not(.dark) :is(.text-sky-200, .text-sky-300) {
+html:not(.dark) :is(.text-sky-200, .text-sky-300, .text-sky-400) {
   color: #0369a1 !important;
 }
 html:not(.dark) .bg-sky-400 {
@@ -271,7 +282,7 @@ html:not(.dark) .bg-fuchsia-400 {
   color: #ffffff !important;
 }
 
-html:not(.dark) :is(.bg-teal-400, .bg-teal-500, .bg-emerald-400, .bg-amber-400, .bg-amber-400\/90, .bg-sky-400, .bg-fuchsia-400, [class*="bg-[#66fcf1]"], [class*="bg-gradient-to-r"]):not([class*="/1"]):not([class*="/2"]):not([class*="/3"]):not(.h-full) {
+html:not(.dark) :is(.bg-teal-400, .bg-teal-500, .bg-emerald-400, .bg-amber-400, .bg-amber-400\/90, .bg-sky-400, .bg-fuchsia-400, [class*="bg-[#66fcf1]"], [class*="bg-gradient-to-r"], .subtab-active):not([class*="/1"]):not([class*="/2"]):not([class*="/3"]):not(.h-full) {
   color: #ffffff !important;
 }
 

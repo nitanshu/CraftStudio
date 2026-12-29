@@ -143,7 +143,7 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
           <span className="px-2.5 py-0.5 rounded-full border border-blue-200 bg-blue-50 text-blue-700 dark:border-amber-400/40 dark:bg-amber-500/15 dark:text-amber-200 text-xs font-bold uppercase">
             Manual Step-by-Step
           </span>
-          <span className="text-slate-400 dark:text-zinc-600">•</span>
+          <span className="text-slate-500 dark:text-zinc-400">•</span>
           <select
             value={plan?.slug || ""}
             onChange={(e) => {

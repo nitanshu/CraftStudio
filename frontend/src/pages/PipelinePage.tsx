@@ -94,12 +94,12 @@ export const PipelinePage: React.FC = () => {
   return (
     <div id="view-jobs" className="view space-y-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="text-sm font-bold text-white tracking-tight">Autopilot Runs</div>
-          <span className="px-2.5 py-0.5 rounded-full bg-[#66fcf1]/15 border border-[#66fcf1]/40 text-[#66fcf1] text-[10px] font-bold uppercase tracking-wider">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0 flex-1">
+          <div className="text-sm font-bold text-slate-900 dark:text-white tracking-tight shrink-0">Autopilot Runs</div>
+          <span className="px-2.5 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 dark:bg-[#66fcf1]/15 dark:border-[#66fcf1]/40 dark:text-[#66fcf1] text-xs font-bold uppercase tracking-wider shrink-0">
             AUTOPILOT · HANDS-FREE QUEUE
           </span>
-          <span className="hidden lg:inline text-zinc-400">
+          <span className="hidden xl:inline text-slate-600 dark:text-zinc-400 truncate">
             Submit a topic once — Stages 01 → 08 execute automatically in background
           </span>
         </div>
@@ -344,7 +344,7 @@ export const PipelinePage: React.FC = () => {
                       <div className="text-xs font-bold uppercase tracking-wider text-rose-300">
                         Pipeline {activeJob.status} at {activeJob.failed_step || "Step"}
                       </div>
-                      <div className="text-[11px] font-mono text-rose-200/85 bg-black/50 p-2.5 rounded-lg border border-rose-500/20 max-w-lg">
+                      <div className="text-xs font-mono text-rose-800 bg-rose-50 border-rose-200 dark:text-rose-200 dark:bg-black/50 px-3 py-2.5 rounded-lg border dark:border-rose-500/20 max-w-lg">
                         {activeJob.error_message || "Stopped"}
                       </div>
                       <button

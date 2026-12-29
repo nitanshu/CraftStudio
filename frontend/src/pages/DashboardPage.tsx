@@ -42,6 +42,7 @@ export const DashboardPage: React.FC = () => {
     loadJobs,
     setSelectedJobId,
     templates,
+    loadTemplates,
     selectedTemplate,
     applyTemplate,
     activeSeriesProject,
@@ -77,6 +78,7 @@ export const DashboardPage: React.FC = () => {
   const [socialTab, setSocialTab] = useState<"youtube" | "instagram">("youtube");
   const [insightTab, setInsightTab] = useState<"chart" | "trending" | "qa" | "states" | "ytvids">("chart");
   const [playingTplId, setPlayingTplId] = useState<string | null>(null);
+  const [syncingYoutube, setSyncingYoutube] = useState(false);
 
   const analyzerFileRef = useRef<HTMLInputElement>(null);
   const qaFileRef = useRef<HTMLInputElement>(null);
@@ -257,6 +259,29 @@ export const DashboardPage: React.FC = () => {
       showToast(`Moved "${title || slug}" to ${status.replaceAll("_", " ")}.`, "success");
     } catch (e: any) {
       showToast(e?.message || "Update failed", "error");
+    }
+  };
+
+  const syncYoutubeChannel = async () => {
+    if (syncingYoutube) return;
+    setSyncingYoutube(true);
+    try {
+      const res = await apiPost<any>("/api/social/refresh", {});
+      await Promise.all([loadDashboard(), loadTemplates()]);
+      const latestTitle = res?.latest_video?.title || res?.youtube?.recent_videos?.[0]?.title || "";
+      if (!res?.youtube?.connected) {
+        showToast("Connect your YouTube channel in Settings first.", "warning");
+        showView("settings");
+      } else if (latestTitle) {
+        showToast(`YouTube synced! Latest upload: "${latestTitle}".`, "success");
+      } else {
+        showToast("YouTube channel stats synced.", "success");
+      }
+      log(`YouTube channel synced${latestTitle ? ` -> ${latestTitle}` : ""}`);
+    } catch (e: any) {
+      showToast(e?.message || "YouTube sync failed", "error");
+    } finally {
+      setSyncingYoutube(false);
     }
   };
 
@@ -531,6 +556,16 @@ export const DashboardPage: React.FC = () => {
                 + Pin
               </button>
               <button
+                id="btnSyncHeroYoutube"
+                type="button"
+                disabled={syncingYoutube}
+                onClick={() => void syncYoutubeChannel()}
+                className="text-[11px] px-2.5 py-1 rounded-md bg-blue-50 border border-blue-200 text-blue-700 hover:bg-blue-100 dark:bg-teal-500/15 dark:border-teal-400/35 dark:text-teal-200 dark:hover:bg-teal-500/25 font-semibold"
+                title="Sync YouTube & pull latest uploaded video into Latest Live"
+              >
+                {syncingYoutube ? "Syncing..." : "↻ Sync YT"}
+              </button>
+              <button
                 id="btnDashRefresh"
                 type="button"
                 onClick={() => {
@@ -769,13 +804,25 @@ export const DashboardPage: React.FC = () => {
         <div id="dashChannelPulseCard" className="lg:col-span-4 glass-card bento-card p-4 flex flex-col justify-between space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-white tracking-tight whitespace-nowrap">Channel Pulse</h3>
-            <button
-              type="button"
-              onClick={() => showView("settings")}
-              className="text-[11px] px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white"
-            >
-              {yt?.connected ? "✓ YT Connected" : "Connect YT / IG"}
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                id="btnSyncYoutube"
+                type="button"
+                disabled={syncingYoutube}
+                onClick={() => void syncYoutubeChannel()}
+                className="text-[11px] px-2.5 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white dark:bg-teal-400 dark:hover:bg-teal-300 dark:text-zinc-950 font-semibold transition"
+                title="Sync latest uploads & channel metrics from YouTube"
+              >
+                {syncingYoutube ? "Syncing..." : "↻ Sync YouTube"}
+              </button>
+              <button
+                type="button"
+                onClick={() => showView("settings")}
+                className="text-[11px] px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-zinc-300 hover:text-white"
+              >
+                {yt?.connected ? "✓ YT Connected" : "Connect YT / IG"}
+              </button>
+            </div>
           </div>
 
           {(yt?.connected || ig?.connected) && (

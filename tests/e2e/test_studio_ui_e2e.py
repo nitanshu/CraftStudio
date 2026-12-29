@@ -17,6 +17,8 @@ def test_dashboard_navigation_and_live_panels(browser_page):
     assert nav_labels[:3] == ["Home", "Instant Video", "Studio Pro"], nav_labels
     assert page.locator("#dashTemplatesGrid > *").count() == 4
     assert page.locator("#dashTopics > *").count() >= 1
+    assert page.locator("#btnSyncYoutube").count() == 1
+    assert page.locator("#btnSyncHeroYoutube").count() == 1
     assert page._craft_errors == []
     assert page._craft_failed_requests == []
 
@@ -96,6 +98,155 @@ def test_templates_studio_pro_tools_and_projects_views_render_cleanly(browser_pa
     page.wait_for_selector("#view-tools")
     page.goto(f"{page._craft_base_url}/?view=settings", wait_until="networkidle")
     page.wait_for_selector("#view-settings")
+
+    assert page._craft_errors == []
+    assert page._craft_failed_requests == []
+
+
+@pytest.mark.e2e
+def test_light_and_dark_theme_all_pages_contrast_and_layout(browser_page):
+    """Audit every route, sub-tab, and modal in both Light and Dark mode for overflow, dark controls, and text contrast."""
+    page = browser_page
+    views = [
+        "dashboard", "simple", "jobs", "templates", "analyzer",
+        "tools", "projects", "mydata", "activities", "settings",
+        "1", "3", "5", "6", "7", "8", "retention", "seo", "thumbs",
+    ]
+
+    js_audit = """
+    () => {
+      const isDark = document.documentElement.classList.contains('dark');
+      function oklchToRgb(l, c, hDeg, a = 1) {
+        const h = (hDeg * Math.PI) / 180;
+        const oa = c * Math.cos(h);
+        const ob = c * Math.sin(h);
+        const l_ = l + 0.3963377774 * oa + 0.2158037573 * ob;
+        const m_ = l - 0.1055613458 * oa - 0.0638541728 * ob;
+        const s_ = l - 0.0894841775 * oa - 1.2914855480 * ob;
+        const l3 = l_ * l_ * l_;
+        const m3 = m_ * m_ * m_;
+        const s3 = s_ * s_ * s_;
+        const toSrgb = (x) => {
+          const v = x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(Math.max(0, x), 1 / 2.4) - 0.055;
+          return Math.max(0, Math.min(255, Math.round(v * 255)));
+        };
+        const r = toSrgb(+4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3);
+        const g = toSrgb(-1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3);
+        const b = toSrgb(-0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3);
+        return [r, g, b, a];
+      }
+      function toRgba(cssColor) {
+        if (!cssColor || cssColor === 'transparent' || cssColor === 'rgba(0, 0, 0, 0)') return null;
+        const om = cssColor.match(/^oklch\\(([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)(?:\\s*\\/\\s*([\\d.%]+))?\\)$/);
+        if (om) {
+          let a = 1;
+          if (om[4]) a = om[4].endsWith('%') ? parseFloat(om[4]) / 100 : parseFloat(om[4]);
+          return oklchToRgb(parseFloat(om[1]), parseFloat(om[2]), parseFloat(om[3]), a);
+        }
+        const m = cssColor.match(/^rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
+        if (m) return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+        return null;
+      }
+      function lum([r, g, b]) {
+        const f = c => {
+          c /= 255;
+          return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      }
+      function effBg(el) {
+        let cur = el;
+        while (cur && cur.nodeType === 1) {
+          const cs = getComputedStyle(cur);
+          if (cs.backgroundImage && cs.backgroundImage.includes('gradient')) {
+            const gm = cs.backgroundImage.match(/(?:oklch|rgba?)\\([^)]+\\)/);
+            const gcol = gm ? toRgba(gm[0]) : null;
+            if (gcol) return gcol;
+          }
+          const bg = toRgba(cs.backgroundColor);
+          if (bg && bg[3] > 0.75) return bg;
+          cur = cur.parentElement;
+        }
+        return isDark ? [7, 8, 12, 1] : [248, 250, 252, 1];
+      }
+
+      const issues = [];
+      const overflow = document.documentElement.scrollWidth - window.innerWidth;
+      if (overflow > 4) issues.push({ type: 'overflow', px: overflow });
+
+      const newVideoBtn = Array.from(document.querySelectorAll('header button')).find(b => b.innerText.includes('New Video'));
+      if (newVideoBtn) {
+        const nr = newVideoBtn.getBoundingClientRect();
+        if (nr.right > window.innerWidth + 1) issues.push({ type: 'header-clipped', right: nr.right, vw: window.innerWidth });
+      }
+
+      const els = document.querySelectorAll('h1,h2,h3,button,a,select,input,textarea,label,summary,th,td,span,strong,p');
+      for (const el of els) {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) < 0.2) continue;
+        if (el.closest('video') || el.tagName === 'OPTION') continue;
+        const hasDirectText = Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim().length > 0)
+          || ['SELECT', 'INPUT', 'TEXTAREA'].includes(el.tagName);
+        if (!hasDirectText) continue;
+
+        const fg = toRgba(cs.color);
+        const bg = effBg(el);
+        if (!fg || !bg) continue;
+        const l1 = Math.max(lum(fg), lum(bg));
+        const l2 = Math.min(lum(fg), lum(bg));
+        const ratio = (l1 + 0.05) / (l2 + 0.05);
+
+        if (!isDark && ['SELECT', 'INPUT', 'TEXTAREA'].includes(el.tagName) && lum(bg) < 0.15) {
+          issues.push({ type: 'dark-input-in-light', tag: el.tagName, id: el.id, bg: cs.backgroundColor });
+        }
+        if (ratio < 2.8) {
+          issues.push({
+            type: 'low-contrast',
+            ratio: Number(ratio.toFixed(2)),
+            tag: el.tagName,
+            id: el.id,
+            text: (el.innerText || el.value || '').trim().slice(0, 40),
+            fg: cs.color,
+            bg: `rgb(${bg[0]},${bg[1]},${bg[2]})`,
+          });
+        }
+      }
+      return issues;
+    }
+    """
+
+    page.goto(f"{page._craft_base_url}/?view=dashboard", wait_until="domcontentloaded")
+    page.wait_for_selector("#panelTitle")
+
+    all_issues = []
+    # Verify default theme is Light and header switcher toggles cleanly
+    assert not page.evaluate("() => document.documentElement.classList.contains('dark')")
+    for mode in ("light", "dark"):
+        page.click("#btnThemeDark" if mode == "dark" else "#btnThemeLight")
+        page.wait_for_timeout(120)
+        for v in views:
+            page.goto(f"{page._craft_base_url}/?view={v}", wait_until="domcontentloaded")
+            page.wait_for_selector("#panelTitle")
+            page.wait_for_timeout(200)
+            issues = page.evaluate(js_audit)
+            if issues:
+                all_issues.append((mode, v, issues))
+    assert not all_issues, f"UI visual issues detected: {all_issues}"
+
+    # Also verify interactive sub-tabs & modals in Light Mode
+    page.click("#btnThemeLight")
+    page.goto(f"{page._craft_base_url}/?view=7", wait_until="domcontentloaded")
+    page.wait_for_selector("#qaTabFixerBtn")
+    page.click("#qaTabFixerBtn")
+    page.wait_for_selector("#fixerCustomPrompt")
+    page.wait_for_timeout(200)
+    assert not page.evaluate(js_audit)
+
+    page.click("#btnCreateProjectHeader")
+    page.wait_for_selector("#cpNameInput")
+    assert not page.evaluate(js_audit)
 
     assert page._craft_errors == []
     assert page._craft_failed_requests == []

@@ -121,3 +121,72 @@ class TestDashboardAndAuth(unittest.TestCase):
 
         dash = client.get("/api/dashboard", headers=h).json()
         self.assertTrue({"social_stats", "chart_series", "trending_videos"}.issubset(dash.keys()))
+
+    def test_youtube_sync_fetches_latest_upload_and_promotes_to_latest_live(self):
+        from unittest.mock import patch
+        from core.db import upsert_social_connection
+
+        tok = f"yt_sync_tok_{int(time.time() * 1000)}"
+        h = {"X-User-Token": tok}
+        client.post("/api/auth/token", json={"token": tok})
+        upsert_social_connection(
+            tok,
+            "youtube",
+            account_name="Distributed Craft",
+            access_token="fake_access_token",
+            refresh_token="fake_refresh_token",
+            stats={"subscribers": 100, "views": 500, "total_videos": 5, "recent_videos": []},
+        )
+        # Seed an older working_on project so we prove Sync YouTube promotes the latest upload to Latest Live
+        client.post(
+            "/api/projects/state",
+            headers=h,
+            json={"slug": "older_working_draft", "status": "working_on", "title": "Older WIP", "video_url": "/static/templates/obsidian_glass_blueprint_demo.mp4"},
+        )
+
+        mock_stats = (
+            "Distributed Craft",
+            {
+                "views": 1200,
+                "subscribers": 250,
+                "total_videos": 7,
+                "channel_handle": "@DistributedCraft",
+                "avatar_url": "",
+                "recent_videos": [
+                    {
+                        "id": "latestVid999",
+                        "title": "Newest Uploaded Distributed Lock Architecture",
+                        "thumbnail": "",
+                        "published_at": "2026-12-29",
+                        "published_at_full": "2026-12-29T14:00:00Z",
+                        "views": 42,
+                        "likes": 10,
+                        "comments": 2,
+                        "url": "https://www.youtube.com/watch?v=latestVid999",
+                    },
+                    {
+                        "id": "olderVid111",
+                        "title": "Older Uploaded Video",
+                        "thumbnail": "",
+                        "published_at": "2026-12-20",
+                        "published_at_full": "2026-12-20T10:00:00Z",
+                        "views": 500,
+                        "likes": 30,
+                        "comments": 4,
+                        "url": "https://www.youtube.com/watch?v=olderVid111",
+                    },
+                ],
+            },
+        )
+        with patch("packaging_and_publish.social_oauth._fetch_youtube_stats", return_value=mock_stats):
+            res = client.post("/api/social/refresh", headers=h)
+        self.assertEqual(res.status_code, 200, res.text)
+        body = res.json()
+        self.assertIn("youtube", body["refreshed"])
+        self.assertEqual(body["latest_video"]["id"], "latestVid999")
+
+        dash = client.get("/api/dashboard", headers=h).json()
+        self.assertEqual(dash["spotlight"]["hero_mode"], "live")
+        self.assertEqual(dash["spotlight"]["hero"]["title"], "Newest Uploaded Distributed Lock Architecture")
+        self.assertEqual(dash["spotlight"]["hero"]["youtube_url"], "https://www.youtube.com/watch?v=latestVid999")
+        self.assertEqual(dash["live_videos"][0]["title"], "Newest Uploaded Distributed Lock Architecture")

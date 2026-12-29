@@ -237,8 +237,8 @@ export const CriticFixerPanel: React.FC = () => {
             onClick={() => setQaSubTab("critic")}
             className={`px-3.5 py-1.5 rounded-lg border text-xs font-semibold transition ${
               qaSubTab === "critic"
-                ? "subtab-active text-teal-300 border-teal-400/35"
-                : "border-transparent text-zinc-400 hover:text-white"
+                ? "subtab-active text-white dark:text-teal-300 border-blue-700 dark:border-teal-400/35"
+                : "border-transparent text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
             }`}
           >
             Critic Audit
@@ -249,8 +249,8 @@ export const CriticFixerPanel: React.FC = () => {
             onClick={() => setQaSubTab("fixer")}
             className={`px-3.5 py-1.5 rounded-lg border text-xs font-semibold transition ${
               qaSubTab === "fixer"
-                ? "subtab-active text-sky-300 border-sky-400/35"
-                : "border-transparent text-zinc-400 hover:text-white"
+                ? "subtab-active text-white dark:text-sky-300 border-blue-700 dark:border-sky-400/35"
+                : "border-transparent text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white"
             }`}
           >
             Prompt Fixer

@@ -97,11 +97,16 @@ def _fetch_youtube_stats(access_token: str) -> tuple[str, dict]:
                                 "title": vs.get("title") or "Untitled Video",
                                 "thumbnail": thumb,
                                 "published_at": (vs.get("publishedAt") or "")[:10],
+                                "published_at_full": vs.get("publishedAt") or "",
                                 "views": int(vst.get("viewCount") or 0),
                                 "likes": int(vst.get("likeCount") or 0),
                                 "comments": int(vst.get("commentCount") or 0),
                                 "url": f"https://www.youtube.com/watch?v={vid}",
                             })
+                        recent_videos.sort(
+                            key=lambda rv: rv.get("published_at_full") or rv.get("published_at") or "",
+                            reverse=True,
+                        )
         except Exception:
             pass
 
@@ -363,10 +368,13 @@ def instagram_oauth_callback(request: Request, code: str = "", state: str = ""):
 
 @router.post("/api/social/refresh")
 def refresh_social_stats(x_user_token: Optional[str] = Header(default="default")):
-    """Refresh live views/subscribers/comments from connected YouTube & Instagram OAuth tokens."""
+    """Refresh live views/subscribers/comments from connected YouTube & Instagram OAuth tokens and promote the newest YouTube upload."""
+    from core.db import upsert_project_state
+
     conns = get_social_connections(x_user_token, include_secrets=True)
     creds = _resolve_oauth_creds(x_user_token)
     refreshed = []
+    latest_video = None
 
     if "youtube" in conns and conns["youtube"].get("access_token"):
         yt = conns["youtube"]
@@ -382,19 +390,57 @@ def refresh_social_stats(x_user_token: Optional[str] = Header(default="default")
                 tok_str = new_tok
             else:
                 name, stats = yt.get("account_name", ""), yt.get("stats") or {}
-        upsert_social_connection(x_user_token, "youtube", account_name=name, access_token=tok_str, stats=stats)
+        upsert_social_connection(
+            x_user_token,
+            "youtube",
+            account_name=name,
+            access_token=tok_str,
+            refresh_token=yt.get("refresh_token", ""),
+            stats=stats,
+        )
         refreshed.append("youtube")
+        recents = sorted(
+            stats.get("recent_videos") or [],
+            key=lambda rv: rv.get("published_at_full") or rv.get("published_at") or "",
+            reverse=True,
+        )
+        if recents:
+            rv0 = recents[0]
+            latest_video = rv0
+            vid = rv0.get("id") or ""
+            if vid:
+                upsert_project_state(
+                    x_user_token,
+                    slug=f"yt_{vid.lower()}",
+                    title=rv0.get("title") or f"YouTube Upload ({vid})",
+                    status="live",
+                    last_module="youtube_oauth",
+                    last_action="youtube_sync",
+                    youtube_url=rv0.get("url") or f"https://www.youtube.com/watch?v={vid}",
+                    meta={
+                        "views": int(rv0.get("views") or 0),
+                        "published_at": rv0.get("published_at_full") or rv0.get("published_at") or "",
+                    },
+                )
+                log_activity(
+                    x_user_token,
+                    "module_social",
+                    "youtube_synced",
+                    topic_or_context=rv0.get("title") or name,
+                    slug=f"yt_{vid.lower()}",
+                    payload={"video": rv0},
+                )
 
     if "instagram" in conns and conns["instagram"].get("access_token"):
         ig = conns["instagram"]
         try:
             name, stats = _fetch_instagram_stats(ig["access_token"])
-            upsert_social_connection(x_user_token, "instagram", account_name=name, stats=stats)
+            upsert_social_connection(x_user_token, "instagram", account_name=name, access_token=ig["access_token"], stats=stats)
             refreshed.append("instagram")
         except Exception:
             pass
 
-    return {"refreshed": refreshed, **get_formatted_social_status(x_user_token)}
+    return {"refreshed": refreshed, "latest_video": latest_video, **get_formatted_social_status(x_user_token)}
 
 
 @router.post("/api/social/disconnect")
