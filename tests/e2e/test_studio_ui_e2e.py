@@ -268,3 +268,48 @@ def test_light_and_dark_theme_all_pages_contrast_and_layout(browser_page):
 
     assert page._craft_errors == []
     assert page._craft_failed_requests == []
+
+
+@pytest.mark.e2e
+def test_smart_advisor_style_picker_and_engine_filters(browser_page):
+    """Verify Smart Prompt Advisor, Style Picker Modal, and By-Engine Templates filters work without errors."""
+    page = browser_page
+    page.goto(f"{page._craft_base_url}/?view=dashboard", wait_until="domcontentloaded")
+    page.wait_for_selector("#bentoPromptInput")
+    page.click("#btnThemeLight")
+
+    # Clicking Recommend with empty topic shows crisp white toast & View in Modal opens clean Issue Modal
+    page.click('[data-testid="smartAdvisorBtn"]')
+    page.wait_for_selector('#toastStack [data-toast-type="warning"]', timeout=5000)
+    toast_bg = page.evaluate(
+        "() => getComputedStyle(document.querySelector('#toastStack [data-toast-type=\"warning\"]')).backgroundColor"
+    )
+    assert toast_bg == "rgb(255, 255, 255)", f"Expected white toast in light mode, got {toast_bg}"
+    page.click('#toastStack button:has-text("View in Modal")')
+    page.wait_for_selector("#appModal", timeout=5000)
+    modal_bg = page.evaluate(
+        "() => getComputedStyle(document.querySelector('#appModal > div')).backgroundColor"
+    )
+    assert modal_bg == "rgb(255, 255, 255)", f"Expected white modal in light mode, got {modal_bg}"
+    page.click("#appModalConfirm")
+
+    page.fill("#bentoPromptInput", "three people talking to each other about politics and then one got beaten")
+    page.click('[data-testid="smartAdvisorBtn"]')
+    page.wait_for_selector('[data-testid="smartAdvisorResults"]', timeout=8000)
+    assert "Wan 2.2 AI" in page.inner_text('[data-testid="smartAdvisorResults"]')
+
+    # Open Visual Style Picker Modal
+    page.click('button:has-text("Visual Styles")')
+    page.wait_for_selector('[data-testid="stylePickerModal"]', timeout=8000)
+    page.click('[data-testid="stylePickerModal"] button:has-text("Close")')
+
+    # Verify Templates By-Engine bar + Created by labels
+    page.goto(f"{page._craft_base_url}/?view=templates", wait_until="networkidle")
+    page.wait_for_selector("#templateEngineFilterBar")
+    page.wait_for_selector("#templatesGrid tbody tr", timeout=8000)
+    page.click('#templateEngineFilterBar button:has-text("Revideo TS")')
+    page.wait_for_timeout(150)
+    assert "Created by Revideo TS" in page.inner_text("#templatesGrid")
+
+    assert page._craft_errors == []
+    assert page._craft_failed_requests == []

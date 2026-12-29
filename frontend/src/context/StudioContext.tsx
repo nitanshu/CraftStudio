@@ -8,10 +8,12 @@ import type {
   EngineRenderItem,
   ModalConfig,
   ProjectSnapshot,
+  RecommendResponse,
   SavedProjectSummary,
   ScriptPlan,
   StudioNavOrigin,
   TemplateItem,
+  TemplateRecommendation,
   ToastMessage,
   ViewId,
   VoiceSegment,
@@ -44,6 +46,7 @@ export interface SimpleDraftPayload {
   content?: string;
   engine?: string;
   style_id?: string;
+  theme?: string;
   aspectRatio?: string;
   voice?: string;
   script_md?: string;
@@ -186,7 +189,9 @@ export interface StudioContextValue {
   selectedTemplate: TemplateItem | null;
   setSelectedTemplate: (t: TemplateItem | null) => void;
   loadTemplates: () => Promise<TemplateItem[]>;
-  applyTemplate: (templateId: string, target?: "studio" | "automate") => Promise<void>;
+  applyTemplate: (templateId: string, target?: "studio" | "automate" | "instant") => Promise<void>;
+  recommendForPrompt: (prompt: string, angle?: string, aspectRatio?: string) => Promise<RecommendResponse | null>;
+  applyRecommendedPreset: (rec: TemplateRecommendation, promptText?: string, target?: "studio" | "instant" | "automate") => void;
   savedProjects: SavedProjectSummary[];
   loadSavedProjects: () => Promise<SavedProjectSummary[]>;
   applyProjectSnapshot: (snap: ProjectSnapshot, targetView?: ViewId | null) => void;
@@ -349,10 +354,14 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const showToast = useCallback((message: string, type: ToastMessage["type"] = "info") => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev, { id, message, type }]);
+    setToasts((prev) => {
+      const deduped = prev.filter((item) => !(item.message === message && item.type === type));
+      return [...deduped, { id, message, type }];
+    });
+    const ttlMs = type === "error" || type === "warning" ? 6500 : 4500;
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4500);
+    }, ttlMs);
   }, []);
 
   const resolveAppModal = useCallback((confirmed: boolean, promptVal = "") => {
@@ -725,15 +734,17 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const applyTemplate = useCallback(
-    async (templateId: string, target: "studio" | "automate" = "studio") => {
+    async (templateId: string, target: "studio" | "automate" | "instant" = "studio") => {
       const tpl = templates.find((t) => t.id === templateId);
       if (!tpl) return;
       const detEng = detectTemplateEngine(tpl);
       const tplTopic = extractTemplateTopic(tpl);
       const techLabel = tpl.technology_label || detEng;
+      const attrs = tpl.technical_attributes;
       setSelectedTemplate({ ...tpl, engine: detEng, detected_engine: detEng });
 
       setSelectedEngine(detEng);
+      if (attrs?.style_id) setExplainer3dStyleId(attrs.style_id);
       if (["16:9", "9:16"].includes(tpl.aspect_ratio)) setSelectedAspect(tpl.aspect_ratio);
       if (tpl.story_mode) setSelectedStoryMode(tpl.story_mode);
       if (tpl.audio_mode) setAudioMode(tpl.audio_mode);
@@ -743,15 +754,17 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       if (target === "automate") {
         openCreateModal("automate");
-        log(`Applied template "${tpl.name}" (${techLabel}) to Auto-Run modal.`);
+        log(`Applied template "${tpl.name}" (${techLabel}) + all technical attributes to Auto-Run modal.`);
         return;
       }
 
-      if (detEng === "explainroo") {
+      if (target === "instant" || detEng === "explainroo") {
         setSimpleHandoff({
           topic: tplTopic,
           angle: tpl.visual_prompt_style || tpl.diagrams || "",
-          engine: "explainroo",
+          engine: detEng === "explainroo" || detEng === "hyperframes" || detEng === "explainer3d" ? detEng : "explainroo",
+          style_id: attrs?.style_id || undefined,
+          theme: tpl.theme || attrs?.theme || undefined,
           aspectRatio: tpl.aspect_ratio,
           voice: tpl.voice,
         });
@@ -766,7 +779,9 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           applyProjectSnapshot(snap, "3");
           if (tplTopic) setTopicDraft(snap.topic || tplTopic);
           setSelectedEngine(detEng);
-          showToast(`Loaded "${snap.topic || tplTopic}" script, scenes & prompts (${techLabel})!`, "success");
+          if (tpl.voice) setSelectedVoice(tpl.voice);
+          if (tpl.story_mode) setSelectedStoryMode(tpl.story_mode);
+          showToast(`Loaded "${snap.topic || tplTopic}" + all technical attributes (${techLabel})!`, "success");
           return;
         } catch {}
       }
@@ -775,6 +790,87 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       showToast(`Loaded "${tplTopic || tpl.name}" in Studio Pro (${techLabel}, ${tpl.aspect_ratio}).`, "success");
     },
     [applyProjectSnapshot, log, openCreateModal, showToast, showView, templates]
+  );
+
+  const recommendForPrompt = useCallback(
+    async (prompt: string, angle = "", aspectRatio = "16:9"): Promise<RecommendResponse | null> => {
+      try {
+        const res = await apiPost<RecommendResponse>("/api/templates/recommend", {
+          prompt,
+          angle,
+          aspect_ratio: aspectRatio,
+        });
+        return res;
+      } catch {
+        return null;
+      }
+    },
+    []
+  );
+
+  const applyRecommendedPreset = useCallback(
+    (rec: TemplateRecommendation, promptText = "", target: "studio" | "instant" | "automate" = "studio") => {
+      const attrs = rec.technical_attributes;
+      const eng = rec.engine || "hyperframes";
+      const ratio = ["16:9", "9:16"].includes(rec.aspect_ratio) ? rec.aspect_ratio : selectedAspect;
+      const finalTopic = (promptText || "").trim();
+
+      setSelectedEngine(eng);
+      if (rec.style_id) setExplainer3dStyleId(rec.style_id);
+      if (ratio) setSelectedAspect(ratio);
+      if (rec.story_mode) setSelectedStoryMode(rec.story_mode);
+      if (attrs?.audio_mode) setAudioMode(attrs.audio_mode);
+      if (rec.voice) setSelectedVoice(rec.voice);
+      if (finalTopic) setTopicDraft(finalTopic);
+
+      const matchedTpl = templates.find((t) => t.id === rec.template_id);
+      if (matchedTpl) {
+        setSelectedTemplate(matchedTpl);
+      } else {
+        setSelectedTemplate({
+          id: rec.template_id,
+          name: rec.name,
+          category: rec.kind === "explainer3d" ? "Three.js 3D" : "Recommended",
+          engine: eng,
+          detected_engine: eng,
+          technology_label: rec.engine_label,
+          created_by_label: rec.created_by_label,
+          aspect_ratio: ratio,
+          voice: rec.voice,
+          story_mode: rec.story_mode,
+          technical_attributes: attrs,
+          diagrams: attrs?.diagrams || rec.fit_summary,
+          background: attrs?.background || "",
+          dimension: attrs?.dimension || "",
+          camera_angle: attrs?.camera_angle || "",
+        });
+      }
+
+      if (target === "automate") {
+        openCreateModal("automate");
+        showToast(`Advisor selected ${rec.engine_label} (${rec.name}) for Autopilot!`, "success");
+        return;
+      }
+      if (target === "instant") {
+        const instantEng =
+          eng === "explainroo" || eng === "explainer3d" || eng === "hyperframes" ? eng : "hyperframes";
+        setSimpleHandoff({
+          topic: finalTopic,
+          angle: rec.fit_summary || "",
+          engine: instantEng,
+          style_id: rec.style_id || attrs?.style_id,
+          theme: attrs?.theme || undefined,
+          aspectRatio: ratio,
+          voice: rec.voice,
+        });
+        showView("simple");
+        showToast(`Applied ${rec.name} (${rec.engine_label}) into Instant Video!`, "success");
+        return;
+      }
+      showView("3", "create");
+      showToast(`Applied ${rec.name} (${rec.engine_label}) + specs to Studio Pro!`, "success");
+    },
+    [openCreateModal, selectedAspect, showToast, showView, templates]
   );
 
   const discardVideoProject = useCallback(
@@ -999,6 +1095,8 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setSelectedTemplate,
         loadTemplates,
         applyTemplate,
+        recommendForPrompt,
+        applyRecommendedPreset,
         savedProjects,
         loadSavedProjects,
         applyProjectSnapshot,

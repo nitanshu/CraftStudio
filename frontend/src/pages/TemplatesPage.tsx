@@ -31,6 +31,7 @@ export const TemplatesPage: React.FC = () => {
   } = useStudio();
 
   const [categoryFilter, setCategoryFilter] = useState("All");
+  const [engineFilter, setEngineFilter] = useState("all");
   const [detailId, setDetailId] = useState<string | null>(null);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [styles3d, setStyles3d] = useState<any[]>([]);
@@ -118,8 +119,17 @@ export const TemplatesPage: React.FC = () => {
   };
 
   const filtered = useMemo(
-    () => templates.filter((t) => categoryFilter === "All" || t.category === categoryFilter),
-    [templates, categoryFilter]
+    () =>
+      templates.filter((t) => {
+        if (categoryFilter !== "All" && t.category !== categoryFilter) return false;
+        const detEng = detectTemplateEngine(t);
+        if (engineFilter === "ai_chars") {
+          return ["comfyui_wan22", "fal_ai", "gemini_veo"].includes(detEng);
+        }
+        if (engineFilter !== "all" && detEng !== engineFilter) return false;
+        return true;
+      }),
+    [templates, categoryFilter, engineFilter]
   );
 
   const detailTpl = useMemo(() => templates.find((t) => t.id === detailId) || null, [templates, detailId]);
@@ -231,7 +241,10 @@ export const TemplatesPage: React.FC = () => {
               <button
                 key={c}
                 type="button"
-                onClick={() => setCategoryFilter(c)}
+                onClick={() => {
+                  setCategoryFilter(c);
+                  if (c === "Three.js 3D (133)") setEngineFilter("all");
+                }}
                 className={`px-3 py-1 rounded-lg border text-[11px] font-semibold transition ${
                   c === categoryFilter
                     ? "bg-teal-400/20 border-teal-400/50 text-teal-200"
@@ -255,6 +268,33 @@ export const TemplatesPage: React.FC = () => {
             </div>
           )}
         </div>
+
+        {categoryFilter !== "Three.js 3D (133)" && (
+          <div id="templateEngineFilterBar" className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/[0.06]">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mr-1">By Engine:</span>
+            {[
+              { id: "all", label: "All Engines" },
+              { id: "hyperframes", label: "HyperFrames 2D" },
+              { id: "explainroo", label: "Explainroo Sketch" },
+              { id: "revideo", label: "Revideo TS" },
+              { id: "inhouse_animated", label: "2.5D Isometric" },
+              { id: "ai_chars", label: "AI Action / Characters" },
+            ].map((engOpt) => (
+              <button
+                key={engOpt.id}
+                type="button"
+                onClick={() => setEngineFilter(engOpt.id)}
+                className={`px-2.5 py-0.5 rounded-full border text-[10.5px] font-semibold transition ${
+                  engineFilter === engOpt.id
+                    ? "bg-sky-500/20 border-sky-400/50 text-sky-200"
+                    : "bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white"
+                }`}
+              >
+                {engOpt.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -505,8 +545,13 @@ export const TemplatesPage: React.FC = () => {
                                 YouTube Live
                               </span>
                             )}
+                            <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-sky-200 text-[9px] font-bold">
+                              {t.created_by_label || `Created by ${engTxt}`}
+                            </span>
                           </div>
-                          <div className="text-[10px] text-zinc-400 mt-0.5">{t.category || "Template"}</div>
+                          <div className="text-[10px] text-zinc-400 mt-0.5">
+                            {t.category || "Template"} • {t.dimension || "2D/3D"} • {t.voice || "Auto Voice"}
+                          </div>
                         </td>
                         <td className="py-2 px-3 whitespace-nowrap text-[11px]">
                           <span className="text-teal-300 font-semibold">{engTxt}</span>
@@ -582,14 +627,45 @@ export const TemplatesPage: React.FC = () => {
             </div>
             <video controls preload="metadata" className="w-full max-h-52 rounded-xl bg-black border border-white/10" src={detailTpl.demo_url} />
             <p className="text-[11px] text-zinc-300 leading-relaxed">{detailTpl.description || ""}</p>
-            <div className="grid grid-cols-2 gap-2 text-[11px]">
+            <div className="grid grid-cols-2 gap-2 text-[11px]" data-testid="templateTechnicalSpecsGrid">
               <div className="glass-card-inner p-2">
                 <span className="text-zinc-500 block text-[10px] uppercase">Engine</span>
-                <strong className="text-teal-300 mono">{detailTpl.engine}</strong>
+                <strong className="text-teal-300 mono">
+                  {detailTpl.created_by_label || detailTpl.engine}
+                </strong>
               </div>
               <div className="glass-card-inner p-2">
                 <span className="text-zinc-500 block text-[10px] uppercase">Voiceover</span>
                 <strong className="text-sky-300 mono truncate block">{detailTpl.voice}</strong>
+              </div>
+              <div className="glass-card-inner p-2">
+                <span className="text-zinc-500 block text-[10px] uppercase">Resolution / FPS</span>
+                <strong className="text-zinc-200 mono">
+                  {detailTpl.technical_attributes?.resolution || (detailTpl.aspect_ratio === "9:16" ? "1080x1920" : "1920x1080")} · {detailTpl.technical_attributes?.fps || 30}fps
+                </strong>
+              </div>
+              <div className="glass-card-inner p-2">
+                <span className="text-zinc-500 block text-[10px] uppercase">Story &amp; Audio</span>
+                <strong className="text-zinc-200 truncate block">
+                  {detailTpl.story_mode || "tech"} · {detailTpl.audio_mode || "narration"}
+                </strong>
+              </div>
+              <div className="glass-card-inner p-2 col-span-2">
+                <span className="text-zinc-500 block text-[10px] uppercase">Dimension &amp; Camera</span>
+                <strong className="text-zinc-200">
+                  {detailTpl.dimension || "2D Vector"} — {detailTpl.camera_angle || "Static Wide Stage"}
+                </strong>
+              </div>
+              <div className="glass-card-inner p-2 col-span-2">
+                <span className="text-zinc-500 block text-[10px] uppercase">Diagrams &amp; Visuals</span>
+                <span className="text-zinc-300">{detailTpl.diagrams || "Structured flow diagrams"}</span>
+              </div>
+              <div className="glass-card-inner p-2 col-span-2">
+                <span className="text-zinc-500 block text-[10px] uppercase">Background &amp; Audio Profile</span>
+                <div className="text-zinc-300 truncate">{detailTpl.background}</div>
+                <div className="text-[10px] text-emerald-300 mt-0.5">
+                  {detailTpl.audio_profile || detailTpl.technical_attributes?.audio_profile} · BGM {detailTpl.technical_attributes?.bgm_db ?? -24}dB
+                </div>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -599,6 +675,13 @@ export const TemplatesPage: React.FC = () => {
                 className="flex-1 px-3 py-2 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold text-xs"
               >
                 Use in Studio Pro
+              </button>
+              <button
+                type="button"
+                onClick={() => void applyTemplate(detailTpl.id, "instant")}
+                className="px-3 py-2 rounded-lg bg-sky-400 hover:bg-sky-300 text-zinc-950 font-bold text-xs"
+              >
+                Instant Video
               </button>
               <button
                 type="button"

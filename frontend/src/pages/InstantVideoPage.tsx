@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { apiGet, apiPost, apiUpload } from "../api/client";
+import { SmartAdvisorBox } from "../components/common/SmartAdvisorBox";
+import { StylePickerModal } from "../components/common/StylePickerModal";
 import { VideoReviewStrip } from "../components/common/VideoReviewStrip";
 import { useStudio } from "../context/StudioContext";
 import type { SimpleVideoResult, SimpleVideoRun } from "../types/studio";
@@ -67,6 +69,7 @@ export const InstantVideoPage: React.FC = () => {
   const [angleSuggestions, setAngleSuggestions] = useState<Array<{ angle: string; hook?: string }>>([]);
   const [suggestBusy, setSuggestBusy] = useState(false);
   const [draftBusy, setDraftBusy] = useState(false);
+  const [stylePickerOpen, setStylePickerOpen] = useState(false);
 
   const [statusMsg, setStatusMsg] = useState("");
   const [liveRun, setLiveRun] = useState<SimpleVideoRun | null>(null);
@@ -185,6 +188,7 @@ export const InstantVideoPage: React.FC = () => {
     if (simpleHandoff.content !== undefined) setContent(simpleHandoff.content);
     if (simpleHandoff.engine) setEngine(simpleHandoff.engine);
     if (simpleHandoff.style_id) setStyleId3d(simpleHandoff.style_id);
+    if (simpleHandoff.theme) setTheme(simpleHandoff.theme);
     if (simpleHandoff.aspectRatio) setAspectRatio(simpleHandoff.aspectRatio);
     if (simpleHandoff.voice) setVoice(simpleHandoff.voice);
     if (simpleHandoff.script_md) setScriptMd(simpleHandoff.script_md);
@@ -468,6 +472,24 @@ export const InstantVideoPage: React.FC = () => {
               />
             </div>
 
+            <SmartAdvisorBox
+              prompt={topic}
+              angle={angle}
+              aspectRatio={aspectRatio}
+              compact
+              onSelectRecommendation={(rec) => {
+                const eng =
+                  rec.engine === "explainroo" || rec.engine === "explainer3d" || rec.engine === "hyperframes"
+                    ? rec.engine
+                    : "comfyui_wan22";
+                setEngine(eng);
+                if (rec.style_id) setStyleId3d(rec.style_id);
+                if (rec.technical_attributes?.theme) setTheme(rec.technical_attributes.theme);
+                if (rec.aspect_ratio) setAspectRatio(rec.aspect_ratio);
+                if (!angle.trim() && rec.fit_summary) setAngle(rec.fit_summary);
+              }}
+            />
+
             {engine === "explainer3d" && (
               <div id="simpleStyle3dWrap" className="glass-card-inner p-3.5 space-y-2.5 border border-blue-500/30">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -546,7 +568,16 @@ export const InstantVideoPage: React.FC = () => {
 
             <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
               <div>
-                <label className="block font-semibold text-zinc-300 mb-1">Render Engine</label>
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <label className="block font-semibold text-zinc-300">Render Engine</label>
+                  <button
+                    type="button"
+                    onClick={() => setStylePickerOpen(true)}
+                    className="text-[10px] font-bold text-blue-500 hover:text-blue-400 underline"
+                  >
+                    Visual Gallery
+                  </button>
+                </div>
                 <select
                   id="simpleEngineSelect"
                   value={engine}
@@ -1180,6 +1211,23 @@ export const InstantVideoPage: React.FC = () => {
             )}
           </div>
         )}
+
+        <StylePickerModal
+          open={stylePickerOpen}
+          onClose={() => setStylePickerOpen(false)}
+          onPickTemplate={(tpl) => {
+            const detEng = tpl.detected_engine || tpl.engine || "hyperframes";
+            setEngine(detEng);
+            if (tpl.theme || tpl.technical_attributes?.theme) setTheme(tpl.theme || tpl.technical_attributes?.theme || "studio");
+            if (tpl.aspect_ratio) setAspectRatio(tpl.aspect_ratio);
+            if (tpl.technical_attributes?.style_id) setStyleId3d(tpl.technical_attributes.style_id);
+            if (!topic.trim() && (tpl.default_topic || tpl.name)) setTopic(tpl.default_topic || tpl.name);
+          }}
+          onPickExplainer3d={(sid) => {
+            setEngine("explainer3d");
+            setStyleId3d(sid);
+          }}
+        />
       </div>
     </div>
   );

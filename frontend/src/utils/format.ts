@@ -71,7 +71,24 @@ export function matchesMyDataTimeRange(iso: string | undefined, range: "today" |
 
 export function detectTemplateEngine(tpl?: TemplateItem | null): string {
   if (!tpl) return "hyperframes";
-  const explicit = String(tpl.detected_engine || tpl.engine || "").trim().toLowerCase();
+  if (tpl.detected_engine) return String(tpl.detected_engine).trim().toLowerCase();
+  const explicit = String(tpl.engine || "").trim().toLowerCase();
+  if (
+    [
+      "hyperframes",
+      "explainroo",
+      "explainer3d",
+      "revideo",
+      "inhouse_animated",
+      "comfyui_wan22",
+      "fal_ai",
+      "gemini_veo",
+      "pixabay",
+      "stock_bay",
+    ].includes(explicit)
+  ) {
+    return explicit;
+  }
   const blob = [
     explicit,
     tpl.technology_label,

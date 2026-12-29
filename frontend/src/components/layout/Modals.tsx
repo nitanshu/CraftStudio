@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { apiPost } from "../../api/client";
 import { useStudio } from "../../context/StudioContext";
 
@@ -31,6 +31,7 @@ export const Modals: React.FC = () => {
     setSelectedChannelProjectId,
     applySeriesProjectDefaults,
     showToast,
+    showAlertModal,
     log,
     agentLogOpen,
     setAgentLogOpen,
@@ -196,24 +197,74 @@ export const Modals: React.FC = () => {
   return (
     <>
       {/* Toast Stack */}
-      <div id="toastStack" className="fixed bottom-4 right-4 z-[80] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+      <div id="toastStack" className="fixed bottom-4 right-4 z-[80] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
         {toasts.map((t) => {
-          const tones = {
-            error: "border-rose-500/45 bg-rose-950/90 text-rose-100",
-            warning: "border-amber-500/45 bg-amber-950/90 text-amber-100",
-            success: "border-emerald-500/45 bg-emerald-950/90 text-emerald-100",
-            info: "border-sky-500/45 bg-zinc-900/95 text-zinc-100",
+          const meta = {
+            error: {
+              title: "Error",
+              accent: "border-l-rose-600",
+              badge: "bg-rose-600 text-white",
+              icon: <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />,
+            },
+            warning: {
+              title: "Action Needed",
+              accent: "border-l-amber-500",
+              badge: "bg-amber-600 text-white",
+              icon: <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />,
+            },
+            success: {
+              title: "Completed",
+              accent: "border-l-emerald-600",
+              badge: "bg-emerald-600 text-white",
+              icon: <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />,
+            },
+            info: {
+              title: "Notice",
+              accent: "border-l-blue-600",
+              badge: "bg-blue-600 text-white",
+              icon: <Info className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />,
+            },
           }[t.type];
           return (
             <div
               key={t.id}
-              className={`toast-enter pointer-events-auto flex items-start justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border shadow-2xl text-xs ${tones}`}
+              data-toast-type={t.type}
+              className={`toast-enter pointer-events-auto flex items-start justify-between gap-2.5 px-3.5 py-3 rounded-xl border border-slate-200 dark:border-white/15 border-l-4 ${meta.accent} bg-white dark:bg-[#13141a] text-slate-900 dark:text-slate-100 shadow-[0_12px_32px_rgba(15,23,42,0.16)] text-xs`}
             >
-              <span className="leading-snug">{t.message}</span>
+              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                {meta.icon}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wide ${meta.badge}`}>
+                      {meta.title}
+                    </span>
+                  </div>
+                  <p className="mt-1 leading-snug text-slate-800 dark:text-slate-200 font-medium break-words">
+                    {t.message}
+                  </p>
+                  {(t.type === "error" || t.type === "warning") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        dismissToast(t.id);
+                        void showAlertModal(
+                          t.message,
+                          t.type,
+                          t.type === "error" ? "What Went Wrong — Error Details" : "Action Needed to Continue"
+                        );
+                      }}
+                      className="mt-1.5 text-[10.5px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                      View in Modal →
+                    </button>
+                  )}
+                </div>
+              </div>
               <button
                 type="button"
+                aria-label="Dismiss notification"
                 onClick={() => dismissToast(t.id)}
-                className="text-zinc-400 hover:text-white shrink-0"
+                className="p-1 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/10 shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -277,28 +328,28 @@ export const Modals: React.FC = () => {
             if (e.target === e.currentTarget) resolveAppModal(false);
           }}
         >
-          <div className="toast-enter w-full max-w-md rounded-2xl bg-[#13141a] border border-white/15 shadow-2xl overflow-hidden">
-            <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-3 border-b border-white/[0.08]">
-              <h3 id="appModalTitle" className="text-sm font-semibold text-white truncate">
+          <div className="toast-enter w-full max-w-md rounded-2xl bg-white dark:bg-[#13141a] border border-slate-200 dark:border-white/15 shadow-2xl overflow-hidden">
+            <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-3 border-b border-slate-200 dark:border-white/[0.08]">
+              <h3 id="appModalTitle" className="text-sm font-bold text-slate-900 dark:text-white truncate">
                 {appModal.title}
               </h3>
               <button
                 type="button"
                 onClick={() => resolveAppModal(false)}
-                className="text-zinc-400 hover:text-white p-1 rounded-lg hover:bg-white/10 shrink-0"
+                className="text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-white/10 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="px-5 py-4 space-y-3 max-h-[65vh] overflow-y-auto">
-              <p id="appModalMsg" className="text-xs sm:text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap">
+              <p id="appModalMsg" className="text-xs sm:text-sm text-slate-700 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
                 {appModal.message}
               </p>
               {!!appModal.items?.length && (
-                <ul className="space-y-1.5 text-xs text-zinc-300 bg-[#0b0c10] border border-white/[0.08] rounded-xl p-3">
+                <ul className="space-y-1.5 text-xs text-slate-700 dark:text-zinc-300 bg-slate-50 dark:bg-[#0b0c10] border border-slate-200 dark:border-white/[0.08] rounded-xl p-3">
                   {appModal.items.map((it, idx) => (
                     <li key={idx} className="flex items-start gap-2">
-                      <span className="text-teal-400 font-bold">{idx + 1}.</span>
+                      <span className="text-blue-600 dark:text-teal-400 font-bold">{idx + 1}.</span>
                       <span>{it}</span>
                     </li>
                   ))}
@@ -306,7 +357,7 @@ export const Modals: React.FC = () => {
               )}
               {appModal.showPrompt && (
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-blue-700 dark:text-sky-300">
                     {appModal.promptLabel || "Additional Prompt (Optional)"}
                   </label>
                   <textarea
@@ -314,18 +365,18 @@ export const Modals: React.FC = () => {
                     value={promptInput}
                     onChange={(e) => setPromptInput(e.target.value)}
                     placeholder={appModal.promptPlaceholder || ""}
-                    className="w-full p-2.5 rounded-xl bg-[#09090b] border border-white/15 focus:border-sky-400/50 text-xs text-zinc-100"
+                    className="w-full p-2.5 rounded-xl bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/15 focus:border-blue-500 text-xs text-slate-900 dark:text-zinc-100"
                   />
                 </div>
               )}
             </div>
-            <div className="flex items-center justify-end gap-2 px-5 py-3.5 bg-[#0e0f14] border-t border-white/[0.08]">
+            <div className="flex items-center justify-end gap-2 px-5 py-3.5 bg-slate-50 dark:bg-[#0e0f14] border-t border-slate-200 dark:border-white/[0.08]">
               {!appModal.isAlert && (
                 <button
                   id="appModalCancel"
                   type="button"
                   onClick={() => resolveAppModal(false)}
-                  className="px-4 py-2 rounded-lg text-xs font-medium bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200"
+                  className="px-4 py-2 rounded-lg text-xs font-medium bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/10 dark:text-zinc-200"
                 >
                   {appModal.cancelText || "Cancel"}
                 </button>
@@ -336,8 +387,8 @@ export const Modals: React.FC = () => {
                 onClick={() => resolveAppModal(true, promptInput)}
                 className={`px-4 py-2 rounded-lg text-xs font-semibold ${
                   appModal.tone === "error"
-                    ? "bg-rose-500 hover:bg-rose-400 text-white"
-                    : "bg-teal-400 hover:bg-teal-300 text-zinc-950 font-bold"
+                    ? "bg-rose-600 hover:bg-rose-700 text-white"
+                    : "bg-blue-600 hover:bg-blue-700 dark:bg-teal-400 dark:hover:bg-teal-300 text-white dark:text-zinc-950 font-bold"
                 }`}
               >
                 {appModal.confirmText || "OK"}

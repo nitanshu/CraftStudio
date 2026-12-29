@@ -154,6 +154,60 @@ export interface SavedProjectSummary {
   video_9x16?: string;
 }
 
+export interface TemplateTechnicalAttributes {
+  engine: string;
+  engine_label: string;
+  created_by_label?: string;
+  style_id?: string;
+  station?: string;
+  aspect_ratio?: string;
+  fps?: number;
+  resolution?: string;
+  voice?: string;
+  dimension?: string;
+  camera_angle?: string;
+  background?: string;
+  diagrams?: string;
+  audio_profile?: string;
+  story_mode?: string;
+  audio_mode?: string;
+  theme?: string;
+  bgm_db?: number;
+  sfx_enabled?: boolean;
+  outro_cta?: string;
+  blueprint_slides?: number;
+  color_palette?: string[];
+}
+
+export interface TemplateRecommendation {
+  kind: "template" | "explainer3d";
+  template_id: string;
+  style_id?: string;
+  name: string;
+  engine: string;
+  engine_label: string;
+  created_by_label?: string;
+  aspect_ratio: string;
+  story_mode?: string;
+  voice?: string;
+  demo_url?: string;
+  card_url?: string;
+  match_score: number;
+  intent_badge: string;
+  why: string;
+  fit_summary: string;
+  technical_attributes?: TemplateTechnicalAttributes;
+}
+
+export interface RecommendResponse {
+  ok: boolean;
+  prompt: string;
+  detected_category: string;
+  guidance: string;
+  needs_ai_characters?: boolean;
+  recommendations: TemplateRecommendation[];
+}
+
 export interface TemplateItem {
   id: string;
   name: string;
@@ -161,17 +215,26 @@ export interface TemplateItem {
   engine: string;
   detected_engine?: string;
   technology_label?: string;
+  created_by_label?: string;
   aspect_ratio: string;
   voice?: string;
+  theme?: string;
   dimension?: string;
   camera_angle?: string;
   background?: string;
   diagrams?: string;
+  audio_profile?: string;
   visual_prompt_style?: string;
   story_mode?: string;
   audio_mode?: string;
   description?: string;
   demo_url?: string;
+  demo_duration?: number;
+  thumbnail_url?: string;
+  published_at?: string;
+  views?: number;
+  is_youtube_live?: boolean;
+  blueprint_slides?: number;
   source_slug?: string;
   source_label?: string;
   default_topic?: string;
@@ -179,6 +242,7 @@ export interface TemplateItem {
   youtube_url?: string;
   is_default?: boolean;
   is_builtin?: boolean;
+  technical_attributes?: TemplateTechnicalAttributes;
 }
 
 export interface ChannelProjectVideoSettings {

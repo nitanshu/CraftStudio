@@ -331,6 +331,232 @@ BUILTIN_TEMPLATES: list[dict] = [
         "blueprint_slides": 5,
         "is_builtin": True,
     },
+    {
+        "id": "ai_multi_character_drama",
+        "name": "AI Multi-Character Dialogue & Action Drama (Wan 2.2 I2V)",
+        "category": "Animated Reels",
+        "source_label": "Human Dialogue, Crowd & Physical Action • Local Wan 2.2 / Character Bible",
+        "youtube_url": "",
+        "engine": "comfyui_wan22",
+        "voice": "en-US-GuyNeural",
+        "aspect_ratio": "16:9",
+        "story_mode": "animated_reel",
+        "audio_mode": "native_audio",
+        "dimension": "Cinematic Multi-Character AI Video",
+        "camera_angle": "Over-the-Shoulder Dialogue + Handheld Action Pan",
+        "diagrams": "Locked multi-character cast sheet + beat-by-beat facial expressions, gestures & action choreography",
+        "background": "Warm Dramatic Interior / Street Dusk Contrast",
+        "audio_profile": "Dialogue + Dramatic Foley SFX + Tension Bed (-16 LUFS)",
+        "visual_prompt_style": (
+            "Consistent multi-character 16:9 cinematic drama scenes with over-the-shoulder speaker framing, "
+            "expressive emotions, physical blocking, and 5-second motion beats."
+        ),
+        "description": (
+            "Use this whenever characters talk, argue, debate politics, or fight physically. Locks consistent character "
+            "appearances across every 5s shot instead of falling back to dry text slides."
+        ),
+        "demo_url": "/static/templates/vertical_9x16_demo.mp4",
+        "default_topic": "Three friends debating local politics in a heated street-side standoff",
+        "blueprint_slides": 6,
+        "is_builtin": True,
+    },
+    {
+        "id": "fal_cinematic_action_story",
+        "name": "fal.ai Cloud Cinema: Veo 3 / Kling Action Storytelling",
+        "category": "Animated Reels",
+        "source_label": "Cloud Pro Video • High-Realism Human Motion & Crowds",
+        "youtube_url": "",
+        "engine": "fal_ai",
+        "voice": "en-US-ChristopherNeural",
+        "aspect_ratio": "16:9",
+        "story_mode": "animated_reel",
+        "audio_mode": "native_audio",
+        "dimension": "Photorealistic / Stylized 3D Cinema",
+        "camera_angle": "Dynamic Tracking Dolly + Close-Up Reactions",
+        "diagrams": "Cloud keyframe storyboard -> Veo 3 / Kling v2 physics, punches, crowds & facial acting",
+        "background": "Shallow Depth-of-Field Cinema Lighting",
+        "audio_profile": "Native Veo/Kling Audio + Character Dialogue Mix (-14 LUFS)",
+        "visual_prompt_style": (
+            "High-realism Veo 3 / Kling v2 action cinema prompts with multi-person choreography, dramatic tension, "
+            "and smooth camera tracking."
+        ),
+        "description": (
+            "Cloud-rendered character drama & fast physical action powered by fal.ai (Google Veo 3 / Kling v2 / Hailuo) "
+            "with native ambient audio and multi-person realism."
+        ),
+        "demo_url": "/static/templates/vertical_9x16_demo.mp4",
+        "default_topic": "Crowded town hall political clash turning into a dramatic confrontation",
+        "blueprint_slides": 6,
+        "is_builtin": True,
+    },
+    {
+        "id": "explainroo_paper_math",
+        "name": "Explainroo Paper Sketch: Visual Math & Story Cards",
+        "category": "Kids & Learning",
+        "source_label": "Explainroo (Rough.js) • Warm Cream Paper + MathJax",
+        "youtube_url": "",
+        "engine": "explainroo",
+        "theme": "paper",
+        "voice": "af_heart",
+        "aspect_ratio": "16:9",
+        "story_mode": "kids_learning",
+        "audio_mode": "narration",
+        "dimension": "2D Hand-Drawn Sketch on Paper",
+        "camera_angle": "Overhead Sketchbook Canvas + Progressive Draw-In",
+        "diagrams": "Rough.js sketchy arrows, counting apples/blocks, MathJax equations & word-synced strokes",
+        "background": "#FDF6EC Warm Notebook Paper + Ink Blue & Coral Accents",
+        "audio_profile": "Kokoro 82M Friendly Voice + Soft Xylophone BGM (-16 LUFS)",
+        "visual_prompt_style": (
+            "Warm paper-texture Rough.js whiteboard sketch with friendly large handwritten headings, counting props, "
+            "and step-by-step equation reveal."
+        ),
+        "description": (
+            "Fast $0 Explainroo hand-drawn paper sketchbook style — pairs Rough.js wobbly diagrams with crisp MathJax "
+            "equations and offline Kokoro voice sync."
+        ),
+        "demo_url": "/static/templates/kids_learning_demo.mp4",
+        "default_topic": "How 1 + 2 = 3 Visual Addition on Paper",
+        "blueprint_slides": 5,
+        "is_builtin": True,
+    },
+    {
+        "id": "explainroo_blueprint_flow",
+        "name": "Explainroo Blueprint Grid: Fast 60s Tech Sketch",
+        "category": "Instant Video",
+        "source_label": "Explainroo (Rough.js + Blueprint) • 1,854 Tech Icons",
+        "youtube_url": "",
+        "engine": "explainroo",
+        "theme": "blueprint",
+        "voice": "am_michael",
+        "aspect_ratio": "16:9",
+        "story_mode": "tech",
+        "audio_mode": "narration",
+        "dimension": "2D Technical Sketch Blueprint",
+        "camera_angle": "Static Wide Stage + Word-Synced Strokes",
+        "diagrams": "Hand-drawn Rough.js server boxes, Lucide/SimpleIcons nodes & animated arrows",
+        "background": "#0A192F Engineering Blueprint Grid + Electric Cyan Ink",
+        "audio_profile": "Kokoro 82M Narration + Word-Level Whisper Alignment (-15 LUFS)",
+        "visual_prompt_style": (
+            "Engineering blueprint canvas with Rough.js sketchy rectangles, glowing cyan connector lines, and crisp labels."
+        ),
+        "description": (
+            "Zero-cost 60s instant technical video rendered via Explainroo on an engineering blueprint grid with bilingual "
+            "English & Hindi support."
+        ),
+        "demo_url": "/static/templates/blueprint_editorial_demo.mp4",
+        "default_topic": "How Load Balancers Route Millions of Requests in 60s",
+        "blueprint_slides": 6,
+        "is_builtin": True,
+    },
+    {
+        "id": "explainroo_chalkboard_lecture",
+        "name": "Explainroo Chalkboard Classroom: Science & Equations",
+        "category": "Instant Video",
+        "source_label": "Explainroo (Chalk Theme) • Dark Slate + Pastel Chalk",
+        "youtube_url": "",
+        "engine": "explainroo",
+        "theme": "chalk",
+        "voice": "bf_emma",
+        "aspect_ratio": "16:9",
+        "story_mode": "tech",
+        "audio_mode": "narration",
+        "dimension": "2D Pastel Chalkboard Sketch",
+        "camera_angle": "Static Classroom Board + Step Reveal",
+        "diagrams": "Hand-drawn chalk sketches, annotated arrows, MathJax physics formulas & highlight circles",
+        "background": "#12211A Classroom Slate Chalkboard + Pastel Yellow / Mint Chalk",
+        "audio_profile": "Kokoro Classroom Voice + Subtle Room Ambience (-16 LUFS)",
+        "visual_prompt_style": (
+            "Dark slate classroom chalkboard with pastel yellow and mint hand-drawn chalk diagrams and crisp formulas."
+        ),
+        "description": (
+            "Classic Khan-style digital chalkboard explainer powered by Explainroo + MathJax + Kokoro voices at $0 cost."
+        ),
+        "demo_url": "/static/templates/obsidian_glass_blueprint_demo.mp4",
+        "default_topic": "Why Gravity Curves Spacetime in 60 Seconds",
+        "blueprint_slides": 6,
+        "is_builtin": True,
+    },
+    {
+        "id": "revideo_motion_cards",
+        "name": "Revideo Motion Cards: Kinetic SaaS & Data Slides",
+        "category": "Studio Preset",
+        "source_label": "Revideo TS (Scene2D) • Crisp Springs & Data Bars",
+        "youtube_url": "",
+        "engine": "revideo",
+        "voice": "en-US-AndrewNeural",
+        "aspect_ratio": "16:9",
+        "story_mode": "tech",
+        "audio_mode": "narration",
+        "dimension": "2D Programmatic Spring Motion (TS)",
+        "camera_angle": "Smooth Scene2D Camera Pan & Spring Zoom",
+        "diagrams": "Spring-animated KPI metric cards, sleek glass badges & choreographed transitions",
+        "background": "#0B1020 Deep Indigo Glass + Electric Blue & Violet Accents",
+        "audio_profile": "en-US-AndrewNeural + Crisp UI Pop SFX (-14 LUFS)",
+        "visual_prompt_style": (
+            "Programmatic Revideo TypeScript Scene2D cards with bouncy spring physics, metric counters, and kinetic headlines."
+        ),
+        "description": (
+            "Built with Revideo's TypeScript Scene2D canvas for ultra-clean SaaS explainers, metric stories, and kinetic typography."
+        ),
+        "demo_url": "/static/templates/analyzer_redis_100s_demo.mp4",
+        "default_topic": "How Vector Databases Search 100M Embeddings in Milliseconds",
+        "blueprint_slides": 7,
+        "is_builtin": True,
+    },
+    {
+        "id": "revideo_split_showdown",
+        "name": "Revideo Split VS Showdown: Tool vs Tool Benchmarks",
+        "category": "Studio Preset",
+        "source_label": "Revideo TS (Scene2D) • Left-vs-Right Benchmark Stage",
+        "youtube_url": "",
+        "engine": "revideo",
+        "voice": "en-US-ChristopherNeural",
+        "aspect_ratio": "16:9",
+        "story_mode": "tech",
+        "audio_mode": "narration",
+        "dimension": "2D Programmatic Split Canvas (TS)",
+        "camera_angle": "Split-Screen Dual Focus + Animated Winner Badge",
+        "diagrams": "Side-by-side feature matrix, animated bar race & latency comparison callouts",
+        "background": "#080C14 Charcoal Studio Split + Emerald vs Amber Accents",
+        "audio_profile": "en-US-ChristopherNeural + Subtle Whoosh Transitions (-15 LUFS)",
+        "visual_prompt_style": (
+            "Split-screen comparison cards rendered in Revideo TS showing clear side-by-side winners, benchmarks, and checkmarks."
+        ),
+        "description": (
+            "Purpose-built Revideo split-screen template for A-vs-B tech showdowns (Postgres vs MongoDB, REST vs gRPC, Kafka vs RabbitMQ)."
+        ),
+        "demo_url": "/static/templates/blueprint_editorial_demo.mp4",
+        "default_topic": "Kafka vs RabbitMQ: Architecture & Throughput Breakdown",
+        "blueprint_slides": 7,
+        "is_builtin": True,
+    },
+    {
+        "id": "revideo_code_timeline",
+        "name": "Revideo Code & Request Timeline: Developer Walkthrough",
+        "category": "Studio Preset",
+        "source_label": "Revideo TS (Scene2D) • Syntax Highlights & Sequence Track",
+        "youtube_url": "",
+        "engine": "revideo",
+        "voice": "en-US-AndrewNeural",
+        "aspect_ratio": "16:9",
+        "story_mode": "tech",
+        "audio_mode": "narration",
+        "dimension": "2D Code & Sequence Timeline (TS)",
+        "camera_angle": "Smooth Horizontal Timeline Glide + Line Spotlight",
+        "diagrams": "Animated code token spotlights, request sequence tracks & callout bubbles",
+        "background": "#0D1117 GitHub Dark Editor + Cyan / Purple Tokens",
+        "audio_profile": "en-US-AndrewNeural + Subtle Keystroke / UI SFX (-15 LUFS)",
+        "visual_prompt_style": (
+            "Clean code-editor panels paired with animated sequence timelines rendered frame-accurately in Revideo TypeScript."
+        ),
+        "description": (
+            "Developer-focused Revideo template ideal for algorithm walkthroughs, OAuth flows, and API sequence tutorials."
+        ),
+        "demo_url": "/static/templates/yt_isometric_25d_demo.mp4",
+        "default_topic": "OAuth 2.0 & JWT Refresh Flow Step-by-Step",
+        "blueprint_slides": 7,
+        "is_builtin": True,
+    },
 ]
 
 
@@ -500,13 +726,45 @@ def detect_template_tech(tpl: dict) -> dict:
         else:
             default_topic = str(item.get("name") or "").replace("Distributed Craft:", "").strip()
 
+    tech_label = _TECH_LABELS.get(detected_eng, detected_eng)
+    aspect_ratio = str(item.get("aspect_ratio") or plan_data.get("aspectRatio") or "16:9").strip() or "16:9"
+    resolution = "1080x1920" if aspect_ratio == "9:16" else "1920x1080"
+    voice_val = str(item.get("voice") or plan_data.get("voice") or "en-US-AndrewNeural").strip()
+    dim_val = str(item.get("dimension") or "2D Frosted Obsidian Glass").strip()
+    cam_val = str(item.get("camera_angle") or "Static Wide Stage").strip()
+    bg_val = str(item.get("background") or "#07080c Obsidian Grid").strip()
+    diag_val = str(item.get("diagrams") or "Structured vector diagrams").strip()
+    audio_prof = str(item.get("audio_profile") or f"{voice_val} • -15 LUFS").strip()
+
     item["engine"] = detected_eng
     item["detected_engine"] = detected_eng
-    item["technology_label"] = _TECH_LABELS.get(detected_eng, detected_eng)
+    item["technology_label"] = tech_label
+    item["created_by_label"] = f"Created by {tech_label}"
     item["story_mode"] = story_mode
     item["audio_mode"] = audio_mode
     item["source_slug"] = src_slug
     item["default_topic"] = default_topic
+    item["technical_attributes"] = {
+        "engine": detected_eng,
+        "engine_label": tech_label,
+        "created_by_label": item["created_by_label"],
+        "aspect_ratio": aspect_ratio,
+        "fps": 30,
+        "resolution": resolution,
+        "voice": voice_val,
+        "dimension": dim_val,
+        "camera_angle": cam_val,
+        "background": bg_val,
+        "diagrams": diag_val,
+        "audio_profile": audio_prof,
+        "story_mode": story_mode,
+        "audio_mode": audio_mode,
+        "theme": str(item.get("theme") or plan_data.get("explainroo_look") or ""),
+        "bgm_db": -24 if story_mode == "tech" else -16,
+        "sfx_enabled": True,
+        "outro_cta": "Subscribe to Distributed Craft for more deep dives",
+        "blueprint_slides": item.get("blueprint_slides") or 8,
+    }
     return item
 
 
@@ -596,6 +854,13 @@ def _match_youtube_video_specs(v: dict) -> dict:
         demo_url = "/static/templates/isometric_mesh_demo.mp4"
         dim = "2.5D Isometric Perspective"
         cam = "Dynamic Perspective Grid + Packet Trace"
+    elif vid == "KVOhC9KbOFg" or "clustered" in low or "non-clustered" in low:
+        eng = "hyperframes"
+        voice = "en-US-AndrewNeural"
+        demo_url = "/static/templates/obsidian_glass_blueprint_demo.mp4"
+        dim = "2D Frosted Obsidian Glass"
+        cam = "Static Wide Stage + Synchronized Card Reveals"
+        diagrams = "B+Tree leaf pages vs heap lookup pointers, clustered key order & disk I/O comparison"
 
     if src_slug and os.path.exists(os.path.join(PROJECTS_DIR, src_slug, "plan.json")):
         try:
@@ -655,7 +920,7 @@ def _get_live_youtube_templates(token: Optional[str], discarded: set[str]) -> li
             return []
         recent = yt.get("recent_videos") or []
         out = []
-        for v in recent[:6]:
+        for v in recent[:10]:
             item = _match_youtube_video_specs(v)
             if item["id"] in discarded or (item.get("source_slug") and item["source_slug"] in discarded):
                 continue
@@ -859,3 +1124,21 @@ def delete_templates_for_slug(slug: str) -> list[str]:
         if get_default_template_id() in removed_ids:
             set_default_template_id(DEFAULT_GO_TO_TEMPLATE_ID)
     return removed_ids
+
+
+@router.post("/api/templates/recommend")
+def recommend_templates(req: dict, x_user_token: Optional[str] = Header(default="default")):
+    """Recommend best engine & template presets for a user prompt/topic."""
+    from templates_library.advisor import RecommendTemplateReq, recommend_templates_for_prompt
+
+    parsed = RecommendTemplateReq(**req)
+    if not parsed.prompt.strip():
+        raise HTTPException(400, "prompt is required")
+    all_tpls = list_templates(x_user_token=x_user_token).get("templates", [])
+    res = recommend_templates_for_prompt(
+        prompt=parsed.prompt.strip(),
+        angle=parsed.angle.strip(),
+        aspect_ratio=parsed.aspect_ratio or "16:9",
+        all_templates=all_tpls,
+    )
+    return {"ok": True, **res}

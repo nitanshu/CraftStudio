@@ -2,6 +2,8 @@ import React, { useMemo, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { apiPost, apiUpload } from "../api/client";
 import { MomentumChart } from "../components/common/Charts";
+import { SmartAdvisorBox } from "../components/common/SmartAdvisorBox";
+import { StylePickerModal } from "../components/common/StylePickerModal";
 import { useStudio } from "../context/StudioContext";
 import type { TemplateItem } from "../types/studio";
 import { detectTemplateEngine, extractYouTubeId, fmtNum, fmtShortDate } from "../utils/format";
@@ -56,6 +58,7 @@ export const DashboardPage: React.FC = () => {
     setTopicDraft,
     setAngleDraft,
     setSelectedEngine,
+    setExplainer3dStyleId,
     setSelectedAspect,
     setQaSlug,
     setQaOriginalUrl,
@@ -79,6 +82,7 @@ export const DashboardPage: React.FC = () => {
   const [insightTab, setInsightTab] = useState<"chart" | "trending" | "qa" | "states" | "ytvids">("chart");
   const [playingTplId, setPlayingTplId] = useState<string | null>(null);
   const [syncingYoutube, setSyncingYoutube] = useState(false);
+  const [stylePickerOpen, setStylePickerOpen] = useState(false);
 
   const analyzerFileRef = useRef<HTMLInputElement>(null);
   const qaFileRef = useRef<HTMLInputElement>(null);
@@ -397,12 +401,20 @@ export const DashboardPage: React.FC = () => {
                     title="Select Render Engine"
                   >
                     <option value="hyperframes">HyperFrames 2D</option>
+                    <option value="explainer3d">Three.js 3D (133 Styles)</option>
                     <option value="explainroo">Instant Video ($0 2D Studio)</option>
                     <option value="comfyui_wan22">Wan 2.2 AI (ComfyUI + I2V)</option>
                     <option value="fal_ai">fal.ai (Veo3 / Kling / Hailuo)</option>
                     <option value="revideo">Revideo Canvas</option>
                     <option value="inhouse_animated">2.5D Isometric</option>
                   </select>
+                  <button
+                    type="button"
+                    onClick={() => setStylePickerOpen(true)}
+                    className="px-2 py-0.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[10.5px] font-bold"
+                  >
+                    Visual Styles
+                  </button>
                   <select
                     id="bentoPromptRatio"
                     value={bentoRatio}
@@ -484,6 +496,34 @@ export const DashboardPage: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            <SmartAdvisorBox
+              prompt={bentoPrompt}
+              aspectRatio={bentoRatio === "reel" ? "9:16" : "16:9"}
+              compact
+              onSelectRecommendation={(rec) => {
+                setBentoEngine(rec.engine || "hyperframes");
+                if (rec.aspect_ratio === "9:16") setBentoRatio("reel");
+                else if (rec.aspect_ratio === "16:9") setBentoRatio("youtube");
+              }}
+            />
+
+            <StylePickerModal
+              open={stylePickerOpen}
+              onClose={() => setStylePickerOpen(false)}
+              onPickTemplate={(tpl) => {
+                setBentoEngine(tpl.detected_engine || tpl.engine || "hyperframes");
+                if (tpl.aspect_ratio === "9:16") setBentoRatio("reel");
+                else setBentoRatio("youtube");
+                if (!bentoPrompt.trim() && (tpl.default_topic || tpl.name)) {
+                  setBentoPrompt(tpl.default_topic || tpl.name);
+                }
+              }}
+              onPickExplainer3d={(styleId) => {
+                setBentoEngine("explainer3d");
+                setExplainer3dStyleId(styleId);
+              }}
+            />
           </div>
 
           {/* Recent Projects (Max 2) */}

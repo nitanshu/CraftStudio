@@ -137,6 +137,64 @@ class TestVideoTemplates(unittest.TestCase):
         finally:
             shutil.rmtree(os.path.join(PROJECTS_DIR, plan["slug"]), ignore_errors=True)
 
+    def test_multi_engine_templates_and_technical_attributes(self):
+        r = client.get("/api/templates", headers={"X-User-Token": "tpl_multi_eng_tok"})
+        self.assertEqual(r.status_code, 200, r.text)
+        tpls = r.json()["templates"]
+        by_eng: dict[str, int] = {}
+        for t in tpls:
+            eng = t.get("detected_engine") or t.get("engine")
+            by_eng[eng] = by_eng.get(eng, 0) + 1
+            self.assertTrue(t.get("created_by_label", "").startswith("Created by "), t)
+            attrs = t.get("technical_attributes") or {}
+            for k in ("engine", "engine_label", "fps", "resolution", "voice", "dimension", "camera_angle", "diagrams", "background"):
+                self.assertIn(k, attrs, f"{t['id']} missing technical attribute {k}")
+
+        self.assertGreaterEqual(by_eng.get("explainroo", 0), 3)
+        self.assertGreaterEqual(by_eng.get("revideo", 0), 3)
+        self.assertGreaterEqual(by_eng.get("hyperframes", 0), 3)
+        self.assertGreaterEqual(by_eng.get("comfyui_wan22", 0), 2)
+
+    def test_smart_advisor_recommendations_and_api(self):
+        # 1. Multi-person dialogue / fight -> AI character acting + $0 satire fallback
+        r1 = client.post(
+            "/api/templates/recommend",
+            headers={"X-User-Token": "tpl_adv_tok"},
+            json={"prompt": "three people talking to each other about politics and then one got beaten"},
+        )
+        self.assertEqual(r1.status_code, 200, r1.text)
+        d1 = r1.json()
+        self.assertTrue(d1["needs_ai_characters"])
+        engines1 = [x["engine"] for x in d1["recommendations"]]
+        self.assertIn("comfyui_wan22", engines1)
+        self.assertTrue(any(x["engine"] in ("fal_ai", "explainer3d") for x in d1["recommendations"]))
+
+        # 2. Tech architecture prompt -> HyperFrames Obsidian + Explainer3D ByteByteGo + Explainroo Blueprint
+        r2 = client.post(
+            "/api/templates/recommend",
+            headers={"X-User-Token": "tpl_adv_tok"},
+            json={"prompt": "How Redis architecture and sharding work"},
+        )
+        self.assertEqual(r2.status_code, 200, r2.text)
+        d2 = r2.json()
+        self.assertFalse(d2["needs_ai_characters"])
+        engines2 = [x["engine"] for x in d2["recommendations"]]
+        self.assertIn("hyperframes", engines2)
+        self.assertIn("explainer3d", engines2)
+        self.assertIn("explainroo", engines2)
+
+        # 3. Kids math prompt -> Kids Study + Explainroo Paper Math
+        r3 = client.post(
+            "/api/templates/recommend",
+            headers={"X-User-Token": "tpl_adv_tok"},
+            json={"prompt": "How 1+2=3 addition for kids"},
+        )
+        self.assertEqual(r3.status_code, 200, r3.text)
+        d3 = r3.json()
+        tpl_ids3 = [x["template_id"] for x in d3["recommendations"]]
+        self.assertIn("kids_learning_math_abc", tpl_ids3)
+        self.assertIn("explainroo_paper_math", tpl_ids3)
+
 
 if __name__ == "__main__":
     unittest.main()

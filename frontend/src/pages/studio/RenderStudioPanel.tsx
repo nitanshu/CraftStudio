@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { apiGet, apiPost, apiUpload } from "../../api/client";
+import { StylePickerModal } from "../../components/common/StylePickerModal";
 import { VideoReviewStrip } from "../../components/common/VideoReviewStrip";
 import { useStudio } from "../../context/StudioContext";
 
@@ -54,6 +55,7 @@ export const RenderStudioPanel: React.FC = () => {
   const [exVoice, setExVoice] = useState("af_heart");
   const [exQuality, setExQuality] = useState("fast");
   const [exPace, setExPace] = useState("1.0");
+  const [stylePickerOpen, setStylePickerOpen] = useState(false);
   const [statusText, setStatusText] = useState(
     "Select a topic above, generate scenes in Step 1, then stitch into 16:9 OR 9:16 in Step 2."
   );
@@ -414,7 +416,16 @@ export const RenderStudioPanel: React.FC = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
           <div className="md:col-span-4">
-            <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">1. Scene &amp; Render Engine</label>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="block text-[10px] uppercase font-bold text-zinc-400">1. Scene &amp; Render Engine</label>
+              <button
+                type="button"
+                onClick={() => setStylePickerOpen(true)}
+                className="text-[10.5px] font-bold text-blue-500 hover:underline"
+              >
+                Visual Style Picker
+              </button>
+            </div>
             <select
               id="renderEngineSelect"
               value={selectedEngine}
@@ -735,6 +746,7 @@ export const RenderStudioPanel: React.FC = () => {
           </div>
         </div>
         <div className="text-xs text-teal-300">{statusText}</div>
+        <StylePickerModal open={stylePickerOpen} onClose={() => setStylePickerOpen(false)} />
       </div>
 
       {/* Manual Upload Panel */}

@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { apiPost, getToken } from "../../api/client";
+import { SmartAdvisorBox } from "../../components/common/SmartAdvisorBox";
+import { StylePickerModal } from "../../components/common/StylePickerModal";
 import { useStudio } from "../../context/StudioContext";
 
 export const ScriptPromptsPanel: React.FC = () => {
@@ -44,6 +46,7 @@ export const ScriptPromptsPanel: React.FC = () => {
 
   const [lastSynthesizedSig, setLastSynthesizedSig] = useState("");
   const [saveStateLabel, setSaveStateLabel] = useState("");
+  const [stylePickerOpen, setStylePickerOpen] = useState(false);
 
   const currentSig = useMemo(
     () =>
@@ -239,7 +242,16 @@ export const ScriptPromptsPanel: React.FC = () => {
           </select>
         </div>
         <div>
-          <label className="block text-[10px] uppercase font-bold text-zinc-400 mb-1">Render Engine</label>
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <label className="block text-[10px] uppercase font-bold text-zinc-400">Render Engine</label>
+            <button
+              type="button"
+              onClick={() => setStylePickerOpen(true)}
+              className="text-[10.5px] font-bold text-blue-500 hover:underline"
+            >
+              Browse Visual Styles
+            </button>
+          </div>
           <select
             id="scriptEngineSelect"
             value={selectedEngine}
@@ -247,6 +259,7 @@ export const ScriptPromptsPanel: React.FC = () => {
             className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100"
           >
             <option value="hyperframes">HyperFrames — 2D Diagrams &amp; Paper Sketch ($0 Free)</option>
+            <option value="explainer3d">Explainer3D — Three.js 3D Studio (133 Styles · $0 WebGL)</option>
             <option value="explainroo">Explainroo — Kokoro 82M + Rough.js Sketch Studio ($0 Free)</option>
             <option value="comfyui_wan22">Wan 2.2 AI Video — Local Illustrated / Cinematic ($0 GPU)</option>
             <option value="revideo">Revideo — TypeScript Scene2D ($0 Free)</option>
@@ -259,6 +272,29 @@ export const ScriptPromptsPanel: React.FC = () => {
           </select>
         </div>
       </div>
+
+      {selectedTemplate && (
+        <div
+          className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-900/70 px-3 py-2 flex flex-wrap items-center gap-2 text-[11px]"
+          data-testid="activeTemplateTechBar"
+        >
+          <span className="rounded bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">
+            {selectedTemplate.created_by_label || `Created by ${selectedTemplate.technology_label || selectedTemplate.engine}`}
+          </span>
+          <span className="font-bold text-slate-900 dark:text-white truncate max-w-xs">
+            {selectedTemplate.name}
+          </span>
+          <span className="text-slate-600 dark:text-slate-300">
+            • {selectedTemplate.technical_attributes?.resolution || selectedTemplate.aspect_ratio} ·{" "}
+            {selectedTemplate.technical_attributes?.fps || 30}fps · {selectedTemplate.voice || selectedVoice} ·{" "}
+            {selectedTemplate.dimension || "2D/3D"}
+          </span>
+        </div>
+      )}
+
+      <SmartAdvisorBox prompt={topicDraft} angle={angleDraft} aspectRatio={selectedAspect} compact />
+
+      <StylePickerModal open={stylePickerOpen} onClose={() => setStylePickerOpen(false)} />
 
       <div className="glass-card-inner p-3 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
