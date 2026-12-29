@@ -33,6 +33,16 @@ class ConvertSourceReq(BaseModel):
     fit_mode: str = "blur_bg"
 
 
+class RebuildRatioReq(BaseModel):
+    source_slug: str = ""
+    youtube_url: str = ""
+    title: str = ""
+    target_ar: str = "9:16"
+    engine: str = "hyperframes"
+    voice: str = "en-US-AndrewNeural"
+    thumbnail_url: str = ""
+
+
 def _resolve_local_source_path(source_url: str = "", source_slug: str = "") -> str:
     """Resolve a safe local MP4 path from /projects/..., /static/... or a saved project slug."""
     url = (source_url or "").strip().split("#")[0].split("?")[0]
@@ -150,3 +160,151 @@ def tools_ratio_convert_source(
             "No local MP4 file found for this video. Upload the MP4 in Ratio Converter or re-generate it in the target ratio.",
         )
     return _convert_video_file(src_path, req.title or req.source_slug or os.path.basename(src_path), req.target_ar, req.fit_mode, x_user_token)
+
+
+def _start_native_rebuild_job(
+    *,
+    topic: str,
+    target_ar: str,
+    preseeded_slug: Optional[str],
+    engine: str,
+    voice: str,
+    thumbnail_url: str,
+    x_user_token: Optional[str],
+) -> dict:
+    from pipeline.automation_runner import AutomateJobReq, start_background_job
+
+    tok = (x_user_token or "default").strip() or "default"
+    has_audio = bool(
+        preseeded_slug and os.path.isdir(os.path.join(PROJECTS_DIR, preseeded_slug, "audio"))
+        and any(f.endswith((".mp3", ".wav")) for f in os.listdir(os.path.join(PROJECTS_DIR, preseeded_slug, "audio")))
+    )
+    plat = "reel" if target_ar == "9:16" else "youtube"
+    job = start_background_job(
+        tok,
+        AutomateJobReq(
+            topic=topic,
+            angle=f"Native {target_ar} vertical Short rebuild preserving exact content & thumbnail" if target_ar == "9:16" else f"Native {target_ar} YouTube rebuild preserving exact content & thumbnail",
+            target_minutes=1 if target_ar == "9:16" else 2,
+            platform=plat,
+            renderEngine=engine or "hyperframes",
+            visual_mode=engine or "hyperframes",
+            voice=voice or "en-US-AndrewNeural",
+            preseeded_slug=preseeded_slug or None,
+            preserve_existing_audio=has_audio,
+            reference_thumbnail_url=thumbnail_url or "",
+        ),
+    )
+    log_activity(
+        x_user_token,
+        "tools.ratio_converter",
+        "rebuild_native_ratio",
+        topic_or_context=f"{topic} ({target_ar})",
+        slug=preseeded_slug or "",
+        payload={"job_id": job["id"], "target_ar": target_ar, "preseeded_slug": preseeded_slug},
+    )
+    return {
+        "ok": True,
+        "rebuild_mode": "native_short" if target_ar == "9:16" else "native_youtube",
+        "target_ar": target_ar,
+        "preseeded_slug": preseeded_slug,
+        "job": job,
+        "message": f"Queued native {target_ar} rebuild + matching thumbnail for '{topic}' (Job #{job['id']}).",
+    }
+
+
+@router.post("/api/tools/rebuild-ratio")
+def tools_rebuild_native_ratio(
+    req: RebuildRatioReq,
+    x_user_token: Optional[str] = Header(default="default"),
+):
+    """Rebuild an existing YouTube video or CraftStudio project as a genuine native 9:16 Short (or 16:9) + matching thumbnail."""
+    target_ar = "16:9" if req.target_ar == "16:9" else "9:16"
+    slug = (req.source_slug or "").strip()
+    preseeded = None
+    topic = (req.title or "").strip()
+    eng = (req.engine or "hyperframes").strip()
+    voice = (req.voice or "en-US-AndrewNeural").strip()
+
+    if slug and os.path.isfile(os.path.join(PROJECTS_DIR, slug, "plan.json")):
+        preseeded = slug
+        try:
+            import json
+            with open(os.path.join(PROJECTS_DIR, slug, "plan.json")) as f:
+                pl = json.load(f) or {}
+            topic = topic or str(pl.get("topic") or slug)
+            eng = str(pl.get("renderEngine") or eng)
+            voice = str(pl.get("voice") or voice)
+        except Exception:
+            pass
+    elif req.youtube_url and req.youtube_url.strip().startswith(("http://", "https://")):
+        # Analyze exact YouTube video (transcript + keyframes + scenes) to rebuild exact same content in 9:16
+        try:
+            from video_analyzer.analyzer import AnalyzeUrlReq, _analyze_video_url_impl
+
+            an = _analyze_video_url_impl(AnalyzeUrlReq(url=req.youtube_url.strip()), x_user_token)
+            preseeded = an.get("recreation_slug") or an.get("slug") or None
+            topic = topic or str(an.get("title") or "YouTube Short Rebuild")
+        except Exception:
+            preseeded = None
+
+    if not topic:
+        topic = slug.replace("_", " ").title() if slug else "Rebuilt YouTube Short"
+
+    return _start_native_rebuild_job(
+        topic=topic,
+        target_ar=target_ar,
+        preseeded_slug=preseeded,
+        engine=eng,
+        voice=voice,
+        thumbnail_url=req.thumbnail_url or "",
+        x_user_token=x_user_token,
+    )
+
+
+@router.post("/api/tools/rebuild-upload")
+def tools_rebuild_uploaded_ratio(
+    file: UploadFile = File(...),
+    target_ar: str = Form("9:16"),
+    engine: str = Form("hyperframes"),
+    voice: str = Form("en-US-AndrewNeural"),
+    x_user_token: Optional[str] = Header(default="default"),
+):
+    """Analyze an uploaded MP4 and rebuild its exact content natively as a 9:16 YouTube Short (or 16:9) + matching thumbnail."""
+    from core.config import slugify
+    from datetime import datetime
+    from video_analyzer.analyzer import _run_analysis
+
+    target = "16:9" if target_ar == "16:9" else "9:16"
+    base = slugify(os.path.splitext(file.filename or "video")[0]) or "upload"
+    slug = f"rebuild_{base}_{datetime.now().strftime('%H%M%S')}"
+    wdir = os.path.join(PROJECTS_DIR, slug)
+    os.makedirs(wdir, exist_ok=True)
+    vid_out = os.path.join(wdir, "source.mp4")
+
+    with open(vid_out, "wb") as f:
+        while True:
+            chunk = file.file.read(1024 * 1024)
+            if not chunk:
+                break
+            f.write(chunk)
+
+    an = _run_analysis(
+        vid_out,
+        wdir,
+        slug,
+        {"url": "Uploaded MP4", "title": os.path.splitext(file.filename or base)[0], "uploader": "Local Upload"},
+        f"Exact native {target} rebuild",
+        x_user_token,
+    )
+    preseeded = an.get("recreation_slug") or an.get("slug") or slug
+    topic = str(an.get("title") or base.replace("_", " ").title())
+    return _start_native_rebuild_job(
+        topic=topic,
+        target_ar=target,
+        preseeded_slug=preseeded,
+        engine=engine,
+        voice=voice,
+        thumbnail_url="",
+        x_user_token=x_user_token,
+    )

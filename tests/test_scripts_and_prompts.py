@@ -164,6 +164,10 @@ class TestModule3ScriptAndPrompts(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(real_pdir, "plan.json")))
             self.assertEqual(len(r_prev.json()["previews"]), 2)
         finally:
+            try:
+                client.post("/api/projects/discard", headers=h, json={"slug": real_slug})
+            except Exception:
+                pass
             shutil.rmtree(real_pdir, ignore_errors=True)
             shutil.rmtree(pdir, ignore_errors=True)
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Film, Play, Sparkles, Square } from "lucide-react";
 import { apiGet, apiPost } from "../api/client";
+import { SmartAdvisorBox } from "../components/common/SmartAdvisorBox";
 import { VideoReviewStrip } from "../components/common/VideoReviewStrip";
 import { useStudio } from "../context/StudioContext";
 import type { SimpleVideoResult, SimpleVideoRun } from "../types/studio";
@@ -19,6 +20,8 @@ interface Style3DItem {
   palette?: string[];
   bgm?: string;
   card_url?: string;
+  match_score?: number;
+  why?: string;
 }
 
 interface Station3DItem {
@@ -56,6 +59,12 @@ export const ThreeDVideosPage: React.FC = () => {
 
   const [demoBusy, setDemoBusy] = useState(false);
   const [demoUrl, setDemoUrl] = useState("");
+  const [suggestStylesBusy, setSuggestStylesBusy] = useState(false);
+  const [suggestedStyles, setSuggestedStyles] = useState<Style3DItem[]>([]);
+  const [suggestHooksBusy, setSuggestHooksBusy] = useState(false);
+  const [hookSuggestions, setHookSuggestions] = useState<
+    Array<{ label?: string; hook_angle?: string; key_points?: string; angle?: string; hook?: string }>
+  >([]);
   const [activeRunId, setActiveRunId] = useState("");
   const [liveRun, setLiveRun] = useState<SimpleVideoRun | null>(null);
   const [renderResult, setRenderResult] = useState<SimpleVideoResult | null>(null);
@@ -142,6 +151,52 @@ export const ThreeDVideosPage: React.FC = () => {
     setExplainer3dStyleId(st.id);
     setDemoUrl("");
     showToast(`Selected 3D look: ${st.title}`, "success");
+  };
+
+  const suggest3dStyles = async () => {
+    const q = topic.trim();
+    if (!q) {
+      showToast("Enter a 3D Video Topic first so we can suggest matching 3D styles.", "warning");
+      return;
+    }
+    setSuggestStylesBusy(true);
+    try {
+      const res = await apiPost<{ styles: Style3DItem[] }>("/api/explainer3d/recommend", {
+        topic: q,
+        angle: angle.trim(),
+        limit: 4,
+      });
+      const list = res.styles || [];
+      setSuggestedStyles(list);
+      if (list.length) {
+        setSelectedId(list[0].id);
+        setExplainer3dStyleId(list[0].id);
+        showToast(`Top match: "${list[0].title}" selected!`, "success");
+      }
+    } catch (e: any) {
+      showToast(e?.message || "Failed to suggest 3D styles", "error");
+    } finally {
+      setSuggestStylesBusy(false);
+    }
+  };
+
+  const suggestHooks = async () => {
+    const q = topic.trim();
+    if (!q) {
+      showToast("Enter a 3D Video Topic first to get hook & focus suggestions.", "warning");
+      return;
+    }
+    setSuggestHooksBusy(true);
+    try {
+      const res = await apiPost<{
+        suggestions: Array<{ label?: string; hook_angle?: string; key_points?: string; angle?: string; hook?: string }>;
+      }>("/api/simple-video/suggest-angle", { topic: q, content: contentNotes });
+      setHookSuggestions(res.suggestions || []);
+    } catch (e: any) {
+      showToast(e?.message || "Failed to suggest hooks", "error");
+    } finally {
+      setSuggestHooksBusy(false);
+    }
   };
 
   const previewDemo = async () => {
@@ -249,22 +304,44 @@ export const ThreeDVideosPage: React.FC = () => {
           <div className="lg:col-span-7 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                  3D Video Topic / Story
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block font-bold text-slate-700 dark:text-slate-200">
+                    3D Video Topic / Story
+                  </label>
+                  <button
+                    id="btnSuggest3dStyles"
+                    type="button"
+                    disabled={suggestStylesBusy}
+                    onClick={() => void suggest3dStyles()}
+                    className="px-2.5 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 dark:bg-sky-500/15 dark:border-sky-400/35 dark:text-sky-200 font-bold text-[10.5px]"
+                  >
+                    {suggestStylesBusy ? "Matching..." : "Suggest 3D Styles"}
+                  </button>
+                </div>
                 <input
                   id="threeDTopicInput"
                   type="text"
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                  placeholder={selectedStyle?.demo_title || "e.g. How DNS Resolver Works in 3D"}
+                  placeholder={selectedStyle?.demo_title || "e.g. How DNS Resolver Works in 3D, Atomic Habits Book"}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#09090b] text-slate-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
-                  Visual Focus / Angle (Optional)
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block font-bold text-slate-700 dark:text-slate-200">
+                    Hook Angle / Focus (Optional)
+                  </label>
+                  <button
+                    id="btnSuggest3dHooks"
+                    type="button"
+                    disabled={suggestHooksBusy}
+                    onClick={() => void suggestHooks()}
+                    className="px-2.5 py-0.5 rounded-md bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-700 dark:bg-violet-500/15 dark:border-violet-400/35 dark:text-violet-200 font-bold text-[10.5px]"
+                  >
+                    {suggestHooksBusy ? "Thinking..." : "Suggest Hook & Focus"}
+                  </button>
+                </div>
                 <input
                   id="threeDAngleInput"
                   type="text"
@@ -275,6 +352,80 @@ export const ThreeDVideosPage: React.FC = () => {
                 />
               </div>
             </div>
+
+            {hookSuggestions.length > 0 && (
+              <div id="threeDHookSuggestions" className="flex flex-wrap gap-1.5">
+                {hookSuggestions.map((h, i) => {
+                  const text = h.hook_angle || h.angle || h.hook || "";
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => {
+                        setAngle(text);
+                        if (h.key_points && !contentNotes.trim()) setContentNotes(h.key_points);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 dark:bg-violet-500/15 dark:border-violet-400/35 dark:text-violet-200 text-[11px] font-medium text-left"
+                    >
+                      {h.label ? <strong>{h.label}: </strong> : null}
+                      {text}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {suggestedStyles.length > 0 && (
+              <div
+                id="threeDSuggestedStylesPanel"
+                className="rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50/70 dark:bg-blue-950/20 p-3 space-y-2"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold text-blue-900 dark:text-blue-200">
+                    Recommended 3D Styles for &ldquo;{topic.trim()}&rdquo;
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSuggestedStyles([])}
+                    className="text-[10.5px] text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {suggestedStyles.map((st) => {
+                    const isPicked = selectedId === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => chooseStyle(st)}
+                        className={`flex items-center gap-2.5 rounded-lg border p-2 text-left transition ${
+                          isPicked
+                            ? "border-blue-600 bg-white dark:bg-slate-900 ring-1 ring-blue-500"
+                            : "border-slate-200 dark:border-white/10 bg-white/90 dark:bg-slate-900/70 hover:border-blue-400"
+                        }`}
+                      >
+                        {st.card_url && (
+                          <img src={st.card_url} alt={st.title} className="w-16 h-10 rounded object-cover shrink-0" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-bold text-slate-900 dark:text-white truncate">{st.title}</span>
+                            {st.match_score && (
+                              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+                                {st.match_score}%
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate">{st.why}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
@@ -358,6 +509,33 @@ export const ThreeDVideosPage: React.FC = () => {
               )}
             </div>
             {statusMsg && <div className="text-xs font-medium text-blue-700 dark:text-teal-300">{statusMsg}</div>}
+
+            <SmartAdvisorBox
+              prompt={topic}
+              angle={angle}
+              aspectRatio={aspectRatio}
+              compact
+              onSelectRecommendation={(rec) => {
+                if (rec.engine === "explainer3d" && rec.style_id) {
+                  const found = styles3d.find((s) => s.id === rec.style_id);
+                  if (found) chooseStyle(found);
+                  else {
+                    setSelectedId(rec.style_id);
+                    setExplainer3dStyleId(rec.style_id);
+                  }
+                  return;
+                }
+                showToast(
+                  `Applied ${rec.engine_label} recommendation (${rec.name}) — opening Studio Pro.`,
+                  "success"
+                );
+                setSelectedEngine(rec.engine || "hyperframes");
+                setSelectedAspect(rec.aspect_ratio || aspectRatio);
+                if (topic.trim()) setTopicDraft(topic.trim());
+                if (angle.trim()) setAngleDraft(angle.trim());
+                showView("3", "create");
+              }}
+            />
           </div>
 
           {/* Right Active Style Card */}

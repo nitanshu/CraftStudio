@@ -212,6 +212,7 @@ export const TemplatesPage: React.FC = () => {
       sourceUrl: tpl.demo_url || "",
       sourceSlug: tpl.source_slug || "",
       youtubeUrl: tpl.youtube_url || "",
+      thumbnailUrl: tpl.thumbnail_url || "",
       currentAr,
       targetAr,
       engine: detEng,
@@ -557,7 +558,7 @@ export const TemplatesPage: React.FC = () => {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-white/10 bg-white/[0.03] text-[10px] uppercase tracking-wider text-zinc-400">
-                    <th className="py-2 px-3 w-24">Preview</th>
+                    <th className="py-2 px-3 w-32">Preview</th>
                     <th className="py-2 px-3">Template</th>
                     <th className="py-2 px-3 whitespace-nowrap">Engine · Format</th>
                     <th className="py-2 px-3 text-right">Actions</th>
@@ -585,7 +586,7 @@ export const TemplatesPage: React.FC = () => {
                         }`}
                       >
                         <td className="py-2 px-3" onClick={(e) => e.stopPropagation()}>
-                          <div className="relative w-20 h-11 rounded overflow-hidden bg-black border border-white/15 shrink-0">
+                          <div className="relative w-28 h-16 rounded-lg overflow-hidden bg-slate-900 border border-slate-200 dark:border-white/15 shrink-0">
                             {t.thumbnail_url && playingId !== t.id ? (
                               <img
                                 src={t.thumbnail_url}

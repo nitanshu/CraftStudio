@@ -18,6 +18,7 @@ class ScriptReq(BaseModel):
     topic: str
     gap_angle: str = ""
     target_minutes: int = 2
+    target_slides: Optional[int] = None
     source_url: str = ""
     source_notes: str = ""
     template_id: Optional[str] = None

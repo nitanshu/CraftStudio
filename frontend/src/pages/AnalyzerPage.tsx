@@ -6,6 +6,8 @@ export const AnalyzerPage: React.FC = () => {
   const {
     analysisData,
     setAnalysisData,
+    analyzerHandoff,
+    setAnalyzerHandoff,
     applyProjectSnapshot,
     setSelectedJobId,
     loadJobs,
@@ -48,6 +50,19 @@ export const AnalyzerPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (!analyzerHandoff) return;
+    const { url, file, autoStart } = analyzerHandoff;
+    setAnalyzerHandoff(null);
+    if (url) {
+      setUrlInput(url);
+      if (autoStart) void analyzeUrl(url);
+    } else if (file && autoStart) {
+      void uploadMp4(file);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analyzerHandoff]);
+
+  useEffect(() => {
     if (!analysisData) return;
     const rec = analysisData.analysis?.recreate_in_craftstudio || {};
     const tel = analysisData.telemetry || {};
@@ -71,8 +86,9 @@ export const AnalyzerPage: React.FC = () => {
     setStatusMsg("⏹ Video analysis stopped by user.");
   };
 
-  const analyzeUrl = async () => {
-    if (!urlInput.trim()) return showToast("Paste a YouTube or Instagram video link first.", "warning");
+  const analyzeUrl = async (overrideUrl?: string) => {
+    const targetUrl = (overrideUrl ?? urlInput).trim();
+    if (!targetUrl) return showToast("Paste a YouTube or Instagram video link first.", "warning");
     const ctrl = new AbortController();
     const tid = `analyzer_${Date.now()}`;
     abortRef.current = ctrl;
@@ -82,7 +98,7 @@ export const AnalyzerPage: React.FC = () => {
     try {
       const data = await apiPost<any>(
         "/api/analyzer/url",
-        { url: urlInput.trim(), focus_question: focusInput.trim() },
+        { url: targetUrl, focus_question: focusInput.trim() },
         { signal: ctrl.signal, taskId: tid }
       );
       setAnalysisData(data);

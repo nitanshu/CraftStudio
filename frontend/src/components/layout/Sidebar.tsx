@@ -95,7 +95,18 @@ export const Sidebar: React.FC = () => {
                     </linearGradient>
                   </defs>
                 </svg>
-                <span className="dark:hidden font-extrabold text-base text-white tracking-tight">C</span>
+                <svg className="w-5 h-5 dark:hidden" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M12 2.5L20.5 7.3v9.4L12 21.5 3.5 16.7V7.3L12 2.5z"
+                    stroke="#ffffff"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M10 8.8l6 3.2-6 3.2V8.8z"
+                    fill="#ffffff"
+                  />
+                </svg>
               </div>
               <div className="leading-tight">
                 <h1 className="text-base font-bold tracking-tight text-slate-900 dark:text-white">CraftStudio</h1>

@@ -40,12 +40,19 @@ export interface RenderConfirmState {
   onConfirm?: () => void;
 }
 
+export interface AnalyzerHandoff {
+  url?: string;
+  file?: File | null;
+  autoStart?: boolean;
+}
+
 export interface RatioConverterHandoff {
   templateId?: string;
   title: string;
   sourceUrl?: string;
   sourceSlug?: string;
   youtubeUrl?: string;
+  thumbnailUrl?: string;
   currentAr: string;
   targetAr: string;
   engine?: string;
@@ -192,6 +199,8 @@ export interface StudioContextValue {
   setSimpleHandoff: React.Dispatch<React.SetStateAction<SimpleDraftPayload | null>>;
   ratioConverterHandoff: RatioConverterHandoff | null;
   setRatioConverterHandoff: React.Dispatch<React.SetStateAction<RatioConverterHandoff | null>>;
+  analyzerHandoff: AnalyzerHandoff | null;
+  setAnalyzerHandoff: React.Dispatch<React.SetStateAction<AnalyzerHandoff | null>>;
 
   // Workspace collections
   dashboard: DashboardResponse | null;
@@ -325,6 +334,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [analysisData, setAnalysisData] = useState<any>(null);
   const [simpleHandoff, setSimpleHandoff] = useState<SimpleDraftPayload | null>(null);
   const [ratioConverterHandoff, setRatioConverterHandoff] = useState<RatioConverterHandoff | null>(null);
+  const [analyzerHandoff, setAnalyzerHandoff] = useState<AnalyzerHandoff | null>(null);
 
   // Collections
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
@@ -617,7 +627,9 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const loadSavedProjects = useCallback(async (): Promise<SavedProjectSummary[]> => {
     try {
       const data = await apiGet<{ items?: SavedProjectSummary[] }>("/api/projects/saved");
-      const list = data.items || [];
+      const list = (data.items || []).filter(
+        (it) => !/^persistence_check_/i.test(String(it.slug || "")) && !/^Persistence Check /i.test(String(it.topic || ""))
+      );
       setSavedProjects(list);
       return list;
     } catch {
@@ -1102,6 +1114,8 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setSimpleHandoff,
         ratioConverterHandoff,
         setRatioConverterHandoff,
+        analyzerHandoff,
+        setAnalyzerHandoff,
         dashboard,
         loadDashboard,
         jobs,

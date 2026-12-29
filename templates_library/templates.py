@@ -744,6 +744,14 @@ def detect_template_tech(tpl: dict) -> dict:
     item["audio_mode"] = audio_mode
     item["source_slug"] = src_slug
     item["default_topic"] = default_topic
+
+    if not item.get("thumbnail_url"):
+        d_url = str(item.get("demo_url") or "")
+        if d_url.startswith("/static/templates/") and d_url.endswith(".mp4"):
+            stem = os.path.splitext(os.path.basename(d_url))[0]
+            poster_path = os.path.join(TEMPLATE_DEMOS_DIR, "posters", f"{stem}.jpg")
+            if os.path.isfile(poster_path):
+                item["thumbnail_url"] = f"/static/templates/posters/{stem}.jpg"
     item["technical_attributes"] = {
         "engine": detected_eng,
         "engine_label": tech_label,

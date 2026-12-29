@@ -234,6 +234,32 @@ class TestVideoTemplates(unittest.TestCase):
             if os.path.exists(out_file):
                 os.remove(out_file)
 
+    def test_flexible_slide_count_and_template_posters(self):
+        import shutil
+        from unittest.mock import patch
+        from core.config import PROJECTS_DIR, STATIC_DIR
+
+        r_tpl = client.get("/api/templates", headers={"X-User-Token": "tpl_posters_tok"})
+        self.assertEqual(r_tpl.status_code, 200)
+        for t in r_tpl.json()["templates"]:
+            thumb = t.get("thumbnail_url") or ""
+            self.assertTrue(thumb, f"{t['id']} missing preview thumbnail_url")
+            if thumb.startswith("/static/"):
+                self.assertTrue(os.path.exists(os.path.join(STATIC_DIR, thumb[len("/static/"):])), thumb)
+
+        with patch("scripts_and_prompts.script_generator.call_llm", return_value=None):
+            r10 = client.post(
+                "/api/module3/script",
+                headers={"X-User-Token": "tpl_slides_tok"},
+                json={"context": "System Design", "topic": "Load Balancing", "target_minutes": 2, "target_slides": 10},
+            )
+        self.assertEqual(r10.status_code, 200, r10.text)
+        p10 = r10.json()
+        try:
+            self.assertEqual(len(p10["scenes"]), 10)
+        finally:
+            shutil.rmtree(os.path.join(PROJECTS_DIR, p10["slug"]), ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

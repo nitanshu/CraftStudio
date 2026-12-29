@@ -40,6 +40,12 @@ class TestExplainer3DIntegration(unittest.TestCase):
         card_resp = client.get("/explainer3d-cards/system-arch-iso.webp")
         self.assertEqual(card_resp.status_code, 200)
 
+        r_rec = client.post("/api/explainer3d/recommend", json={"topic": "Atomic Habits book summary"})
+        self.assertEqual(r_rec.status_code, 200, r_rec.text)
+        rec_styles = r_rec.json()["styles"]
+        self.assertGreaterEqual(len(rec_styles), 3)
+        self.assertEqual(rec_styles[0]["id"], "mindset-minimal-ink")
+
     def test_compose_dual_aspect_readcheck_and_real_3d_clip_render(self):
         tmp = tempfile.mkdtemp(prefix="e3d_clip_test_")
         try:

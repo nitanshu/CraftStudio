@@ -237,12 +237,14 @@ export const TopHeader: React.FC = () => {
           <h2 id="panelTitle" className="text-base font-bold text-slate-900 dark:text-white truncate max-w-[160px] xl:max-w-[210px]">
             {panelTitle}
           </h2>
-          <span
-            id="activeSlugBadge"
-            className="hidden 2xl:inline-block text-xs mono px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 dark:bg-white/[0.04] dark:border-white/[0.08] dark:text-zinc-400 truncate max-w-[160px]"
-          >
-            {plan?.slug || "No active project"}
-          </span>
+          {currentView !== "dashboard" && plan?.slug && !/^persistence_check_/i.test(plan.slug) && (
+            <span
+              id="activeSlugBadge"
+              className="hidden 2xl:inline-block text-xs mono px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 dark:bg-white/[0.04] dark:border-white/[0.08] dark:text-zinc-400 truncate max-w-[160px]"
+            >
+              {plan.slug}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">

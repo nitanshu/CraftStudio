@@ -426,6 +426,24 @@ def api_render_explainer3d_demo(req: Explainer3DDemoReq):
     return {"ok": True, "style_id": sid, "aspectRatio": ar, "demo_url": f"/simple-videos/_explainer3d_demos/{fname}"}
 
 
+class Explainer3DRecommendReq(BaseModel):
+    topic: str
+    angle: str = ""
+    limit: int = 4
+
+
+@router.post("/api/explainer3d/recommend")
+def api_recommend_explainer3d_styles(req: Explainer3DRecommendReq):
+    """Recommend top matching Three.js 3D styles from the 133-style catalog for a topic."""
+    from engines.explainer3d.catalog import recommend_styles_for_topic
+
+    q = (req.topic or "").strip()
+    if not q:
+        raise HTTPException(400, "topic is required")
+    recs = recommend_styles_for_topic(q, req.angle or "", limit=req.limit or 4)
+    return {"ok": True, "topic": q, "styles": recs}
+
+
 @router.get("/api/simple-video/icons")
 def search_simple_video_icons(q: str = "", limit: int = 48):
     icons = explainroo_search_icons(q, limit=max(1, min(120, int(limit or 48))))

@@ -293,20 +293,22 @@ def test_smart_advisor_style_picker_and_engine_filters(browser_page):
     assert modal_bg == "rgb(255, 255, 255)", f"Expected white modal in light mode, got {modal_bg}"
     page.click("#appModalConfirm")
 
+    assert page.locator("#activeSlugBadge").count() == 0
+    assert page.locator("#bentoActiveTplPill").count() == 0
+    assert page.locator("#bentoPromptSlides").is_visible()
+    assert "Clone Style" not in page.inner_text("#view-dashboard")
+
     page.fill("#bentoPromptInput", "three people talking to each other about politics and then one got beaten")
     page.click('[data-testid="smartAdvisorBtn"]')
     page.wait_for_selector('[data-testid="smartAdvisorResults"]', timeout=8000)
     assert "Wan 2.2 AI" in page.inner_text('[data-testid="smartAdvisorResults"]')
 
-    # Open Visual Style Picker Modal
+    # Clicking Visual Styles navigates directly to visual Templates workspace
     page.click('button:has-text("Visual Styles")')
-    page.wait_for_selector('[data-testid="stylePickerModal"]', timeout=8000)
-    page.click('[data-testid="stylePickerModal"] button:has-text("Close")')
-
-    # Verify Templates By-Engine bar + Created by labels
-    page.goto(f"{page._craft_base_url}/?view=templates", wait_until="networkidle")
+    page.wait_for_selector("#view-templates", timeout=8000)
     page.wait_for_selector("#templateEngineFilterBar")
     page.wait_for_selector("#templatesGrid tbody tr", timeout=8000)
+    assert page.locator("#templatesGrid tbody tr img").count() >= 1
     page.click('#templateEngineFilterBar button:has-text("Revideo TS")')
     page.wait_for_timeout(150)
     assert "Created by Revideo TS" in page.inner_text("#templatesGrid")
@@ -321,6 +323,13 @@ def test_smart_advisor_style_picker_and_engine_filters(browser_page):
     page.click('[data-testid="tplActionsMenu"] button:has-text("Convert Ratio")')
     page.wait_for_selector('[data-testid="ratioConverterHandoffBanner"]', timeout=5000)
     assert page.input_value("#ratioConverterTargetSelect") == "9:16"
+    tools_text = page.inner_text("#view-tools")
+    assert "/projects/" not in tools_text
+    assert "Choose File for Captions" in tools_text
+    assert page.locator("#btnChooseCaptionFile").is_visible()
+    assert page.locator("#btnChooseConvertFile").is_visible()
+    assert page.locator("#btnRebuildNativeShort").is_visible()
+    assert page.locator("#toolsOutputsGallery").is_visible()
 
     # Verify dedicated 3D Videos tab & 133 channel styles grid
     page.click('#sidebarNav button:has-text("3D Videos")')
@@ -328,12 +337,36 @@ def test_smart_advisor_style_picker_and_engine_filters(browser_page):
     page.wait_for_selector("#threeDStylesGrid > div", timeout=8000)
     assert page.locator("#threeDStylesGrid > div").count() >= 100
     assert page.locator("#btnGenerate3DVideo").count() == 1
+    assert page.locator("#btnSuggest3dStyles").is_visible()
+    assert page.locator("#btnSuggest3dHooks").is_visible()
+    assert page.locator('#view-3dvideos [data-testid="smartAdvisorBtn"]').is_visible()
+
+    page.fill("#threeDTopicInput", "Atomic Habits book mindset summary")
+    page.click("#btnSuggest3dStyles")
+    page.wait_for_selector("#threeDSuggestedStylesPanel", timeout=8000)
+    assert "Minimal Ink Mindset Essays" in page.inner_text("#threeDSuggestedStylesPanel")
+    page.click("#btnSuggest3dHooks")
+    page.wait_for_selector("#threeDHookSuggestions button", timeout=20000)
+    page.click("#threeDHookSuggestions button >> nth=0")
+    assert len(page.input_value("#threeDAngleInput").strip()) > 5
+    page.click('#view-3dvideos [data-testid="smartAdvisorBtn"]')
+    page.wait_for_selector('#view-3dvideos [data-testid="smartAdvisorResults"]', timeout=8000)
 
     # Verify Visual Engine & Clips (view=6) uses white/light cards in Light Mode, not old black widgets
     page.goto(f"{page._craft_base_url}/?view=6", wait_until="networkidle")
     page.wait_for_selector("#view-6", timeout=5000)
     v6_bg = page.evaluate("() => getComputedStyle(document.querySelector('#view-6')).backgroundColor")
     assert v6_bg == "rgb(255, 255, 255)", f"Expected white Visual Engine card in light mode, got {v6_bg}"
+
+    # Verify pasting URL in Dashboard Video Analyzer carries URL into Analyzer page and starts analysis
+    page.goto(f"{page._craft_base_url}/?view=dashboard", wait_until="networkidle")
+    page.wait_for_selector("#bentoAnalyzerUrl", timeout=5000)
+    test_yt_url = "https://www.youtube.com/watch?v=KVOhC9KbOFg"
+    page.fill("#bentoAnalyzerUrl", test_yt_url)
+    page.click("#btnBentoAnalyze")
+    page.wait_for_selector("#analyzerUrlInput", timeout=5000)
+    assert page.input_value("#analyzerUrlInput") == test_yt_url
+    page.evaluate("() => { if (document.querySelector('#analyzerCancelBtn')) document.querySelector('#analyzerCancelBtn').click(); }")
 
     assert page._craft_errors == []
     assert page._craft_failed_requests == []

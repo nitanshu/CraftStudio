@@ -26,6 +26,43 @@ class ThumbnailGenReq(BaseModel):
     headline: str = ""
     subtext: str = "SYSTEM DESIGN"
     source: str = "auto"  # auto | pollinations | gemini_image | pixabay | stock_bay | video_frames
+    aspect_ratio: str = "16:9"  # 16:9 | 9:16
+    reference_thumbnail_url: str = ""
+
+
+def _fit_cover(im: Image.Image, target_w: int, target_h: int) -> Image.Image:
+    """Scale and center-crop an image cleanly to fill target_w x target_h with zero distortion or blurry bars."""
+    src = im.convert("RGBA")
+    sw, sh = src.size
+    if sw <= 0 or sh <= 0:
+        return Image.new("RGBA", (target_w, target_h), (10, 16, 26, 255))
+    scale = max(target_w / sw, target_h / sh)
+    nw, nh = max(target_w, int(round(sw * scale))), max(target_h, int(round(sh * scale)))
+    resized = src.resize((nw, nh), Image.Resampling.LANCZOS)
+    left = max(0, (nw - target_w) // 2)
+    top = max(0, (nh - target_h) // 2)
+    return resized.crop((left, top, left + target_w, top + target_h))
+
+
+def _fetch_reference_image(ref_url: str, target_w: int, target_h: int) -> Optional[Image.Image]:
+    """Load an existing YouTube/project thumbnail URL or local file and re-compose cleanly into target dimensions."""
+    u = (ref_url or "").strip()
+    if not u:
+        return None
+    try:
+        if u.startswith("/projects/"):
+            p = os.path.join(PROJECTS_DIR, u[len("/projects/"):].lstrip("/"))
+            if os.path.isfile(p):
+                return _fit_cover(Image.open(p), target_w, target_h)
+        elif u.startswith(("http://", "https://")):
+            req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 CraftStudio/2.0"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                raw = resp.read()
+            if len(raw) > 1000:
+                return _fit_cover(Image.open(io.BytesIO(raw)), target_w, target_h)
+    except Exception:
+        return None
+    return None
 
 
 def _fetch_gemini_image(prompt: str, api_key: str) -> Optional[Image.Image]:
@@ -128,14 +165,46 @@ def _compose_youtube_thumbnail(
     subtext: str,
     style_idx: int,
     logo: Optional[Image.Image],
+    aspect_ratio: str = "16:9",
 ) -> Image.Image:
-    """Layer razor-sharp YouTube typography and DistributedCraft crest onto an AI/stock background."""
+    """Layer razor-sharp YouTube/Shorts typography and DistributedCraft crest onto a 16:9 or 9:16 canvas."""
+    is_vertical = aspect_ratio == "9:16"
+    tw, th = (1080, 1920) if is_vertical else (1280, 720)
+    out = _fit_cover(bg, tw, th)
+
+    if is_vertical:
+        f_big = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 78)
+        f_pill = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", 30)
+        wrapped = textwrap.wrap(headline, width=14)[:4]
+        grad = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+        gd = ImageDraw.Draw(grad)
+        for y_pos in range(860):
+            alpha = int(242 * (1.0 - y_pos / 860.0) ** 1.25)
+            gd.line([(0, y_pos), (tw, y_pos)], fill=(7, 8, 12, alpha))
+        for y_pos in range(th - 380, th):
+            alpha = int(225 * ((y_pos - (th - 380)) / 380.0) ** 1.2)
+            gd.line([(0, y_pos), (tw, y_pos)], fill=(7, 8, 12, alpha))
+        out = Image.alpha_composite(out, grad)
+        d = ImageDraw.Draw(out)
+        sw = d.textbbox((0, 0), subtext, font=f_pill)[2]
+        d.rounded_rectangle([64, 110, 114 + sw, 168], radius=12, fill=(14, 38, 46, 245), outline=(102, 252, 241, 255), width=3)
+        d.text((88, 124), subtext, font=f_pill, fill=(102, 252, 241, 255))
+        y = 220
+        for idx, line in enumerate(wrapped):
+            col = (102, 252, 241, 255) if idx == len(wrapped) - 1 else (255, 255, 255, 255)
+            d.text((67, y + 4), line, font=f_big, fill=(0, 0, 0, 220))
+            d.text((64, y), line, font=f_big, fill=col)
+            y += 98
+        if logo:
+            vlogo = logo.resize((108, 108), Image.Resampling.LANCZOS)
+            out.paste(vlogo, (64, th - 170), vlogo)
+        return out.convert("RGB")
+
     f_big = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 66)
     f_med = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 52)
     f_pill = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", 24)
 
     wrapped = textwrap.wrap(headline, width=15)[:3]
-    out = bg.copy()
 
     if style_idx == 0:
         # Left dark gradient spotlight + bold cyan/white headline
@@ -197,18 +266,21 @@ def _compose_youtube_thumbnail(
 
 @router.post("/api/module10/thumbnails")
 def generate_3_thumbnails(req: ThumbnailGenReq, x_user_token: Optional[str] = Header(default="default")):
-    """Generate 3 fresh AI / stock / keyframe 1280x720 YouTube thumbnail options."""
+    """Generate 3 fresh AI / stock / keyframe 1280x720 (or 1080x1920 9:16 Shorts) thumbnail options."""
     slug = req.slug.strip() or "custom_thumbnails"
     pdir = os.path.join(PROJECTS_DIR, slug)
     tdir = os.path.join(pdir, "thumbnails")
     os.makedirs(tdir, exist_ok=True)
+
+    target_ar = "9:16" if (req.aspect_ratio or "").strip() == "9:16" else "16:9"
+    out_w, out_h = (1080, 1920) if target_ar == "9:16" else (1280, 720)
 
     vid = _find_project_video(pdir, slug) if os.path.exists(pdir) else None
     dur = max(3.0, ffprobe_duration(vid)) if vid else 10.0
 
     keys = get_user_keys(x_user_token)
     headline = (req.headline.strip() or slug.replace("qa_", "").replace("_", " ")).upper()[:44]
-    subtext = (req.subtext.strip() or "SYSTEM DESIGN").upper()[:24]
+    subtext = (req.subtext.strip() or ("YOUTUBE SHORTS" if target_ar == "9:16" else "SYSTEM DESIGN")).upper()[:24]
     src = (req.source or "auto").lower()
 
     ts = int(time.time())
@@ -218,7 +290,11 @@ def generate_3_thumbnails(req: ThumbnailGenReq, x_user_token: Optional[str] = He
         f"Dramatic futuristic engineering thumbnail background for {headline}, crimson warning glow vs emerald healthy data stream across 3D glass servers, dark obsidian, photorealistic octane render, no text",
         f"Sleek minimalist 3D glowing microchip and distributed network nodes for {headline}, obsidian black background, electric teal rim light, high contrast YouTube tech art, no text",
     ]
-    style_names = ["AI Obsidian Split", "AI Alert Contrast", "AI Cyber Centerpiece"]
+    style_names = [
+        "Recreated Match" if req.reference_thumbnail_url else "AI Obsidian Split",
+        "AI Alert Contrast",
+        "AI Cyber Centerpiece",
+    ]
 
     logo = Image.open(LOGO_CIRC).convert("RGBA").resize((84, 84), Image.Resampling.LANCZOS) if os.path.exists(LOGO_CIRC) else None
     options = []
@@ -228,7 +304,12 @@ def generate_3_thumbnails(req: ThumbnailGenReq, x_user_token: Optional[str] = He
         bg = None
         engine_used = "video_frames"
 
-        if src in ("auto", "gemini_image") and gemini_ok and keys.get("google_ai_studio_key"):
+        if i == 0 and req.reference_thumbnail_url:
+            bg = _fetch_reference_image(req.reference_thumbnail_url, out_w, out_h)
+            if bg:
+                engine_used = "matched_thumbnail"
+
+        if bg is None and src in ("auto", "gemini_image") and gemini_ok and keys.get("google_ai_studio_key"):
             bg = _fetch_gemini_image(ai_prompts[i], keys["google_ai_studio_key"])
             if bg:
                 engine_used = "gemini_image"
@@ -257,7 +338,7 @@ def generate_3_thumbnails(req: ThumbnailGenReq, x_user_token: Optional[str] = He
             bg = _extract_video_frame(vid, t_pick, os.path.join(tdir, f"_f_{ts}_{i}.png"))
             engine_used = "video_frames"
 
-        final_img = _compose_youtube_thumbnail(bg, headline, subtext, i, logo)
+        final_img = _compose_youtube_thumbnail(bg, headline, subtext, i, logo, aspect_ratio=target_ar)
         fname = f"thumb_{ts}_opt{i + 1}.png"
         out_path = os.path.join(tdir, fname)
         final_img.save(out_path, "PNG")
@@ -265,9 +346,10 @@ def generate_3_thumbnails(req: ThumbnailGenReq, x_user_token: Optional[str] = He
             "id": i + 1,
             "name": f"Option {i + 1}: {style_names[i]} ({engine_used})",
             "engine": engine_used,
+            "aspect_ratio": target_ar,
             "url": f"/projects/{slug}/thumbnails/{fname}",
         })
 
-    res = {"slug": slug, "headline": headline, "seed": base_seed, "thumbnails": options}
+    res = {"slug": slug, "headline": headline, "aspect_ratio": target_ar, "seed": base_seed, "thumbnails": options}
     log_activity(x_user_token, "module10_thumbnail", "generate_thumbnails", topic_or_context=headline, slug=slug, payload=res)
     return res

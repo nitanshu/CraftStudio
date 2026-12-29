@@ -853,14 +853,21 @@ def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
             else ("paper_drawn_sketch" if is_paper_sketch else (raw_tpl or get_default_template_id()))
         )
     )
+    req_slides = getattr(req, "target_slides", None)
+    custom_slides = int(req_slides) if req_slides and 3 <= int(req_slides) <= 25 else None
     use_blueprint = (
         (not is_animated_reel)
         and (not is_kids_mode)
         and (not is_paper_sketch)
         and (active_tpl_id == DEFAULT_GO_TO_TEMPLATE_ID)
+        and (custom_slides is None or custom_slides == 8)
         and (req.template_id is not None or mins >= 2)
     )
-    est_scenes = 5 if is_animated_reel else (6 if (is_kids_mode or is_paper_sketch) else (8 if use_blueprint else max(5, mins * 6)))
+    est_scenes = (
+        custom_slides
+        if custom_slides is not None
+        else (5 if is_animated_reel else (6 if (is_kids_mode or is_paper_sketch) else (8 if use_blueprint else max(5, mins * 6))))
+    )
 
     grounded_notes = (req.source_notes or "").strip()
     if not grounded_notes and (req.source_url or "").strip():

@@ -112,7 +112,51 @@ _TOPIC_STYLE_RULES: list[tuple[tuple[str, ...], str]] = [
     (("scam", "crime", "fraud", "ponzi", "heist", "investigation", "collapse", "mystery"), "fern-3d-crime-room"),
     (("finance", "money", "inflation", "stock", "wealth", "economy", "market", "chart"), "wealth-scale-skyscraper"),
     (("kids", "math", "add", "count", "alphabet", "english", "school", "learn"), "clean-vector-explainer"),
+    (("book", "books", "habit", "habits", "psychology", "mindset", "productivity", "course", "study", "atomic", "summary", "philosophy"), "mindset-minimal-ink"),
 ]
+
+
+def recommend_styles_for_topic(topic: str, angle: str = "", limit: int = 4) -> list[dict[str, Any]]:
+    """Score all 133 channel styles against topic/angle and return top matching Three.js styles with reasons."""
+    import re
+    styles = list_explainer3d_styles()
+    if not styles:
+        return []
+    blob = f"{topic} {angle}".lower()
+    tokens = {w for w in re.findall(r"[a-z0-9]{3,}", blob)}
+    primary_match = pick_style_for_topic(topic, angle).get("id")
+
+    scored: list[tuple[int, dict[str, Any], str]] = []
+    for st in styles:
+        score = 55
+        reason_parts = []
+        sid = st.get("id", "")
+        if sid == primary_match:
+            score += 40
+            reason_parts.append("Direct topic & visual format match")
+
+        haystack = " ".join([
+            sid,
+            st.get("title", ""),
+            st.get("tagline", ""),
+            st.get("station_title", ""),
+            st.get("benchmark_channel", ""),
+            " ".join(st.get("best_for") or []),
+        ]).lower()
+        hits = [tok for tok in tokens if tok in haystack]
+        if hits:
+            score += min(30, len(hits) * 8)
+            reason_parts.append(f"Matches: {', '.join(sorted(hits)[:3])}")
+
+        if not reason_parts:
+            reason_parts.append(f"{st.get('station_title', '3D')} visual look ({st.get('benchmark_handle') or 'Studio'})")
+        scored.append((min(99, score), st, " • ".join(reason_parts)))
+
+    scored.sort(key=lambda item: (-item[0], item[1].get("order", 999)))
+    out = []
+    for sc, st, why in scored[:max(1, min(8, limit))]:
+        out.append({**st, "match_score": sc, "why": why})
+    return out
 
 
 def pick_style_for_topic(topic: str, angle: str = "", explicit_style_id: Optional[str] = None) -> dict[str, Any]:

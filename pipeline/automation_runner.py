@@ -51,6 +51,7 @@ class AutomateJobReq(BaseModel):
     topic: str
     angle: str = "Visual architecture walkthrough"
     target_minutes: int = 2
+    target_slides: Optional[int] = None
     platform: str = "both"
     renderEngine: Optional[str] = None
     visual_mode: str = "hyperframes"
@@ -62,6 +63,7 @@ class AutomateJobReq(BaseModel):
     audio_mode: Optional[str] = None  # narration | music_only | native_audio
     fal_model: str = "veo3/fast"
     channel_project_id: Optional[int] = None
+    reference_thumbnail_url: str = ""
 
 
 class RetryJobReq(BaseModel):
@@ -301,6 +303,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
                         topic=req_data["topic"],
                         gap_angle=req_data["angle"],
                         target_minutes=req_data["target_minutes"],
+                        target_slides=req_data.get("target_slides"),
                         template_id=req_data.get("template_id"),
                         story_mode=req_data.get("story_mode"),
                         channel_project_id=req_data.get("channel_project_id"),
@@ -524,10 +527,17 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
         if start_idx <= 7:
             seo_data = result.get("seo") or steps[6].get("trace") or {}
             headline = seo_data.get("detected_topic") or req_data["topic"]
-            _mark(7, "running", "Generating 3 AI YouTube thumbnails (1280×720)...", "Engine cascade: Gemini Image → Pollinations → Stock → Video Frames → Pillow 1280×720 compositor")
+            _mark(7, "running", f"Generating 3 AI thumbnails ({vis_ar})...", "Engine cascade: Reference/Gemini/Pollinations → Pillow compositor")
             _sync("thumbnails", "running")
             th = generate_3_thumbnails(
-                ThumbnailGenReq(slug=slug, headline=headline, subtext="SYSTEM DESIGN", source="auto"),
+                ThumbnailGenReq(
+                    slug=slug,
+                    headline=headline,
+                    subtext="YOUTUBE SHORTS" if vis_ar == "9:16" else "SYSTEM DESIGN",
+                    source="auto",
+                    aspect_ratio=vis_ar,
+                    reference_thumbnail_url=str(req_data.get("reference_thumbnail_url") or ""),
+                ),
                 x_user_token=token,
             )
             thumbs = th.get("thumbnails") or []
@@ -706,6 +716,7 @@ def start_background_job(token: str, req: AutomateJobReq) -> dict:
         "topic": topic,
         "angle": eff_angle,
         "target_minutes": job["target_minutes"],
+        "target_slides": getattr(req, "target_slides", None),
         "platform": req.platform,
         "render_engine": chosen_engine,
         "visual_mode": chosen_engine,
@@ -718,6 +729,7 @@ def start_background_job(token: str, req: AutomateJobReq) -> dict:
         "audio_mode": req.audio_mode,
         "fal_model": req.fal_model or "veo3/fast",
         "channel_project_id": getattr(req, "channel_project_id", None),
+        "reference_thumbnail_url": getattr(req, "reference_thumbnail_url", "") or "",
     }
     t = threading.Thread(target=_run_pipeline_job, args=(job["id"], tok, req_data), daemon=True)
     t.start()

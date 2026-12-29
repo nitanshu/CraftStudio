@@ -61,6 +61,7 @@ def _build_project_snapshot(
     slug: str,
     fallback_plan: Optional[dict] = None,
     include_media_durations: bool = True,
+    persist_fallback: bool = True,
 ) -> Optional[dict]:
     """Hydrate saved plan, transcript, voiceover audio segments, clips, and renders from disk + DB."""
     pdir = os.path.join(PROJECTS_DIR, slug)
@@ -76,7 +77,7 @@ def _build_project_snapshot(
             plan = None
     if not plan and fallback_plan:
         plan = dict(fallback_plan)
-        if plan.get("scenes"):
+        if persist_fallback and plan.get("scenes"):
             os.makedirs(pdir, exist_ok=True)
             with open(plan_path, "w") as f:
                 json.dump(plan, f, indent=2)
@@ -236,6 +237,7 @@ def _collect_saved_scripts_items(tok: str, include_media_durations: bool = False
             slug,
             fallback_plan=act.get("payload") or {},
             include_media_durations=include_media_durations,
+            persist_fallback=False,
         )
         if snap:
             if not snap["updated_at"]:
@@ -486,7 +488,7 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
     recent_topics = []
     for a in get_activities(tok, limit=40, module="module3_script"):
         slug = a.get("slug") or ""
-        if not slug or slug in seen_slug:
+        if not slug or slug in seen_slug or slug.startswith("persistence_check_"):
             continue
         seen_slug.add(slug)
         p = a.get("payload") or {}

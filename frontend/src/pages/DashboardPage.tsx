@@ -10,6 +10,7 @@ import { detectTemplateEngine, extractYouTubeId, fmtNum, fmtShortDate } from "..
 
 const ENGINE_LABELS: Record<string, string> = {
   hyperframes: "HyperFrames 2D",
+  explainer3d: "Three.js 3D",
   explainroo: "Instant Video",
   inhouse_animated: "2.5D Isometric",
   revideo: "Revideo TS",
@@ -78,11 +79,13 @@ export const DashboardPage: React.FC = () => {
     setPlannedFixes,
     setQaSubTab,
     setAnalysisData,
+    setAnalyzerHandoff,
   } = useStudio();
 
   const [bentoPrompt, setBentoPrompt] = useState("");
   const [bentoEngine, setBentoEngine] = useState("hyperframes");
   const [bentoRatio, setBentoRatio] = useState("youtube");
+  const [bentoSlides, setBentoSlides] = useState(8);
   const [bentoBusy, setBentoBusy] = useState(false);
 
   const [analyzerUrl, setAnalyzerUrl] = useState("");
@@ -159,6 +162,7 @@ export const DashboardPage: React.FC = () => {
     }
 
     setBentoBusy(true);
+    const estMins = bentoSlides <= 5 ? 1 : bentoSlides <= 8 ? 2 : bentoSlides <= 12 ? 3 : bentoSlides <= 16 ? 4 : 5;
     try {
       if (engine === "explainroo") {
         const ar = bentoRatio === "reel" ? "9:16" : "16:9";
@@ -167,7 +171,7 @@ export const DashboardPage: React.FC = () => {
           angle,
           engine: "explainroo",
           aspectRatio: ar,
-          target_seconds: 90,
+          target_seconds: Math.max(45, bentoSlides * 10),
           theme: "studio",
           quality: "fast",
         });
@@ -181,7 +185,8 @@ export const DashboardPage: React.FC = () => {
       const res = await apiPost<any>("/api/jobs/automate", {
         topic,
         angle,
-        target_minutes: isAiAnim ? 1 : 2,
+        target_minutes: isAiAnim ? 1 : estMins,
+        target_slides: isAiAnim ? undefined : bentoSlides,
         platform: bentoRatio,
         renderEngine: engine,
         visual_mode: engine,
@@ -203,33 +208,20 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  const runBentoAnalyzer = async () => {
+  const runBentoAnalyzer = () => {
     const url = analyzerUrl.trim();
     if (!url) {
       showToast("Paste a YouTube or Instagram link first.", "warning");
       return;
     }
+    setAnalyzerHandoff({ url, autoStart: true });
     showView("analyzer", "create");
-    try {
-      const data = await apiPost("/api/analyzer/url", { url, focus_question: "" });
-      setAnalysisData(data);
-    } catch (e: any) {
-      showToast(e?.message || "Analyzer failed", "error");
-    }
   };
 
-  const handleBentoAnalyzerUpload = async (file?: File | null) => {
+  const handleBentoAnalyzerUpload = (file?: File | null) => {
     if (!file) return;
+    setAnalyzerHandoff({ file, autoStart: true });
     showView("analyzer", "create");
-    const fd = new FormData();
-    fd.append("file", file);
-    fd.append("focus_question", "");
-    try {
-      const data = await apiUpload("/api/analyzer/upload", fd);
-      setAnalysisData(data);
-    } catch (e: any) {
-      showToast(e?.message || "Upload failed", "error");
-    }
   };
 
   const handleBentoQaUpload = async (file?: File | null) => {
@@ -353,14 +345,6 @@ export const DashboardPage: React.FC = () => {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <h3 className="text-sm font-semibold text-white tracking-tight">Instant Creation Hub</h3>
-                {selectedTemplate && (
-                  <span
-                    id="bentoActiveTplPill"
-                    className="hidden sm:inline-block text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-teal-500/10 border border-teal-400/25 text-teal-200 truncate max-w-[210px]"
-                  >
-                    {selectedTemplate.name.split(":")[0].slice(0, 24)} ({selectedTemplate.engine})
-                  </span>
-                )}
               </div>
               <button
                 type="button"
@@ -372,11 +356,13 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {/* Prompt -> 8-Slide Video */}
+              {/* Prompt -> Flexible Slide Video */}
               <div className="glass-card-inner p-3 space-y-2.5 border border-teal-400/20">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-white">Prompt → 8-Slide Video</span>
-                  <span className="text-[11px] text-teal-300 font-medium">HyperFrames</span>
+                  <span className="text-xs font-semibold text-white">Prompt → {bentoSlides}-Slide Video</span>
+                  <span className="text-[11px] text-teal-300 font-medium">
+                    {ENGINE_LABELS[bentoEngine] || bentoEngine}
+                  </span>
                 </div>
                 <textarea
                   id="bentoPromptInput"
@@ -427,12 +413,25 @@ export const DashboardPage: React.FC = () => {
                     <option value="revideo">Revideo Canvas</option>
                     <option value="inhouse_animated">2.5D Isometric</option>
                   </select>
+                  <select
+                    id="bentoPromptSlides"
+                    value={bentoSlides}
+                    onChange={(e) => setBentoSlides(Number(e.target.value))}
+                    className="px-2 py-0.5 rounded-md bg-[#05070b] border border-white/10 text-zinc-200 text-[11px]"
+                    title="Slide count"
+                  >
+                    <option value={5}>5 Slides</option>
+                    <option value={8}>8 Slides</option>
+                    <option value={10}>10 Slides</option>
+                    <option value={15}>15 Slides</option>
+                    <option value={20}>20 Slides</option>
+                  </select>
                   <button
                     type="button"
-                    onClick={() => setStylePickerOpen(true)}
+                    onClick={() => showView("templates")}
                     className="px-2 py-0.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[10.5px] font-bold"
                   >
-                    Visual Styles
+                    Visual Styles →
                   </button>
                   <select
                     id="bentoPromptRatio"
@@ -469,14 +468,14 @@ export const DashboardPage: React.FC = () => {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-white">Video Analyzer</span>
-                    <span className="text-[11px] text-violet-300 font-medium">Clone Style</span>
+                    <span className="text-[11px] text-violet-300 font-medium">Analyze Pacing &amp; Visuals</span>
                   </div>
                   <input
                     id="bentoAnalyzerUrl"
                     type="url"
                     value={analyzerUrl}
                     onChange={(e) => setAnalyzerUrl(e.target.value)}
-                    placeholder="Paste YouTube / Reel URL to clone pacing..."
+                    placeholder="Paste YouTube / Reel URL to analyze structure & pacing..."
                     className="w-full px-2.5 py-2 rounded-lg bg-[#05070b] border border-white/10 focus:border-violet-400/50 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
                   />
                   <div className="flex items-center gap-2">
