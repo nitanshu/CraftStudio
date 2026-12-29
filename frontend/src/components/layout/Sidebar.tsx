@@ -30,7 +30,7 @@ export const Sidebar: React.FC = () => {
   const isNavActive = (id: ViewId): boolean => {
     if (id === "simple") {
       return (
-        ["simple", "3dvideos", "3", "5", "6", "8", "analyzer", "create"].includes(currentView) ||
+        ["simple", "3", "5", "6", "8", "analyzer", "create"].includes(currentView) ||
         (["1", "7"].includes(currentView) && studioNavOrigin === "create")
       );
     }

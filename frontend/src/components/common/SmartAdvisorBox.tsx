@@ -150,7 +150,7 @@ export const SmartAdvisorBox: React.FC<SmartAdvisorBoxProps> = ({
                   >
                     Use This Style
                   </button>
-                  {(rec.engine === "hyperframes" || rec.engine === "explainroo" || rec.engine === "explainer3d") && !onSelectRecommendation && (
+                  {(rec.engine === "hyperframes" || rec.engine === "explainroo") && !onSelectRecommendation && (
                     <button
                       type="button"
                       onClick={() => handleApply(rec, "instant")}

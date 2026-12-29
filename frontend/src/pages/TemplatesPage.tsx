@@ -6,11 +6,9 @@ import { detectTemplateEngine, extractTemplateTopic, extractYouTubeId } from "..
 
 const ENGINE_LABELS: Record<string, string> = {
   hyperframes: "HyperFrames",
-  explainer3d: "Three.js 3D",
   explainroo: "Instant Video",
   inhouse_animated: "2.5D Isometric",
   revideo: "Revideo TS",
-  comfyui_wan22: "Wan 2.2 AI",
   fal_ai: "fal.ai AI",
 };
 
@@ -29,8 +27,6 @@ export const TemplatesPage: React.FC = () => {
     setSimpleHandoff,
     setRatioConverterHandoff,
     setSelectedAspect,
-    setSelectedEngine,
-    setExplainer3dStyleId,
     showView,
   } = useStudio();
 
@@ -41,22 +37,6 @@ export const TemplatesPage: React.FC = () => {
   const [syncingYt, setSyncingYt] = useState(false);
   const [detailPlayDemoMp4, setDetailPlayDemoMp4] = useState(false);
   const [playingId, setPlayingId] = useState<string | null>(null);
-  const [styles3d, setStyles3d] = useState<any[]>([]);
-  const [stations3d, setStations3d] = useState<any[]>([]);
-  const [station3d, setStation3d] = useState("all");
-  const [search3d, setSearch3d] = useState("");
-  const [detail3dId, setDetail3dId] = useState<string | null>(null);
-  const [demo3dUrl, setDemo3dUrl] = useState<string>("");
-  const [demo3dBusy, setDemo3dBusy] = useState(false);
-
-  useEffect(() => {
-    apiGet<{ styles?: any[]; stations?: any[] }>("/api/explainer3d/styles?limit=200")
-      .then((res) => {
-        setStyles3d(res.styles || []);
-        setStations3d(res.stations || []);
-      })
-      .catch(() => {});
-  }, []);
 
   const categories = useMemo(() => {
     const base = [
@@ -64,7 +44,6 @@ export const TemplatesPage: React.FC = () => {
       "Published YouTube",
       "Video Analyzer",
       "Studio Preset",
-      "Three.js 3D (133)",
       "Instant Video",
       "Kids & Learning",
       "Animated Reels",
@@ -73,57 +52,10 @@ export const TemplatesPage: React.FC = () => {
     return base.filter(
       (c) =>
         c === "All" ||
-        ["Published YouTube", "Video Analyzer", "Studio Preset", "Three.js 3D (133)"].includes(c) ||
+        ["Published YouTube", "Video Analyzer", "Studio Preset"].includes(c) ||
         present.has(c)
     );
   }, [templates]);
-
-  const filtered3d = useMemo(() => {
-    const q = search3d.trim().toLowerCase();
-    return styles3d.filter((s) => {
-      if (station3d !== "all" && s.station !== station3d) return false;
-      if (!q) return true;
-      return `${s.id} ${s.title} ${s.tagline} ${s.benchmark_channel} ${s.benchmark_handle}`.toLowerCase().includes(q);
-    });
-  }, [styles3d, station3d, search3d]);
-
-  const detail3d = useMemo(
-    () => (categoryFilter === "Three.js 3D (133)" ? styles3d.find((s) => s.id === detail3dId) || null : null),
-    [categoryFilter, styles3d, detail3dId]
-  );
-
-  const preview3dDemo = async (styleId: string) => {
-    setDemo3dBusy(true);
-    setDemo3dUrl("");
-    try {
-      const res = await apiPost<any>("/api/explainer3d/render-demo", { style_id: styleId, aspectRatio: "16:9" });
-      if (res?.demo_url) setDemo3dUrl(res.demo_url);
-      showToast(`3D demo ready for ${styleId}!`, "success");
-    } catch (e: any) {
-      showToast(e?.message || "Demo render failed", "error");
-    } finally {
-      setDemo3dBusy(false);
-    }
-  };
-
-  const use3dInInstant = (st: any) => {
-    setSimpleHandoff({
-      topic: st.demo_title || st.title,
-      angle: st.tagline || st.title,
-      engine: "explainer3d",
-      style_id: st.id,
-      aspectRatio: "16:9",
-    });
-    showView("simple");
-    showToast(`Loaded 3D style "${st.title}" in Instant Video!`, "success");
-  };
-
-  const use3dInStudioPro = (st: any) => {
-    setSelectedEngine("explainer3d");
-    setExplainer3dStyleId(st.id);
-    showView("6", "create");
-    showToast(`Selected Three.js style "${st.title}" in Studio Pro!`, "success");
-  };
 
   const filtered = useMemo(
     () =>
@@ -131,7 +63,7 @@ export const TemplatesPage: React.FC = () => {
         if (categoryFilter !== "All" && t.category !== categoryFilter) return false;
         const detEng = detectTemplateEngine(t);
         if (engineFilter === "ai_chars") {
-          return ["comfyui_wan22", "fal_ai", "gemini_veo"].includes(detEng);
+          return ["fal_ai", "gemini_veo"].includes(detEng);
         }
         if (engineFilter !== "all" && detEng !== engineFilter) return false;
         return true;
@@ -314,10 +246,7 @@ export const TemplatesPage: React.FC = () => {
               <button
                 key={c}
                 type="button"
-                onClick={() => {
-                  setCategoryFilter(c);
-                  if (c === "Three.js 3D (133)") setEngineFilter("all");
-                }}
+                onClick={() => setCategoryFilter(c)}
                 className={`px-3 py-1 rounded-lg border text-[11px] font-semibold transition ${
                   c === categoryFilter
                     ? "bg-teal-400/20 border-teal-400/50 text-teal-200"
@@ -342,214 +271,33 @@ export const TemplatesPage: React.FC = () => {
           )}
         </div>
 
-        {categoryFilter !== "Three.js 3D (133)" && (
-          <div id="templateEngineFilterBar" className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/[0.06]">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mr-1">By Engine:</span>
-            {[
-              { id: "all", label: "All Engines" },
-              { id: "hyperframes", label: "HyperFrames 2D" },
-              { id: "explainroo", label: "Explainroo Sketch" },
-              { id: "revideo", label: "Revideo TS" },
-              { id: "inhouse_animated", label: "2.5D Isometric" },
-              { id: "ai_chars", label: "AI Action / Characters" },
-            ].map((engOpt) => (
-              <button
-                key={engOpt.id}
-                type="button"
-                onClick={() => setEngineFilter(engOpt.id)}
-                className={`px-2.5 py-0.5 rounded-full border text-[10.5px] font-semibold transition ${
-                  engineFilter === engOpt.id
-                    ? "bg-sky-500/20 border-sky-400/50 text-sky-200"
-                    : "bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white"
-                }`}
-              >
-                {engOpt.label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div id="templateEngineFilterBar" className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/[0.06]">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mr-1">By Engine:</span>
+          {[
+            { id: "all", label: "All Engines" },
+            { id: "hyperframes", label: "HyperFrames 2D" },
+            { id: "explainroo", label: "Explainroo Sketch" },
+            { id: "revideo", label: "Revideo TS" },
+            { id: "inhouse_animated", label: "2.5D Isometric" },
+            { id: "ai_chars", label: "AI Action / Characters" },
+          ].map((engOpt) => (
+            <button
+              key={engOpt.id}
+              type="button"
+              onClick={() => setEngineFilter(engOpt.id)}
+              className={`px-2.5 py-0.5 rounded-full border text-[10.5px] font-semibold transition ${
+                engineFilter === engOpt.id
+                  ? "bg-sky-500/20 border-sky-400/50 text-sky-200"
+                  : "bg-white/[0.03] border-white/10 text-zinc-400 hover:text-white"
+              }`}
+            >
+              {engOpt.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {categoryFilter === "Three.js 3D (133)" ? (
-          <>
-            <div id="templatesGrid" className={`${detail3d ? "lg:col-span-7" : "lg:col-span-12"} glass-card p-3 space-y-3`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setStation3d("all")}
-                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${
-                      station3d === "all" ? "subtab-active" : "bg-[#09090b] border-white/10 text-zinc-400"
-                    }`}
-                  >
-                    All ({styles3d.length})
-                  </button>
-                  {stations3d.map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => setStation3d(st.id)}
-                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${
-                        station3d === st.id ? "subtab-active" : "bg-[#09090b] border-white/10 text-zinc-400"
-                      }`}
-                    >
-                      {st.title.split(" ")[0]} ({st.count})
-                    </button>
-                  ))}
-                </div>
-                <input
-                  id="searchExplainer3dStyles"
-                  type="text"
-                  value={search3d}
-                  onChange={(e) => setSearch3d(e.target.value)}
-                  placeholder="Search 133 styles or @channel..."
-                  className="px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/10 text-xs w-56"
-                />
-              </div>
-
-              <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-white/10 bg-white/[0.03] text-[10px] uppercase tracking-wider text-zinc-400">
-                      <th className="py-2 px-3 w-24">Preview</th>
-                      <th className="py-2 px-3">Three.js Style</th>
-                      <th className="py-2 px-3">Channel Benchmark</th>
-                      <th className="py-2 px-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/[0.06]">
-                    {filtered3d.map((s) => {
-                      const isDet = detail3dId === s.id;
-                      return (
-                        <tr
-                          key={s.id}
-                          onClick={() => {
-                            setDetail3dId(isDet ? null : s.id);
-                            setDemo3dUrl("");
-                          }}
-                          className={`cursor-pointer transition ${isDet ? "bg-teal-500/10" : "hover:bg-white/[0.03]"}`}
-                        >
-                          <td className="py-2 px-3">
-                            {s.card_url ? (
-                              <img
-                                src={s.card_url}
-                                alt={s.title}
-                                loading="lazy"
-                                className="w-20 h-11 rounded object-cover border border-white/15"
-                              />
-                            ) : (
-                              <div className="w-20 h-11 rounded bg-white/5 border border-white/10" />
-                            )}
-                          </td>
-                          <td className="py-2 px-3 min-w-[200px]">
-                            <div className="font-bold text-white text-xs">{s.title}</div>
-                            <div className="text-[10px] text-zinc-400 mt-0.5 truncate max-w-md">{s.tagline}</div>
-                          </td>
-                          <td className="py-2 px-3 whitespace-nowrap text-[11px]">
-                            {s.benchmark_handle ? (
-                              <span className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/30 text-sky-300 font-semibold">
-                                {s.benchmark_handle} {s.benchmark_subs ? `(${s.benchmark_subs})` : ""}
-                              </span>
-                            ) : (
-                              <span className="text-zinc-500">{s.station_title}</span>
-                            )}
-                          </td>
-                          <td className="py-2 px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                            <div className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDetail3dId(isDet ? null : s.id);
-                                  setDemo3dUrl("");
-                                }}
-                                className="px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 text-[10px] font-semibold"
-                              >
-                                {isDet ? "Hide" : "Inspect"}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => use3dInInstant(s)}
-                                className="px-2.5 py-1 rounded bg-teal-400 hover:bg-teal-300 text-zinc-950 text-[10px] font-extrabold"
-                              >
-                                Instant Video
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => use3dInStudioPro(s)}
-                                className="px-2 py-1 rounded bg-sky-400 hover:bg-sky-300 text-zinc-950 text-[10px] font-bold"
-                              >
-                                Studio Pro
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {detail3d && (
-              <div id="templateDetailPanel" className="lg:col-span-5 lg:sticky lg:top-4 glass-card p-4 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h4 className="text-sm font-extrabold text-white leading-snug">{detail3d.title}</h4>
-                    <div className="text-[11px] text-zinc-400 mt-0.5">
-                      {detail3d.station_title} {detail3d.benchmark_handle ? `• ${detail3d.benchmark_handle}` : ""}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setDetail3dId(null)}
-                    className="px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-zinc-300 text-xs"
-                  >
-                    ✕
-                  </button>
-                </div>
-                {demo3dUrl ? (
-                  <video controls autoPlay className="w-full max-h-56 rounded-xl bg-black border border-white/10" src={demo3dUrl} />
-                ) : detail3d.card_url ? (
-                  <img src={detail3d.card_url} alt={detail3d.title} className="w-full max-h-56 rounded-xl object-cover border border-white/10" />
-                ) : null}
-                <p className="text-[11px] text-zinc-300 leading-relaxed">{detail3d.tagline}</p>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[10px] uppercase text-zinc-400 mr-1">Palette:</span>
-                  {(detail3d.palette || []).map((c: string, i: number) => (
-                    <span key={i} className="w-4 h-4 rounded-full border border-white/20" style={{ backgroundColor: c }} title={c} />
-                  ))}
-                  <span className="ml-auto text-[10px] mono text-teal-300">BGM: {detail3d.bgm}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => use3dInInstant(detail3d)}
-                    className="flex-1 px-3 py-2 rounded-lg bg-teal-400 hover:bg-teal-300 text-zinc-950 font-extrabold text-xs"
-                  >
-                    Use in Instant Video
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => use3dInStudioPro(detail3d)}
-                    className="px-3 py-2 rounded-lg bg-sky-400 hover:bg-sky-300 text-zinc-950 font-bold text-xs"
-                  >
-                    Use in Studio Pro
-                  </button>
-                  <button
-                    type="button"
-                    disabled={demo3dBusy}
-                    onClick={() => void preview3dDemo(detail3d.id)}
-                    className="px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-200 font-semibold text-[11px]"
-                  >
-                    {demo3dBusy ? "Rendering 3D..." : "▶ Preview 3D Demo MP4"}
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
-        ) : (
-        <>
         <div id="templatesGrid" className={`${detailTpl ? "lg:col-span-7" : "lg:col-span-12"} glass-card overflow-visible`}>
           {!filtered.length ? (
             <div className="p-6 text-center text-zinc-400">No templates in this category yet.</div>
@@ -909,8 +657,6 @@ export const TemplatesPage: React.FC = () => {
               </button>
             </div>
           </div>
-        )}
-        </>
         )}
       </div>
     </div>

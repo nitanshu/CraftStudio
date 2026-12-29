@@ -12,7 +12,6 @@ from core.config import BASE_DIR, EDGE_TTS, STATIC_DIR, YT_DLP, mask_key
 from core.db import check_db_connection, get_llm_usage_summary, get_user_keys, save_user_keys
 from core.media_accel import detect_video_encoder
 from core.schemas import SettingsReq
-from engines.comfyui_wan22 import check_comfyui_wan22_ready
 from engines.explainroo.adapter import EXPLAINROO_BIN
 
 router = APIRouter(tags=["settings"])
@@ -178,14 +177,6 @@ def run_engine_health_check(x_user_token: Optional[str] = Header(default="defaul
             "ready": os.path.exists(EXPLAINROO_BIN),
             "detail": "Kokoro 82M + Whisper + Rough.js Canvas ready ($0)" if os.path.exists(EXPLAINROO_BIN) else "Explainroo repo not found",
         },
-        (lambda _wan: {
-            "id": "comfyui_wan22",
-            "name": "Wan 2.2 AI Video (Local ComfyUI)",
-            "tier": "free_local",
-            "tier_label": "FREE LOCAL",
-            "ready": _wan["ready"],
-            "detail": f"{_wan['unet']} ready ({'server UP' if _wan['server_up'] else 'auto-starts on 8188'})" if _wan["ready"] else "Wan 2.2 GGUF models or ComfyUI nodes missing",
-        })(check_comfyui_wan22_ready()),
         {
             "id": "yt_dlp",
             "name": "yt-dlp Trends Radar",

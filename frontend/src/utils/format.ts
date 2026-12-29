@@ -77,10 +77,8 @@ export function detectTemplateEngine(tpl?: TemplateItem | null): string {
     [
       "hyperframes",
       "explainroo",
-      "explainer3d",
       "revideo",
       "inhouse_animated",
-      "comfyui_wan22",
       "fal_ai",
       "gemini_veo",
       "pixabay",
@@ -105,7 +103,6 @@ export function detectTemplateEngine(tpl?: TemplateItem | null): string {
   if (explicit === "explainroo" || /\b(explainroo|instant video|rough\.js|kokoro 82m|hand-drawn|chalkboard)\b/.test(blob)) {
     return "explainroo";
   }
-  if (explicit === "comfyui_wan22" || /\b(comfyui_wan22|wan 2\.2|wan22|pixar)\b/.test(blob)) return "comfyui_wan22";
   if (explicit === "fal_ai" || /\b(fal_ai|fal\.ai|veo3|kling|hailuo)\b/.test(blob)) return "fal_ai";
   if (explicit === "revideo" || /\brevideo\b/.test(blob)) return "revideo";
   if (explicit === "inhouse_animated" || /\b(inhouse_animated|2\.5d|isometric)\b/.test(blob)) return "inhouse_animated";

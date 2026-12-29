@@ -39,14 +39,13 @@ class UrlIngestReq(BaseModel):
 
 class GenerateVisualsReq(BaseModel):
     slug: str
-    renderEngine: Optional[str] = None  # canonical: hyperframes | revideo | explainer3d | comfyui_wan22
+    renderEngine: Optional[str] = None  # canonical: hyperframes | revideo
     aspectRatio: str = "16:9"  # 16:9 | 9:16
-    mode: str = "hyperframes"  # hyperframes, revideo, explainer3d, comfyui_wan22, pixabay, stock_bay, gemini_veo, fal_ai, inhouse_animated
+    mode: str = "hyperframes"  # hyperframes, revideo, pixabay, stock_bay, gemini_veo, fal_ai, inhouse_animated
     skip_existing: bool = False
     fal_model: str = "veo3/fast"  # veo3/fast | kling-video | hailuo
     image_url: Optional[str] = None
     start_image_path: Optional[str] = None
-    style_id: Optional[str] = None
 
 
 class GenerateSingleSceneReq(BaseModel):
@@ -61,7 +60,6 @@ class GenerateSingleSceneReq(BaseModel):
     fal_model: str = "veo3/fast"
     image_url: Optional[str] = None
     start_image_path: Optional[str] = None
-    style_id: Optional[str] = None
 
 
 class SettingsReq(BaseModel):
@@ -106,7 +104,7 @@ class VoiceReq(BaseModel):
 
 class RenderReq(BaseModel):
     slug: str
-    renderEngine: Optional[str] = None  # optional override: hyperframes | revideo | explainroo | comfyui_wan22 | fal_ai
+    renderEngine: Optional[str] = None  # optional override: hyperframes | revideo | explainroo | fal_ai
     aspectRatio: Optional[str] = None  # single-mode: "16:9" (default) | "9:16" | "both"
     audio_mode: Optional[str] = None  # narration | music_only | native_audio
     master_audio: bool = True
@@ -121,7 +119,6 @@ class RenderReq(BaseModel):
     explainroo_voice: Optional[str] = None
     explainroo_quality: Optional[str] = None
     explainroo_pace: Optional[float] = None
-    explainer3d_style: Optional[str] = None
 
 
 class FixerReq(BaseModel):

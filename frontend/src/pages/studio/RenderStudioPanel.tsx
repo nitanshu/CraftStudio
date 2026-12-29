@@ -10,8 +10,6 @@ export const RenderStudioPanel: React.FC = () => {
     setPlan,
     selectedEngine,
     setSelectedEngine,
-    explainer3dStyleId,
-    setExplainer3dStyleId,
     selectedAspect,
     setSelectedAspect,
     selectedVoice,
@@ -46,8 +44,6 @@ export const RenderStudioPanel: React.FC = () => {
 
   const [masterAudio, setMasterAudio] = useState(true);
   const [useBgm, setUseBgm] = useState(true);
-  const [styles3d, setStyles3d] = useState<any[]>([]);
-  const [station3dFilter, setStation3dFilter] = useState("all");
   const [bgmBadge, setBgmBadge] = useState("No BGM");
   const [falModel, setFalModel] = useState("veo3/fast");
   const [refImageUrl, setRefImageUrl] = useState("");
@@ -72,12 +68,6 @@ export const RenderStudioPanel: React.FC = () => {
       .then((res) => setBgmBadge(res.has_bgm ? `BGM Ready: ${res.bgm_name}` : "No BGM"))
       .catch(() => {});
   }, [plan?.slug]);
-
-  useEffect(() => {
-    apiGet<{ styles?: any[] }>("/api/explainer3d/styles?limit=200")
-      .then((res) => setStyles3d(res.styles || []))
-      .catch(() => {});
-  }, []);
 
   useEffect(() => {
     if (selectedEngine === "explainroo") {
@@ -108,7 +98,6 @@ export const RenderStudioPanel: React.FC = () => {
             skip_existing: skipExisting,
             fal_model: falModel,
             image_url: refImageUrl.trim() || null,
-            style_id: selectedEngine === "explainer3d" ? explainer3dStyleId : null,
           },
           { taskId, signal }
         );
@@ -143,7 +132,6 @@ export const RenderStudioPanel: React.FC = () => {
               ensure_voiceover: true,
               fal_model: falModel,
               image_url: refImageUrl.trim() || null,
-              style_id: selectedEngine === "explainer3d" ? explainer3dStyleId : null,
             },
             { taskId, signal }
           );
@@ -221,8 +209,6 @@ export const RenderStudioPanel: React.FC = () => {
                 explainroo_quality: exQuality,
                 explainroo_pace: parseFloat(exPace) || 1.0,
               }
-            : renderEngine === "explainer3d"
-            ? { explainer3d_style: explainer3dStyleId }
             : {};
         const res = await apiPost<any>(
           "/api/module6/render",
@@ -439,10 +425,8 @@ export const RenderStudioPanel: React.FC = () => {
               className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100"
             >
               <option value="hyperframes">hyperframes — HyperFrames HTML/CSS + GSAP ($0 Free)</option>
-              <option value="explainer3d">explainer3d — Three.js 3D Studio (133 Styles · $0 WebGL)</option>
               <option value="explainroo">explainroo — Explainroo Studio ($0)</option>
               <option value="revideo">revideo — Revideo TypeScript Scene2D ($0 Free)</option>
-              <option value="comfyui_wan22">comfyui_wan22 — Wan 2.2 AI Video (Local ComfyUI $0)</option>
               <option value="pixabay">pixabay — Pixabay Stock Clips</option>
               <option value="stock_bay">stock_bay — Stock Bay / Pexels Clips</option>
               <option value="gemini_veo">gemini_veo — Gemini / Vertex AI Veo</option>
@@ -500,23 +484,21 @@ export const RenderStudioPanel: React.FC = () => {
         </div>
 
         {/* I2V Reference & fal.ai Model Controls */}
-        {["comfyui_wan22", "fal_ai"].includes(selectedEngine) && (
+        {selectedEngine === "fal_ai" && (
           <div id="i2vControlsBar" className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center pt-2 border-t border-white/10">
-            {selectedEngine === "fal_ai" && (
-              <div className="md:col-span-4">
-                <label className="block text-[10px] uppercase font-bold text-fuchsia-300 mb-1">fal.ai Video Model</label>
-                <select
-                  id="falModelSelect"
-                  value={falModel}
-                  onChange={(e) => setFalModel(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-fuchsia-400/30 text-xs text-zinc-100"
-                >
-                  <option value="veo3/fast">veo3/fast — Google Veo 3 Fast</option>
-                  <option value="kling-video">kling-video — Kling v2 Master</option>
-                  <option value="hailuo">hailuo — MiniMax Hailuo-02</option>
-                </select>
-              </div>
-            )}
+            <div className="md:col-span-4">
+              <label className="block text-[10px] uppercase font-bold text-fuchsia-300 mb-1">fal.ai Video Model</label>
+              <select
+                id="falModelSelect"
+                value={falModel}
+                onChange={(e) => setFalModel(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-fuchsia-400/30 text-xs text-zinc-100"
+              >
+                <option value="veo3/fast">veo3/fast — Google Veo 3 Fast</option>
+                <option value="kling-video">kling-video — Kling v2 Master</option>
+                <option value="hailuo">hailuo — MiniMax Hailuo-02</option>
+              </select>
+            </div>
             <div className="md:col-span-5">
               <label className="block text-[10px] uppercase font-bold text-sky-300 mb-1">
                 Character Reference Still (I2V URL)
@@ -546,69 +528,6 @@ export const RenderStudioPanel: React.FC = () => {
                 Upload Character Keyframe
               </button>
             </div>
-          </div>
-        )}
-
-        {/* Explainer3D Three.js 133 Styles Bar */}
-        {selectedEngine === "explainer3d" && (
-          <div
-            id="explainer3dControlsBar"
-            className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center pt-2 border-t border-white/10"
-          >
-            <div className="md:col-span-4">
-              <label className="block text-[10px] uppercase font-bold text-teal-300 mb-1">Station Category</label>
-              <select
-                value={station3dFilter}
-                onChange={(e) => setStation3dFilter(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100"
-              >
-                <option value="all">All 133 Channel Styles</option>
-                <option value="01-product-launch">01 · Product &amp; App Showcases</option>
-                <option value="02-viral-shorts">02 · Viral Shorts &amp; Countdowns</option>
-                <option value="03-ai-tech">03 · AI Workflows &amp; Tech Reviews</option>
-                <option value="04-documentary">04 · Investigations &amp; True Crime</option>
-                <option value="05-finance-maps">05 · Business, Money &amp; Maps</option>
-                <option value="06-science-3d">06 · Science &amp; 3D Cutaways</option>
-                <option value="07-courses-books">07 · Mindset &amp; Books</option>
-                <option value="08-creative-brand">08 · Cinematic Essays</option>
-              </select>
-            </div>
-            <div className="md:col-span-5">
-              <label className="block text-[10px] uppercase font-bold text-teal-300 mb-1">
-                Three.js Channel Style ({styles3d.length || 133} Presets)
-              </label>
-              <select
-                id="renderExplainer3dStyle"
-                value={explainer3dStyleId}
-                onChange={(e) => setExplainer3dStyleId(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-teal-400/30 text-xs text-zinc-100"
-              >
-                {(station3dFilter === "all"
-                  ? styles3d
-                  : styles3d.filter((s) => s.station === station3dFilter)
-                ).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title}
-                    {s.benchmark_handle ? ` — ${s.benchmark_handle}` : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {(() => {
-              const cur = styles3d.find((s) => s.id === explainer3dStyleId) || styles3d[0];
-              if (!cur) return null;
-              return (
-                <div className="md:col-span-3 flex items-center gap-2">
-                  {cur.card_url && (
-                    <img src={cur.card_url} alt={cur.title} className="w-16 h-10 rounded object-cover border border-white/10 shrink-0" />
-                  )}
-                  <div className="min-w-0 text-[10.5px]">
-                    <div className="font-bold text-white truncate">{cur.title}</div>
-                    <div className="text-zinc-400 truncate">{cur.benchmark_handle || cur.station_title}</div>
-                  </div>
-                </div>
-              );
-            })()}
           </div>
         )}
 

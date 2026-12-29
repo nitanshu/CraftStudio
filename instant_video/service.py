@@ -11,13 +11,6 @@ from pydantic import BaseModel
 from core.cancel_registry import TaskCancelledError, cancel_task, clear_task, is_cancelled, register_task, set_current_task
 from core.config import DATA_DIR, SIMPLE_VIDEOS_DIR, slugify
 from core.db import get_activities, log_activity
-from engines.explainer3d import (
-    generate_explainer3d_instant_video,
-    is_explainer3d_ready,
-    list_explainer3d_stations,
-    list_explainer3d_styles,
-    render_explainer3d_style_demo,
-)
 from engines.explainroo import (
     EXPLAINROO_FORMATS,
     EXPLAINROO_LANGUAGES,
@@ -122,21 +115,10 @@ _CRAFT_STEP_LABELS = (
     "03 Scene Visuals",
     "04 Master & Export",
 )
-_EXPLAINER3D_STEP_LABELS = (
-    "01 Select 3D Style & Author",
-    "02 Readcheck Dual QA",
-    "03 Render 3D WebGL + Audio",
-    "04 Verify Output",
-)
 
 
 def _init_steps(eng: str) -> list[dict[str, Any]]:
-    if eng == "explainroo":
-        labels = _EXPLAINROO_STEP_LABELS
-    elif eng == "explainer3d":
-        labels = _EXPLAINER3D_STEP_LABELS
-    else:
-        labels = _CRAFT_STEP_LABELS
+    labels = _EXPLAINROO_STEP_LABELS if eng == "explainroo" else _CRAFT_STEP_LABELS
     return [{"id": idx + 1, "label": lbl, "status": "pending"} for idx, lbl in enumerate(labels)]
 
 
@@ -348,13 +330,9 @@ def _run_craft_engine_simple(
 
 @router.get("/api/simple-video/options")
 def get_simple_video_options():
-    styles_3d = list_explainer3d_styles()
     return {
         "ready": os.path.exists(EXPLAINROO_BIN),
-        "explainer3d_ready": is_explainer3d_ready(),
-        "explainer3d_styles_count": len(styles_3d),
-        "explainer3d_stations": list_explainer3d_stations(),
-        "engines": ["explainroo", "explainer3d", "comfyui_wan22", "hyperframes", "revideo", "inhouse_animated"],
+        "engines": ["explainroo", "hyperframes", "revideo", "inhouse_animated"],
         "formats": list(EXPLAINROO_FORMATS),
         "looks": list(EXPLAINROO_LOOKS),
         "languages": list(EXPLAINROO_LANGUAGES),
@@ -369,79 +347,6 @@ def get_simple_video_options():
         "default_language": "en",
         "default_voice": "af_heart",
     }
-
-
-@router.get("/api/explainer3d/styles")
-def get_explainer3d_styles(q: str = "", station: str = "", limit: int = 200):
-    """Return the 133 doorlessai/explainer-video Three.js channel styles with optional search & station filter."""
-    styles = list_explainer3d_styles()
-    st_filter = (station or "").strip().lower()
-    if st_filter and st_filter != "all":
-        styles = [s for s in styles if (s.get("station") or "").lower() == st_filter]
-    query = (q or "").strip().lower()
-    if query:
-        styles = [
-            s for s in styles
-            if query in " ".join([
-                s.get("id", ""),
-                s.get("title", ""),
-                s.get("tagline", ""),
-                s.get("station_title", ""),
-                s.get("benchmark_channel", ""),
-                s.get("benchmark_handle", ""),
-                " ".join(s.get("best_for") or []),
-            ]).lower()
-        ]
-    max_n = max(1, min(200, int(limit or 200)))
-    return {
-        "ready": is_explainer3d_ready(),
-        "total": len(list_explainer3d_styles()),
-        "count": len(styles[:max_n]),
-        "stations": list_explainer3d_stations(),
-        "styles": styles[:max_n],
-    }
-
-
-class Explainer3DDemoReq(BaseModel):
-    style_id: str
-    aspectRatio: str = "16:9"
-
-
-@router.post("/api/explainer3d/render-demo")
-def api_render_explainer3d_demo(req: Explainer3DDemoReq):
-    """Render (or return cached) 1080p MP4 preview for one of the 133 Three.js channel styles."""
-    sid = (req.style_id or "").strip()
-    if not sid:
-        raise HTTPException(400, "style_id is required")
-    ar = "9:16" if req.aspectRatio == "9:16" else "16:9"
-    demo_dir = os.path.join(SIMPLE_VIDEOS_DIR, "_explainer3d_demos")
-    os.makedirs(demo_dir, exist_ok=True)
-    fname = f"{sid}_{ar.replace(':', 'x')}.mp4"
-    out_mp4 = os.path.join(demo_dir, fname)
-    if not (os.path.exists(out_mp4) and os.path.getsize(out_mp4) > 1000):
-        try:
-            render_explainer3d_style_demo(sid, out_mp4, aspect_ratio=ar)
-        except Exception as exc:
-            raise HTTPException(500, f"Demo render failed: {exc}")
-    return {"ok": True, "style_id": sid, "aspectRatio": ar, "demo_url": f"/simple-videos/_explainer3d_demos/{fname}"}
-
-
-class Explainer3DRecommendReq(BaseModel):
-    topic: str
-    angle: str = ""
-    limit: int = 4
-
-
-@router.post("/api/explainer3d/recommend")
-def api_recommend_explainer3d_styles(req: Explainer3DRecommendReq):
-    """Recommend top matching Three.js 3D styles from the 133-style catalog for a topic."""
-    from engines.explainer3d.catalog import recommend_styles_for_topic
-
-    q = (req.topic or "").strip()
-    if not q:
-        raise HTTPException(400, "topic is required")
-    recs = recommend_styles_for_topic(q, req.angle or "", limit=req.limit or 4)
-    return {"ok": True, "topic": q, "styles": recs}
 
 
 @router.get("/api/simple-video/icons")
@@ -536,19 +441,7 @@ def generate_simple_video(req: SimpleGenerateReq, x_user_token: Optional[str] = 
     slug = (req.slug or "").strip() or slugify(topic)
     eng = (req.engine or "explainroo").strip().lower()
     try:
-        if eng == "explainer3d":
-            res = generate_explainer3d_instant_video(
-                slug=slug,
-                topic=topic,
-                angle=req.angle,
-                raw_content=req.content,
-                style_id=req.style_id or None,
-                aspect_ratio=req.aspectRatio,
-                language=req.language,
-                target_seconds=req.target_seconds,
-                token=x_user_token,
-            )
-        elif eng != "explainroo":
+        if eng != "explainroo":
             res = _run_craft_engine_simple(req, slug=slug, token=x_user_token or "default")
         else:
             res = generate_explainroo_video(
@@ -626,24 +519,7 @@ def _launch_simple_worker(run_id: str, req: SimpleGenerateReq, slug: str, tok: s
         register_task(tkey)
         set_current_task(tkey)
         try:
-            if eng == "explainer3d":
-                def _e3d_prog(s_idx: int, s_name: str, s_msg: str, pct: int):
-                    _on_step(s_idx + 1, s_name)
-                    _on_log(s_msg, pct)
-
-                res = generate_explainer3d_instant_video(
-                    slug=slug,
-                    topic=topic,
-                    angle=req.angle,
-                    raw_content=req.content,
-                    style_id=req.style_id or None,
-                    aspect_ratio=req.aspectRatio,
-                    language=req.language,
-                    target_seconds=req.target_seconds,
-                    progress_cb=_e3d_prog,
-                    token=tok,
-                )
-            elif eng != "explainroo":
+            if eng != "explainroo":
                 res = _run_craft_engine_simple(req, slug=slug, token=tok, log_cb=_on_log, start_step=start_step, step_cb=_on_step)
             else:
                 res = generate_explainroo_video(
@@ -1025,33 +901,20 @@ def simple_video_history(
             continue
         if not _simple_media_exists(vurl):
             continue
-        if "_explainer3d_" in vurl and not pl.get("engine"):
-            pl["engine"] = "explainer3d"
         if want_engine and (pl.get("engine") or "explainroo").lower() != want_engine:
             continue
         seen_urls.add(vurl)
         items.append(_attach_simple_project_files(pl))
 
-    # Surface locally rendered Instant Video / Explainer3D MP4s inside simple_videos/* (only non-backup files that exist)
+    # Surface locally rendered Instant Video MP4s inside simple_videos/* (only non-backup files that exist)
     if os.path.isdir(SIMPLE_VIDEOS_DIR):
-        import json as _json
         for sdir in sorted(os.listdir(SIMPLE_VIDEOS_DIR), reverse=True):
             full_sdir = os.path.join(SIMPLE_VIDEOS_DIR, sdir)
             if not os.path.isdir(full_sdir) or sdir.startswith("_"):
                 continue
-            meta_file = os.path.join(full_sdir, "explainer3d_proj", "meta.json")
-            meta_disk: dict = {}
-            if os.path.exists(meta_file):
-                try:
-                    meta_disk = _json.load(open(meta_file, encoding="utf-8")) or {}
-                except Exception:
-                    meta_disk = {}
             for fn in sorted(os.listdir(full_sdir)):
-                is_3d = "_explainer3d_" in fn and fn.endswith(".mp4")
-                is_2d = "_explainroo_" in fn and fn.endswith(".mp4")
-                if (is_3d or is_2d) and "_backup" not in fn:
-                    detected_eng = "explainer3d" if is_3d else "explainroo"
-                    if want_engine and detected_eng != want_engine:
+                if "_explainroo_" in fn and fn.endswith(".mp4") and "_backup" not in fn:
+                    if want_engine and want_engine != "explainroo":
                         continue
                     vurl = f"/simple-videos/{sdir}/{fn}"
                     if vurl in seen_urls or not _simple_media_exists(vurl):
@@ -1062,32 +925,19 @@ def simple_video_history(
                     cov = f"/simple-videos/{sdir}/{base}.cover.jpg" if os.path.exists(os.path.join(full_sdir, f"{base}.cover.jpg")) else ""
                     srt = f"/simple-videos/{sdir}/{base}.srt" if os.path.exists(os.path.join(full_sdir, f"{base}.srt")) else ""
                     chap = f"/simple-videos/{sdir}/{base}.chapters.txt" if os.path.exists(os.path.join(full_sdir, f"{base}.chapters.txt")) else ""
-                    rev_dir = os.path.join(full_sdir, "review")
-                    rev_frames = []
-                    if os.path.isdir(rev_dir):
-                        rev_frames = [
-                            f"/simple-videos/{sdir}/review/{rf}"
-                            for rf in sorted(os.listdir(rev_dir))
-                            if rf.endswith((".png", ".jpg", ".webp"))
-                        ][:6]
-                    entry = {
+                    items.append(_attach_simple_project_files({
                         "slug": sdir,
-                        "engine": detected_eng,
-                        "topic": meta_disk.get("topic") or sdir.replace("_", " ").title(),
-                        "angle": meta_disk.get("angle") or "",
-                        "style_id": meta_disk.get("style_id") or "",
-                        "style_title": meta_disk.get("style_title") or ("Explainer3D" if is_3d else ""),
-                        "theme": meta_disk.get("theme") or "studio",
-                        "aspectRatio": meta_disk.get("aspectRatio") or ar,
-                        "voice": meta_disk.get("voice") or "af_heart",
-                        "duration": meta_disk.get("duration") or 0,
+                        "engine": "explainroo",
+                        "topic": sdir.replace("_", " ").title(),
+                        "theme": "studio",
+                        "aspectRatio": ar,
+                        "voice": "af_heart",
+                        "duration": 0,
                         "video_url": vurl,
                         "cover_url": cov,
                         "srt_url": srt,
                         "chapters_url": chap,
-                        "video_review": meta_disk.get("video_review") or ({"frames": rev_frames} if rev_frames else None),
-                    }
-                    items.append(_attach_simple_project_files(entry))
+                    }))
 
     items.sort(key=lambda x: _simple_media_mtime(x.get("video_url") or ""), reverse=True)
     max_items = max(1, min(20, int(limit or 3)))

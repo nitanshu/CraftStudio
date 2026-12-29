@@ -65,7 +65,7 @@ export const Modals: React.FC = () => {
   useEffect(() => {
     if (!quickLaunchOpen) return;
     if (selectedTemplate) {
-      if (["hyperframes", "explainroo", "revideo", "comfyui_wan22", "inhouse_animated"].includes(selectedTemplate.engine)) {
+      if (["hyperframes", "explainroo", "revideo", "inhouse_animated"].includes(selectedTemplate.engine)) {
         setQlEngine(selectedTemplate.engine);
       }
       setQlPlatform(selectedTemplate.aspect_ratio === "9:16" ? "reel" : "youtube");
@@ -567,7 +567,6 @@ export const Modals: React.FC = () => {
                           <option value="hyperframes">Motion Graphics Web (HyperFrames)</option>
                           <option value="explainroo">Instant Video ($0 2D Studio)</option>
                           <option value="revideo">Animated Scene Canvas (Revideo)</option>
-                          <option value="comfyui_wan22">Wan 2.2 AI Video (ComfyUI $0)</option>
                           <option value="inhouse_animated">Fast 2.5D CPU Animator</option>
                         </select>
                       </div>

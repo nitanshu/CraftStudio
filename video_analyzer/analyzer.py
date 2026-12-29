@@ -26,7 +26,7 @@ class InitiateSimilarReq(BaseModel):
     analysis_slug: str = ""
     topic: str
     angle: str = ""
-    engine: str = "hyperframes"  # explainroo | hyperframes | revideo | comfyui_wan22 | fal_ai | inhouse_animated
+    engine: str = "hyperframes"  # explainroo | hyperframes | revideo | fal_ai | inhouse_animated
     aspect_ratio: str = "16:9"
     voice: str = "en-US-AndrewNeural"
     audio_mode: str = "clone_tts"  # clone_tts | extract_original_audio | music_only | native_audio
@@ -246,7 +246,7 @@ User extra focus: {focus_question or 'General breakdown of style category (2D ca
 
 IMPORTANT HONESTY & CLASSIFICATION RULES:
 - First classify `"visual_style_category"` honestly from the frames: `"2d_cartoon"`, `"3d_pixar"`, `"anime"`, `"tech_diagram"`, or `"live_action"`.
-- If the frames show cartoon/Pixar/anime characters, storytelling scenes, animals, or kids entertainment, set `"is_animated_reel": true`, do NOT default to ByteByteGo tech diagrams, extract a full `"character_art_bible"` (character look, outfit, colors, lighting, camera moves, shot pacing), generate 4-6 short 5-second `"shot_prompts"`, and recommend `"comfyui_wan22"` (or `"fal_ai"` for cloud I2V).
+- If the frames show cartoon/Pixar/anime characters, storytelling scenes, animals, or kids entertainment, set `"is_animated_reel": true`, do NOT default to ByteByteGo tech diagrams, extract a full `"character_art_bible"` (character look, outfit, colors, lighting, camera moves, shot pacing), generate 4-6 short 5-second `"shot_prompts"`, and recommend `"fal_ai"` for character I2V.
 - Clean 2D tech icons/arrows/boxes on a solid background (e.g. ByteByteGo diagrams) should set `"visual_style_category": "tech_diagram"`, `"is_animated_reel": false`, `"uses_threejs_or_3d": false`, and recommend `"explainroo"`.
 
 Return STRICT valid JSON matching this schema:
@@ -293,7 +293,7 @@ Return STRICT valid JSON matching this schema:
     ]
   }},
   "recreate_in_craftstudio": {{
-    "recommended_engine": "explainroo | hyperframes | revideo | comfyui_wan22 | fal_ai",
+    "recommended_engine": "explainroo | hyperframes | revideo | fal_ai",
     "recommended_caption_style": "auto",
     "suggested_topic": "Clean topic title to build in CraftStudio",
     "suggested_angle": "Focused 1-line creative angle",
@@ -484,10 +484,10 @@ def _build_recreation_blueprint(
     has_fal = bool((keys.get("fal_api_key") or "").strip())
 
     if is_animated:
-        rec_engine = "fal_ai" if has_fal else "comfyui_wan22"
+        rec_engine = "fal_ai" if has_fal else "hyperframes"
     elif is_flat or uses_3d is False:
         rec_engine = "explainroo"
-    elif raw_eng in ("explainroo", "hyperframes", "revideo", "comfyui_wan22", "fal_ai", "inhouse_animated"):
+    elif raw_eng in ("explainroo", "hyperframes", "revideo", "fal_ai", "inhouse_animated"):
         rec_engine = raw_eng
     else:
         rec_engine = "hyperframes"
@@ -554,7 +554,6 @@ def _build_recreation_blueprint(
         "explainroo": "Explainroo (Kokoro + 2D Studio Diagrams)",
         "hyperframes": "HyperFrames (HTML + GSAP)",
         "revideo": "Revideo (TS Scene2D)",
-        "comfyui_wan22": "ComfyUI Wan 2.2 TI2V-5B + I2V (Local RTX 3050 8 GB)",
         "fal_ai": "fal.ai Cloud Video (Veo 3 / Kling / Hailuo I2V)",
         "inhouse_animated": "Fast 2.5D CPU Animator",
     }
@@ -858,7 +857,7 @@ def initiate_from_analysis(req: InitiateSimilarReq, x_user_token: Optional[str] 
         )
         return {"ok": True, "mode": "explainroo", **started}
 
-    # 2. CraftStudio Multi-Engine path (hyperframes | revideo | comfyui_wan22 | inhouse_animated)
+    # 2. CraftStudio Multi-Engine path (hyperframes | revideo | fal_ai | inhouse_animated)
     from engines import normalize_render_engine
     from dashboard.auth_and_vault import _build_project_snapshot
     from pipeline.automation_runner import AutomateJobReq, start_background_job
@@ -903,7 +902,7 @@ def initiate_from_analysis(req: InitiateSimilarReq, x_user_token: Optional[str] 
             preserve_audio = sliced_ok and all(os.path.exists(os.path.join(pdir, "audio", f"seg_{i}.mp3")) for i in range(len(norm_scenes)))
 
     voice_id = req.voice if (req.voice or "").startswith("en-") else "en-US-AndrewNeural"
-    eff_story_mode = (req.story_mode or ("animated_reel" if eng in ("comfyui_wan22", "fal_ai") else "tech")).strip().lower()
+    eff_story_mode = (req.story_mode or ("animated_reel" if eng in ("fal_ai",) else "tech")).strip().lower()
     eff_audio_mode = "music_only" if req.audio_mode == "music_only" else ("native_audio" if req.audio_mode == "native_audio" else ("narration" if eff_story_mode != "animated_reel" else "music_only"))
     ref_frame = os.path.join(PROJECTS_DIR, req.analysis_slug, "frame_1.png") if req.analysis_slug else ""
     copied_ref = ""

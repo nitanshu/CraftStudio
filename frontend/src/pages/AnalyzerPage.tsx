@@ -406,7 +406,6 @@ export const AnalyzerPage: React.FC = () => {
                   <option value="explainroo">explainroo — Instant Video 2D Canvas</option>
                   <option value="hyperframes">hyperframes — HTML + GSAP</option>
                   <option value="revideo">revideo — TS Scene2D</option>
-                  <option value="comfyui_wan22">comfyui_wan22 — Wan 2.2 I2V</option>
                   <option value="fal_ai">fal_ai — Veo 3 / Kling</option>
                   <option value="inhouse_animated">inhouse_animated — Fast 2.5D CPU</option>
                 </select>

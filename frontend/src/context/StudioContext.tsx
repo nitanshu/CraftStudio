@@ -151,8 +151,6 @@ export interface StudioContextValue {
   setScenesEngine: (v: string) => void;
   selectedEngine: string;
   setSelectedEngine: (v: string) => void;
-  explainer3dStyleId: string;
-  setExplainer3dStyleId: (v: string) => void;
   selectedAspect: string;
   setSelectedAspect: (v: string) => void;
   selectedLanguage: string;
@@ -309,7 +307,6 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [scenesAspect, setScenesAspect] = useState("16:9");
   const [scenesEngine, setScenesEngine] = useState("hyperframes");
   const [selectedEngine, setSelectedEngine] = useState("hyperframes");
-  const [explainer3dStyleId, setExplainer3dStyleId] = useState("system-arch-iso");
   const [selectedAspect, setSelectedAspect] = useState("16:9");
   const [selectedLanguage, setSelectedLanguage] = useState("en");
   const [selectedStoryMode, setSelectedStoryMode] = useState("auto");
@@ -772,7 +769,6 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setSelectedTemplate({ ...tpl, engine: detEng, detected_engine: detEng });
 
       setSelectedEngine(detEng);
-      if (attrs?.style_id) setExplainer3dStyleId(attrs.style_id);
       if (["16:9", "9:16"].includes(tpl.aspect_ratio)) setSelectedAspect(tpl.aspect_ratio);
       if (tpl.story_mode) setSelectedStoryMode(tpl.story_mode);
       if (tpl.audio_mode) setAudioMode(tpl.audio_mode);
@@ -790,8 +786,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setSimpleHandoff({
           topic: tplTopic,
           angle: tpl.visual_prompt_style || tpl.diagrams || "",
-          engine: detEng === "explainroo" || detEng === "hyperframes" || detEng === "explainer3d" ? detEng : "explainroo",
-          style_id: attrs?.style_id || undefined,
+          engine: detEng === "explainroo" || detEng === "hyperframes" ? detEng : "explainroo",
           theme: tpl.theme || attrs?.theme || undefined,
           aspectRatio: tpl.aspect_ratio,
           voice: tpl.voice,
@@ -844,7 +839,6 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const finalTopic = (promptText || "").trim();
 
       setSelectedEngine(eng);
-      if (rec.style_id) setExplainer3dStyleId(rec.style_id);
       if (ratio) setSelectedAspect(ratio);
       if (rec.story_mode) setSelectedStoryMode(rec.story_mode);
       if (attrs?.audio_mode) setAudioMode(attrs.audio_mode);
@@ -858,7 +852,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setSelectedTemplate({
           id: rec.template_id,
           name: rec.name,
-          category: rec.kind === "explainer3d" ? "Three.js 3D" : "Recommended",
+          category: "Recommended",
           engine: eng,
           detected_engine: eng,
           technology_label: rec.engine_label,
@@ -881,12 +875,11 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       if (target === "instant") {
         const instantEng =
-          eng === "explainroo" || eng === "explainer3d" || eng === "hyperframes" ? eng : "hyperframes";
+          eng === "explainroo" || eng === "hyperframes" ? eng : "hyperframes";
         setSimpleHandoff({
           topic: finalTopic,
           angle: rec.fit_summary || "",
           engine: instantEng,
-          style_id: rec.style_id || attrs?.style_id,
           theme: attrs?.theme || undefined,
           aspectRatio: ratio,
           voice: rec.voice,
@@ -1070,8 +1063,6 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setScenesEngine,
         selectedEngine,
         setSelectedEngine,
-        explainer3dStyleId,
-        setExplainer3dStyleId,
         selectedAspect,
         setSelectedAspect,
         selectedLanguage,

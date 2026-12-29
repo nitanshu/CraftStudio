@@ -896,7 +896,7 @@ def _default_project_settings_for_niche(niche: str) -> dict:
     if any(k in blob for k in ("reel", "pixar", "cartoon", "story", "animation", "short")):
         return {
             "template_id": "animated_character_reel",
-            "engine": "comfyui_wan22",
+            "engine": "fal_ai",
             "aspect_ratio": "9:16",
             "camera_fov": "Follow Cam 50mm Portrait (9:16)",
             "default_hook": "Expressive 5-second animated character beats with music bed",

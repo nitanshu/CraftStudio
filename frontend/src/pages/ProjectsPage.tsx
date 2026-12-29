@@ -291,7 +291,6 @@ export const ProjectsPage: React.FC = () => {
                       <option value="explainroo">Instant Video 2D Sketch ($0)</option>
                       <option value="inhouse_animated">2.5D Isometric CPU ($0)</option>
                       <option value="revideo">Revideo Scene2D ($0)</option>
-                      <option value="comfyui_wan22">Wan 2.2 AI Video ($0)</option>
                       <option value="fal_ai">fal.ai</option>
                     </select>
                   </div>

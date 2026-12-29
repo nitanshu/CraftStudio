@@ -10,11 +10,9 @@ import { detectTemplateEngine, extractYouTubeId, fmtNum, fmtShortDate } from "..
 
 const ENGINE_LABELS: Record<string, string> = {
   hyperframes: "HyperFrames 2D",
-  explainer3d: "Three.js 3D",
   explainroo: "Instant Video",
   inhouse_animated: "2.5D Isometric",
   revideo: "Revideo TS",
-  comfyui_wan22: "Wan 2.2 AI",
   fal_ai: "fal.ai AI",
 };
 
@@ -70,7 +68,6 @@ export const DashboardPage: React.FC = () => {
     setTopicDraft,
     setAngleDraft,
     setSelectedEngine,
-    setExplainer3dStyleId,
     setSelectedAspect,
     setQaSlug,
     setQaOriginalUrl,
@@ -181,7 +178,7 @@ export const DashboardPage: React.FC = () => {
         showToast(`Started Instant Video run #${res.run_id} for "${topic}"`, "success");
         return;
       }
-      const isAiAnim = ["comfyui_wan22", "fal_ai"].includes(engine);
+      const isAiAnim = ["fal_ai"].includes(engine);
       const res = await apiPost<any>("/api/jobs/automate", {
         topic,
         angle,
@@ -391,7 +388,7 @@ export const DashboardPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setBentoPrompt("A tiny baby riding a brown pony across a sunny meadow (3D Pixar animated reel)");
-                      setBentoEngine("comfyui_wan22");
+                      setBentoEngine("fal_ai");
                       setBentoRatio("reel");
                     }}
                     className="px-2 py-0.5 rounded-md bg-fuchsia-500/15 hover:bg-fuchsia-500/25 border border-fuchsia-400/25 text-fuchsia-200"
@@ -406,9 +403,7 @@ export const DashboardPage: React.FC = () => {
                     title="Select Render Engine"
                   >
                     <option value="hyperframes">HyperFrames 2D</option>
-                    <option value="explainer3d">Three.js 3D (133 Styles)</option>
                     <option value="explainroo">Instant Video ($0 2D Studio)</option>
-                    <option value="comfyui_wan22">Wan 2.2 AI (ComfyUI + I2V)</option>
                     <option value="fal_ai">fal.ai (Veo3 / Kling / Hailuo)</option>
                     <option value="revideo">Revideo Canvas</option>
                     <option value="inhouse_animated">2.5D Isometric</option>
@@ -536,10 +531,6 @@ export const DashboardPage: React.FC = () => {
                 if (!bentoPrompt.trim() && (tpl.default_topic || tpl.name)) {
                   setBentoPrompt(tpl.default_topic || tpl.name);
                 }
-              }}
-              onPickExplainer3d={(styleId) => {
-                setBentoEngine("explainer3d");
-                setExplainer3dStyleId(styleId);
               }}
             />
           </div>

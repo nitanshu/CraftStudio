@@ -152,7 +152,7 @@ def _build_project_snapshot(
 
     engine_renders = []
     if os.path.exists(pdir):
-        for eng in ("hyperframes", "revideo", "comfyui_wan22", "inhouse_animated"):
+        for eng in ("hyperframes", "revideo", "inhouse_animated"):
             for ar, tag in (("16:9", "16x9"), ("9:16", "9x16")):
                 full_f = f"{slug}_engine_{eng}_{tag}.mp4"
                 if os.path.exists(os.path.join(pdir, full_f)):

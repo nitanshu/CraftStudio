@@ -270,9 +270,7 @@ export const ScriptPromptsPanel: React.FC = () => {
             className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100"
           >
             <option value="hyperframes">HyperFrames — 2D Diagrams &amp; Paper Sketch ($0 Free)</option>
-            <option value="explainer3d">Explainer3D — Three.js 3D Studio (133 Styles · $0 WebGL)</option>
             <option value="explainroo">Explainroo — Kokoro 82M + Rough.js Sketch Studio ($0 Free)</option>
-            <option value="comfyui_wan22">Wan 2.2 AI Video — Local Illustrated / Cinematic ($0 GPU)</option>
             <option value="revideo">Revideo — TypeScript Scene2D ($0 Free)</option>
             <option value="inhouse_animated">Fast 2.5D / 3D Isometric Animator ($0 Free CPU)</option>
             <option value="pixabay">Pixabay — Stock Video Clips</option>

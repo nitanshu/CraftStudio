@@ -2,7 +2,6 @@ export type ViewId =
   | "dashboard"
   | "simple"
   | "create"
-  | "3dvideos"
   | "templates"
   | "jobs"
   | "tools"
@@ -27,7 +26,6 @@ export type RenderEngine =
   | "hyperframes"
   | "explainroo"
   | "revideo"
-  | "comfyui_wan22"
   | "inhouse_animated"
   | "pixabay"
   | "stock_bay"
@@ -181,7 +179,7 @@ export interface TemplateTechnicalAttributes {
 }
 
 export interface TemplateRecommendation {
-  kind: "template" | "explainer3d";
+  kind: "template";
   template_id: string;
   style_id?: string;
   name: string;

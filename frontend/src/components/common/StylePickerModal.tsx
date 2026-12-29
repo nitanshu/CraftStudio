@@ -1,29 +1,15 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { apiGet } from "../../api/client";
+import React, { useMemo, useState } from "react";
 import { useStudio } from "../../context/StudioContext";
 import type { TemplateItem } from "../../types/studio";
-
-interface Explainer3DStyleItem {
-  id: string;
-  title: string;
-  station: string;
-  station_title: string;
-  benchmark_handle?: string;
-  description?: string;
-  world_preset?: string;
-  card_url?: string;
-}
 
 interface StylePickerModalProps {
   open: boolean;
   onClose: () => void;
   onPickTemplate?: (tpl: TemplateItem) => void;
-  onPickExplainer3d?: (styleId: string, title: string) => void;
 }
 
 const ENGINE_FILTER_OPTIONS = [
   { id: "all", label: "All Engines" },
-  { id: "explainer3d", label: "Explainer3D (133)" },
   { id: "hyperframes", label: "HyperFrames 2D" },
   { id: "explainroo", label: "Explainroo Sketch" },
   { id: "revideo", label: "Revideo TS" },
@@ -35,30 +21,17 @@ export const StylePickerModal: React.FC<StylePickerModalProps> = ({
   open,
   onClose,
   onPickTemplate,
-  onPickExplainer3d,
 }) => {
-  const { templates, applyTemplate, setSelectedEngine, setExplainer3dStyleId, showToast } = useStudio();
+  const { templates, applyTemplate } = useStudio();
   const [engineTab, setEngineTab] = useState("all");
   const [search, setSearch] = useState("");
-  const [styles3d, setStyles3d] = useState<Explainer3DStyleItem[]>([]);
-  const [loading3d, setLoading3d] = useState(false);
-
-  useEffect(() => {
-    if (!open || styles3d.length > 0) return;
-    setLoading3d(true);
-    apiGet<{ styles: Explainer3DStyleItem[] }>("/api/explainer3d/styles")
-      .then((res) => setStyles3d(res.styles || []))
-      .catch(() => {})
-      .finally(() => setLoading3d(false));
-  }, [open, styles3d.length]);
 
   const filteredTemplates = useMemo(() => {
-    if (engineTab === "explainer3d") return [];
     const q = search.trim().toLowerCase();
     return templates.filter((t) => {
       const eng = (t.detected_engine || t.engine || "").toLowerCase();
       if (engineTab === "ai_chars") {
-        if (!["comfyui_wan22", "fal_ai", "gemini_veo"].includes(eng)) return false;
+        if (!["fal_ai", "gemini_veo"].includes(eng)) return false;
       } else if (engineTab !== "all" && eng !== engineTab) {
         return false;
       }
@@ -67,19 +40,6 @@ export const StylePickerModal: React.FC<StylePickerModalProps> = ({
     });
   }, [templates, engineTab, search]);
 
-  const filtered3d = useMemo(() => {
-    if (engineTab !== "all" && engineTab !== "explainer3d") return [];
-    const q = search.trim().toLowerCase();
-    const list = q
-      ? styles3d.filter((s) =>
-          `${s.title} ${s.station_title} ${s.benchmark_handle || ""} ${s.description || ""}`
-            .toLowerCase()
-            .includes(q)
-        )
-      : styles3d;
-    return engineTab === "all" ? list.slice(0, 18) : list;
-  }, [styles3d, engineTab, search]);
-
   if (!open) return null;
 
   const chooseTpl = (tpl: TemplateItem) => {
@@ -87,17 +47,6 @@ export const StylePickerModal: React.FC<StylePickerModalProps> = ({
       onPickTemplate(tpl);
     } else {
       applyTemplate(tpl.id, "studio");
-    }
-    onClose();
-  };
-
-  const choose3d = (st: Explainer3DStyleItem) => {
-    if (onPickExplainer3d) {
-      onPickExplainer3d(st.id, st.title);
-    } else {
-      setSelectedEngine("explainer3d");
-      setExplainer3dStyleId(st.id);
-      showToast(`Selected Three.js 3D look: ${st.title}`, "success");
     }
     onClose();
   };
@@ -147,7 +96,7 @@ export const StylePickerModal: React.FC<StylePickerModalProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search Vox, ByteByteGo, Redis, Wan 2.2, Sketch..."
+            placeholder="Search ByteByteGo, Redis, Sketch, Revideo..."
             className="w-full sm:w-64 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-slate-900 px-3 py-1.5 text-[11px] text-slate-900 dark:text-white placeholder-slate-400"
           />
         </div>
@@ -201,70 +150,6 @@ export const StylePickerModal: React.FC<StylePickerModalProps> = ({
             </div>
           )}
 
-          {(filtered3d.length > 0 || loading3d) && (
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Explainer3D Three.js Visual Styles ({engineTab === "all" && !search ? `Top ${filtered3d.length} of ${styles3d.length}` : filtered3d.length})
-                </span>
-                {engineTab === "all" && !search && styles3d.length > 18 && (
-                  <button
-                    type="button"
-                    onClick={() => setEngineTab("explainer3d")}
-                    className="text-[11px] font-bold text-blue-600 dark:text-blue-400 hover:underline"
-                  >
-                    Browse All {styles3d.length} Styles →
-                  </button>
-                )}
-              </div>
-              {loading3d ? (
-                <div className="py-8 text-center text-[12px] text-slate-500">Loading 133 Three.js visual cards...</div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {filtered3d.map((st) => (
-                    <div
-                      key={st.id}
-                      className="flex flex-col justify-between rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-2.5 hover:border-blue-500 transition-colors"
-                    >
-                      <div>
-                        {st.card_url && (
-                          <img
-                            src={st.card_url}
-                            alt={st.title}
-                            loading="lazy"
-                            className="mb-2 h-28 w-full rounded-lg border border-slate-200 dark:border-white/10 object-cover"
-                          />
-                        )}
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-[10px] font-bold text-blue-700 dark:text-blue-300">
-                            {st.station_title}
-                          </span>
-                          {st.benchmark_handle && (
-                            <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[9.5px] font-bold text-slate-700 dark:text-slate-200">
-                              {st.benchmark_handle}
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-1 text-[12px] font-extrabold text-slate-900 dark:text-white">
-                          {st.title}
-                        </div>
-                        <p className="mt-0.5 line-clamp-2 text-[10.5px] text-slate-600 dark:text-slate-300">
-                          {st.description}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => choose3d(st)}
-                        className="mt-2.5 w-full rounded-lg bg-blue-600 hover:bg-blue-700 py-1.5 text-[11px] font-bold text-white"
-                      >
-                        Use 3D Style
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </div>
     </div>

@@ -303,11 +303,11 @@ BUILTIN_TEMPLATES: list[dict] = [
     },
     {
         "id": "animated_character_reel",
-        "name": "Animated Character Reel (2D / 3D Story + Wan 2.2 I2V)",
+        "name": "Animated Character Reel (2D / 3D Story via fal.ai)",
         "category": "Animated Reels",
-        "source_label": "Non-Tech Character Storytelling • Local Wan 2.2 I2V / fal.ai",
+        "source_label": "Non-Tech Character Storytelling • fal.ai Cloud I2V",
         "youtube_url": "",
-        "engine": "comfyui_wan22",
+        "engine": "fal_ai",
         "voice": "en-US-AriaNeural",
         "aspect_ratio": "9:16",
         "story_mode": "animated_reel",
@@ -322,7 +322,7 @@ BUILTIN_TEMPLATES: list[dict] = [
         ),
         "description": (
             "Built for casual animated 9:16 Reels, kids stories, and character shorts — locks a Character & Art-Style Bible, "
-            "renders 5s motion shots via local Wan 2.2 I2V (RTX 3050 8 GB) or fal.ai (Veo 3 / Kling / Hailuo), and mixes music-only audio."
+            "renders 5s motion shots via fal.ai (Veo 3 / Kling / Hailuo), and mixes music-only audio."
         ),
         "demo_url": "/static/templates/vertical_9x16_demo.mp4",
         "source_slug": "a_tiny_baby_riding_a_brown_pony_across_a_sunny_meadow_3d_pixar_animated_reel",
@@ -333,11 +333,11 @@ BUILTIN_TEMPLATES: list[dict] = [
     },
     {
         "id": "ai_multi_character_drama",
-        "name": "AI Multi-Character Dialogue & Action Drama (Wan 2.2 I2V)",
+        "name": "AI Multi-Character Dialogue & Action Drama (fal.ai)",
         "category": "Animated Reels",
-        "source_label": "Human Dialogue, Crowd & Physical Action • Local Wan 2.2 / Character Bible",
+        "source_label": "Human Dialogue, Crowd & Physical Action • fal.ai Character Bible",
         "youtube_url": "",
-        "engine": "comfyui_wan22",
+        "engine": "fal_ai",
         "voice": "en-US-GuyNeural",
         "aspect_ratio": "16:9",
         "story_mode": "animated_reel",
@@ -644,10 +644,8 @@ class SaveTemplateReq(BaseModel):
 _TECH_LABELS = {
     "hyperframes": "HyperFrames 2D",
     "explainroo": "Instant Video",
-    "explainer3d": "Three.js 3D",
     "inhouse_animated": "2.5D Isometric",
     "revideo": "Revideo TS",
-    "comfyui_wan22": "Wan 2.2 AI",
     "fal_ai": "fal.ai AI",
     "gemini_veo": "Gemini Veo",
     "pixabay": "Pixabay Stock",
@@ -688,10 +686,6 @@ def detect_template_tech(tpl: dict) -> dict:
 
     if raw_eng in ("explainroo", "instant_video") or any(k in blob for k in ("explainroo", "instant video", "rough.js", "kokoro 82m", "hand-drawn", "chalkboard")):
         detected_eng = "explainroo"
-    elif raw_eng in ("explainer3d", "explainer_3d", "explainer-video") or any(k in blob for k in ("explainer3d", "three.js 3d", "physical world", "threejs 3d")):
-        detected_eng = "explainer3d"
-    elif raw_eng in ("comfyui_wan22", "wan22") or any(k in blob for k in ("comfyui", "wan 2.2", "wan22", "pixar")):
-        detected_eng = "comfyui_wan22"
     elif raw_eng in ("fal_ai", "fal") or any(k in blob for k in ("fal.ai", "fal_ai", "veo3", "kling", "hailuo")):
         detected_eng = "fal_ai"
     elif raw_eng == "revideo" or "revideo" in blob:
@@ -709,7 +703,7 @@ def detect_template_tech(tpl: dict) -> dict:
     if not story_mode:
         if any(k in blob for k in ("kids", "1+2=3", "abcd", "storybook")):
             story_mode = "kids_learning"
-        elif detected_eng in ("comfyui_wan22", "fal_ai") or "animated_reel" in blob or "animated reel" in blob:
+        elif detected_eng in ("fal_ai",) or "animated_reel" in blob or "animated reel" in blob:
             story_mode = "animated_reel"
         else:
             story_mode = "tech"

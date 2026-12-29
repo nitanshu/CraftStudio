@@ -11,26 +11,6 @@ from tests.helpers import client, make_test_mp4
 
 
 class TestAnimatedReelsAndUi(unittest.TestCase):
-    def test_wan22_9x16_preset_and_i2v_workflow(self):
-        from engines.comfyui_wan22.adapter import build_wan22_workflow, get_wan22_preset
-
-        preset = get_wan22_preset("9:16")
-        self.assertEqual(preset, {"gen_w": 480, "gen_h": 832, "out_w": 720, "out_h": 1280})
-
-        graph = build_wan22_workflow(
-            prompt="Cute baby riding a pony",
-            width=preset["gen_w"],
-            height=preset["gen_h"],
-            start_image_name="character_ref.png",
-        )
-        self.assertEqual(graph["3"]["inputs"]["device"], "cpu")
-        self.assertEqual(graph["11"]["class_type"], "LoadImage")
-        self.assertEqual(graph["11"]["inputs"]["image"], "character_ref.png")
-        self.assertEqual(graph["12"]["class_type"], "ImageScale")
-        self.assertEqual(graph["12"]["inputs"]["width"], 480)
-        self.assertEqual(graph["12"]["inputs"]["height"], 832)
-        self.assertEqual(graph["7"]["inputs"]["start_image"], ["12", 0])
-
     def test_fal_ai_dynamic_aspect_models_and_i2v(self):
         from visual_engines.scene_visuals import _render_fal_ai_clip
 
@@ -112,8 +92,8 @@ class TestAnimatedReelsAndUi(unittest.TestCase):
                 "slug": slug,
                 "topic": "Baby Pony Reel",
                 "context": "Animated Reel",
-                "renderEngine": "comfyui_wan22",
-                "clips_engine": "comfyui_wan22",
+                "renderEngine": "fal_ai",
+                "clips_engine": "fal_ai",
                 "clips_aspect": "9:16",
                 "aspectRatio": "9:16",
                 "story_mode": "animated_reel",
@@ -129,7 +109,7 @@ class TestAnimatedReelsAndUi(unittest.TestCase):
             with patch("visual_engines.video_renderer.synthesize_edge_tts", side_effect=AssertionError("Edge-TTS should not run")):
                 r1 = client.post("/api/module6/render", headers={"X-User-Token": "anim_tok"}, json={
                     "slug": slug,
-                    "renderEngine": "comfyui_wan22",
+                    "renderEngine": "fal_ai",
                     "aspectRatio": "9:16",
                     "audio_mode": "music_only",
                     "use_gpu": False,
@@ -141,7 +121,7 @@ class TestAnimatedReelsAndUi(unittest.TestCase):
 
                 r2 = client.post("/api/module6/render", headers={"X-User-Token": "anim_tok"}, json={
                     "slug": slug,
-                    "renderEngine": "comfyui_wan22",
+                    "renderEngine": "fal_ai",
                     "aspectRatio": "9:16",
                     "audio_mode": "native_audio",
                     "use_gpu": False,
@@ -188,7 +168,7 @@ class TestAnimatedReelsAndUi(unittest.TestCase):
                 token="tok_local",
             )
         self.assertTrue(bp_local["is_animated_reel"])
-        self.assertEqual(bp_local["recommended_engine"], "comfyui_wan22")
+        self.assertEqual(bp_local["recommended_engine"], "hyperframes")
         self.assertEqual(bp_local["story_mode"], "animated_reel")
         self.assertEqual(bp_local["scenes"][0]["duration_sec"], 5)
         self.assertEqual(bp_local["character_art_bible"]["outfit"], "Sky-blue overalls and tiny yellow boots")

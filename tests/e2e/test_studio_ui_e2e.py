@@ -93,24 +93,20 @@ def test_templates_studio_pro_tools_and_projects_views_render_cleanly(browser_pa
     page.click("#qaTabFixerBtn")
     page.wait_for_selector("#fixerCustomPrompt")
 
-    # 4. Tools, Settings & Explainer3D UI integrations (Templates 133 tab, Instant Video, Studio Pro)
+    # 4. Tools & Settings integrations
     page.goto(f"{page._craft_base_url}/?view=templates", wait_until="domcontentloaded")
     page.wait_for_selector("#templateCategoryTabs")
-    page.click("#templateCategoryTabs >> text=Three.js 3D (133)")
-    page.wait_for_selector("#searchExplainer3dStyles")
-    assert page.locator("#templatesGrid tbody tr").count() >= 50
+    assert "Three.js 3D" not in page.inner_text("#templateCategoryTabs")
 
     page.goto(f"{page._craft_base_url}/?view=simple", wait_until="domcontentloaded")
     page.wait_for_selector("#simpleEngineSelect")
-    page.select_option("#simpleEngineSelect", "explainer3d")
-    page.wait_for_selector("#simpleStyle3dWrap")
-    assert page.locator("#simpleStyle3dSelect option").count() == 133
+    simple_opts = page.inner_text("#simpleEngineSelect")
+    assert "explainer3d" not in simple_opts and "ComfyUI" not in simple_opts
 
     page.goto(f"{page._craft_base_url}/?view=6", wait_until="domcontentloaded")
     page.wait_for_selector("#renderEngineSelect")
-    page.select_option("#renderEngineSelect", "explainer3d")
-    page.wait_for_selector("#explainer3dControlsBar")
-    assert page.locator("#renderExplainer3dStyle option").count() == 133
+    render_opts = page.inner_text("#renderEngineSelect")
+    assert "explainer3d" not in render_opts and "ComfyUI" not in render_opts
 
     page.goto(f"{page._craft_base_url}/?view=tools", wait_until="networkidle")
     page.wait_for_selector("#view-tools")
@@ -126,7 +122,7 @@ def test_light_and_dark_theme_all_pages_contrast_and_layout(browser_page):
     """Audit every route, sub-tab, and modal in both Light and Dark mode for overflow, dark controls, and text contrast."""
     page = browser_page
     views = [
-        "dashboard", "simple", "3dvideos", "jobs", "templates", "analyzer",
+        "dashboard", "simple", "jobs", "templates", "analyzer",
         "tools", "projects", "mydata", "activities", "settings",
         "1", "3", "5", "6", "7", "8", "retention", "seo", "thumbs",
     ]
@@ -301,7 +297,7 @@ def test_smart_advisor_style_picker_and_engine_filters(browser_page):
     page.fill("#bentoPromptInput", "three people talking to each other about politics and then one got beaten")
     page.click('[data-testid="smartAdvisorBtn"]')
     page.wait_for_selector('[data-testid="smartAdvisorResults"]', timeout=8000)
-    assert "Wan 2.2 AI" in page.inner_text('[data-testid="smartAdvisorResults"]')
+    assert "fal.ai AI" in page.inner_text('[data-testid="smartAdvisorResults"]')
 
     # Clicking Visual Styles navigates directly to visual Templates workspace
     page.click('button:has-text("Visual Styles")')
@@ -331,35 +327,15 @@ def test_smart_advisor_style_picker_and_engine_filters(browser_page):
     assert page.locator("#btnRebuildNativeShort").is_visible()
     assert page.locator("#toolsOutputsGallery").is_visible()
 
-    # Verify Create Video opens unified mode tabs (Quick Video | 3D Studio | Pro Editor | Video Analyzer)
+    # Verify Create Video opens unified mode tabs (Quick Video | Pro Editor | Video Analyzer)
     page.click('#sidebarNav button:has-text("Create Video")')
     page.wait_for_selector("#createHubSubNav", timeout=5000)
     sub_tabs = page.inner_text("#createHubSubNav")
-    for expected_tab in ("Quick Video", "3D Studio", "Pro Editor", "Video Analyzer"):
+    for expected_tab in ("Quick Video", "Pro Editor", "Video Analyzer"):
         assert expected_tab in sub_tabs
-    page.click('#createHubSubNav button:has-text("3D Studio")')
-    page.wait_for_selector("#view-3dvideos", timeout=5000)
-    page.wait_for_selector("#threeDStylesGrid > div", timeout=8000)
-    assert page.locator("#threeDStylesGrid > div").count() >= 100
-    assert page.locator("#btnGenerate3DVideo").count() == 1
-    assert page.locator("#btnSuggest3dStyles").is_visible()
-    assert page.locator("#threeDSuggestHooksBtn").is_visible()
-    assert page.locator("#threeDHookSuggestionsList button").count() >= 3
-    assert page.locator('#view-3dvideos [data-testid="smartAdvisorBtn"]').is_visible()
+    assert "3D Studio" not in sub_tabs
 
-    page.fill("#threeDTopicInput", "Atomic Habits book mindset summary")
-    page.click("#btnSuggest3dStyles")
-    page.wait_for_selector("#threeDSuggestedStylesPanel", timeout=8000)
-    assert "Minimal Ink Mindset Essays" in page.inner_text("#threeDSuggestedStylesPanel")
-    page.click("#threeDSuggestHooksBtn")
-    page.wait_for_selector("#threeDHookSuggestionsList button", timeout=20000)
-    page.click("#threeDHookSuggestionsList button >> nth=0")
-    assert len(page.input_value("#threeDAngleInput").strip()) > 5
-    page.click('#view-3dvideos [data-testid="smartAdvisorBtn"]')
-    page.wait_for_selector('#view-3dvideos [data-testid="smartAdvisorResults"]', timeout=8000)
-
-    # Also verify Quick Video and Pro Editor show Suggested Hooks right beside their Focus Angle inputs
-    page.click('#createHubSubNav button:has-text("Quick Video")')
+    # Verify Quick Video and Pro Editor show Suggested Hooks & preserve form state across tabs
     page.wait_for_selector("#simpleAngleSuggestions button", timeout=5000)
     assert page.locator("#simpleAngleSuggestions button").count() >= 3
     page.click("#simpleAngleSuggestions button >> nth=0")
@@ -369,7 +345,6 @@ def test_smart_advisor_style_picker_and_engine_filters(browser_page):
     page.wait_for_selector("#scriptHookSuggestionsList button", timeout=5000)
     assert page.locator("#scriptHookSuggestionsList button").count() >= 3
 
-    # Verify AI Advisor ranks Dark Topographic Spotlight Map #1 for geopolitical prompt & form data persists across Quick Video -> 3D Studio -> Pro Editor
     page.click('#createHubSubNav button:has-text("Quick Video")')
     page.wait_for_selector("#simpleTopicInput", timeout=5000)
     page.fill("#simpleTopicInput", "Problem of State of Hormones")
@@ -378,17 +353,7 @@ def test_smart_advisor_style_picker_and_engine_filters(browser_page):
     page.click('#view-simple [data-testid="smartAdvisorBtn"]')
     page.wait_for_selector('#view-simple [data-testid="smartAdvisorResults"]', timeout=8000)
     advisor_txt = page.inner_text('#view-simple [data-testid="smartAdvisorResults"]')
-    assert "Dark Topographic Spotlight Map" in advisor_txt
-    assert "Isometric Cloud Diagram" not in advisor_txt
-
-    page.click('#createHubSubNav button:has-text("3D Studio")')
-    page.wait_for_selector("#threeDTopicInput", timeout=5000)
-    assert page.input_value("#threeDTopicInput") == "Problem of State of Hormones"
-    assert page.input_value("#threeDAngleInput") == "Maritime strait chokepoint & LNG escalation"
-    assert "20% of global LNG" in page.input_value("#view-3dvideos textarea")
-    # Previously rendered 3D videos must remain visible in 3D Studio across tab switches
-    if page.locator("#threeDHistorySection").count() > 0:
-        assert page.locator("#threeDHistoryGrid > div").count() >= 1
+    assert "Paper-Drawn Ink Sketch" in advisor_txt
 
     page.click('#createHubSubNav button:has-text("Pro Editor")')
     page.wait_for_selector("#topicInput", timeout=5000)

@@ -332,7 +332,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
             shutil.copy2(out_16, os.path.join(pdir, f"{req.slug}_engine_explainroo_16x9.mp4"))
         if rendered_9 and os.path.exists(out_9):
             shutil.copy2(out_9, os.path.join(pdir, f"{req.slug}_engine_explainroo_9x16.mp4"))
-        for eng in ("hyperframes", "revideo", "explainroo", "comfyui_wan22", "inhouse_animated"):
+        for eng in ("hyperframes", "revideo", "explainroo", "inhouse_animated"):
             for ar_lbl, tag in (("16:9", "16x9"), ("9:16", "9x16")):
                 ef = f"{req.slug}_engine_{eng}_{tag}.mp4"
                 if os.path.exists(os.path.join(pdir, ef)):
@@ -519,22 +519,18 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         bd.text((385, 1350), "@distributedcraft", font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 30), fill=(102, 252, 241, 240))
         bg.convert("RGB").save(bg_png, "PNG")
 
-    if render_engine in ("hyperframes", "revideo", "explainer3d") and not use_clip_stitch:
+    if render_engine in ("hyperframes", "revideo") and not use_clip_stitch:
         set_task_progress(pct=45, done=2, total=4, unit="steps", stage=f"Rendering {target_ar} timeline via {render_engine}", remaining_label="2 steps left")
         emit_step_log(f"Dispatching unified {target_ar} composition to {render_engine}...")
         try:
             if want_16:
                 spec_16 = plan_to_engine_scene(plan, aspect_ratio="16:9", durations=durs, audio_path=audio_track, fps=30, timing=timing_data)
-                if getattr(req, "explainer3d_style", None) or plan.get("explainer3d_style"):
-                    spec_16["style_id"] = getattr(req, "explainer3d_style", None) or plan.get("explainer3d_style")
                 render_with_engine(render_engine, spec_16, out_16, aspect_ratio="16:9", fps=30, audio_path=audio_track)
                 rendered_16 = f"/projects/{req.slug}/{req.slug}_youtube_16x9.mp4"
                 emit_step_log(f"Saved {render_engine} 16:9 -> {os.path.basename(out_16)}")
                 total_dur = max(total_dur, float(ffprobe_duration(out_16) or total_dur))
             if want_9:
                 spec_9 = plan_to_engine_scene(plan, aspect_ratio="9:16", durations=durs, audio_path=audio_track, fps=30, timing=timing_data)
-                if getattr(req, "explainer3d_style", None) or plan.get("explainer3d_style"):
-                    spec_9["style_id"] = getattr(req, "explainer3d_style", None) or plan.get("explainer3d_style")
                 render_with_engine(render_engine, spec_9, out_9, aspect_ratio="9:16", fps=30, audio_path=audio_track)
                 rendered_9 = f"/projects/{req.slug}/{req.slug}_reels_9x16.mp4"
                 emit_step_log(f"Saved {render_engine} 9:16 -> {os.path.basename(out_9)}")
@@ -711,7 +707,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         "video_16x9": rendered_16,
         "video_9x16": rendered_9,
         "engine_renders": engine_renders,
-        "encoder": render_engine if (render_engine in ("hyperframes", "revideo", "explainer3d") and not use_clip_stitch) else enc["encoder"],
+        "encoder": render_engine if (render_engine in ("hyperframes", "revideo") and not use_clip_stitch) else enc["encoder"],
         "hardware_accel": enc["hardware"],
         "magic_shorts": magic_shorts,
         "video_review": video_review,
@@ -774,10 +770,8 @@ def _run_preview_across_engines(req: PreviewEnginesReq, x_user_token: Optional[s
         out_path = os.path.join(pdir, out_name)
         emit_step_log(f"Comparison preview ({eng} • {ar} • Scene {sidx + 1})...")
         try:
-            if eng in ("hyperframes", "revideo", "explainer3d"):
+            if eng in ("hyperframes", "revideo"):
                 spec = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=sidx, durations=durs, audio_path=audio_src, fps=30)
-                if plan.get("explainer3d_style"):
-                    spec["style_id"] = plan.get("explainer3d_style")
                 render_with_engine(eng, spec, out_path, aspect_ratio=ar, fps=30, audio_path=audio_src)
             else:
                 from visual_engines.scene_visuals import _render_inhouse_scene_clip

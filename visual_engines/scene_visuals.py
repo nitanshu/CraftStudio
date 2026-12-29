@@ -17,8 +17,6 @@ from core.config import PROJECTS_DIR, ffprobe_duration, synthesize_edge_tts
 from core.db import emit_step_log, get_user_keys, log_activity, recover_project_plan, upsert_project_state
 from core.schemas import GenerateSingleSceneReq, GenerateVisualsReq
 from engines import normalize_render_engine, plan_to_engine_scene, render_with_engine
-from engines.comfyui_wan22 import extract_reference_frame, render_wan22_clip
-from engines.explainer3d.adapter import generate_explainer3d_scene_clip
 
 router = APIRouter(tags=["module4"])
 
@@ -396,8 +394,8 @@ def module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] = Head
             raise HTTPException(499, "Scene generation stopped by user.")
 
 
-def _build_wan22_scene_prompt(sc: dict, topic: str, character_bible: Optional[dict] = None, story_mode: str = "") -> str:
-    """Build a visual diffusion prompt suitable for Wan 2.2 (embedding locked character or paper-sketch traits)."""
+def _build_ai_scene_prompt(sc: dict, topic: str, character_bible: Optional[dict] = None, story_mode: str = "") -> str:
+    """Build a visual diffusion prompt suitable for AI Video (embedding locked character or paper-sketch traits)."""
     raw_vp = str(sc.get("visual_prompt") or "").strip()
     narration = str(sc.get("narration") or "").strip()
     title = str(sc.get("scene_title") or "").strip()
@@ -494,7 +492,7 @@ def _render_single_scene_clip(
     if mode == "fal_ai":
         use_fal_model = fal_model or str(plan.get("fal_model") or "veo3/fast")
         _render_fal_ai_clip(
-            _build_wan22_scene_prompt(sc, topic, char_bible, story_mode=str(plan.get("story_mode") or "")),
+            _build_ai_scene_prompt(sc, topic, char_bible, story_mode=str(plan.get("story_mode") or "")),
             out_mp4,
             keys["fal_api_key"],
             aspect_ratio=ar,
@@ -513,35 +511,9 @@ def _render_single_scene_clip(
         _render_pixabay_clip(sc.get("scene_title") or topic, out_mp4, keys["pixabay_api_key"], scene_idx=idx)
     elif mode == "stock_bay":
         _render_stock_bay_clip(sc.get("scene_title") or topic, out_mp4, keys["stock_api_key"], scene_idx=idx)
-    elif mode == "comfyui_wan22":
-        render_wan22_clip(
-            prompt=_build_wan22_scene_prompt(sc, topic, char_bible, story_mode=str(plan.get("story_mode") or "")),
-            out_mp4=out_mp4,
-            aspect_ratio=ar,
-            dur_s=dur,
-            start_image_path=ref_img or None,
-        )
-        # Lock Scene 1 character keyframe for I2V across Shots 2..N in multi-shot projects
-        pdir = os.path.dirname(cdir)
-        auto_ref = os.path.join(pdir, "character_ref.png")
-        if idx == 0 and not ref_img and os.path.exists(out_mp4):
-            try:
-                extract_reference_frame(out_mp4, auto_ref, offset_sec=0.35)
-                plan["reference_image_path"] = auto_ref
-            except Exception:
-                pass
     elif mode in ("hyperframes", "revideo"):
         scene_payload = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=idx, durations=scene_durs, fps=30)
         render_with_engine(mode, scene_payload, out_mp4, aspect_ratio=ar, fps=30)
-    elif mode == "explainer3d":
-        generate_explainer3d_scene_clip(
-            sc,
-            topic,
-            out_mp4,
-            dur_s=dur,
-            aspect_ratio=ar,
-            style_id=plan.get("explainer3d_style") or None,
-        )
     else:
         engine_used = "inhouse_animated"
         _render_inhouse_scene_clip(sc, topic, out_mp4, dur_s=dur)
@@ -602,8 +574,6 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
     ar = "9:16" if (req.aspectRatio or "").strip() == "9:16" else "16:9"
     plan["renderEngine"] = mode
     plan["aspectRatio"] = ar
-    if getattr(req, "style_id", None):
-        plan["explainer3d_style"] = str(req.style_id).strip()
     with open(plan_path, "w") as f:
         json.dump(plan, f, indent=2)
 
@@ -819,10 +789,6 @@ def _run_module4_generate_scene(req: GenerateSingleSceneReq, x_user_token: Optio
     keys = get_user_keys(x_user_token)
     mode = normalize_render_engine(req.renderEngine or req.mode)
     ar = "9:16" if (req.aspectRatio or "").strip() == "9:16" else "16:9"
-    if getattr(req, "style_id", None):
-        plan["explainer3d_style"] = str(req.style_id).strip()
-        with open(plan_path, "w") as f:
-            json.dump(plan, f, indent=2)
     _validate_engine_keys(mode, keys)
 
     sc = scenes[idx]

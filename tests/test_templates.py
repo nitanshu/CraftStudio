@@ -153,10 +153,10 @@ class TestVideoTemplates(unittest.TestCase):
         self.assertGreaterEqual(by_eng.get("explainroo", 0), 3)
         self.assertGreaterEqual(by_eng.get("revideo", 0), 3)
         self.assertGreaterEqual(by_eng.get("hyperframes", 0), 3)
-        self.assertGreaterEqual(by_eng.get("comfyui_wan22", 0), 2)
+        self.assertGreaterEqual(by_eng.get("fal_ai", 0), 2)
 
     def test_smart_advisor_recommendations_and_api(self):
-        # 1. Multi-person dialogue / fight -> AI character acting + $0 satire fallback
+        # 1. Multi-person dialogue / fight -> AI character acting + $0 sketch fallback
         r1 = client.post(
             "/api/templates/recommend",
             headers={"X-User-Token": "tpl_adv_tok"},
@@ -166,10 +166,9 @@ class TestVideoTemplates(unittest.TestCase):
         d1 = r1.json()
         self.assertTrue(d1["needs_ai_characters"])
         engines1 = [x["engine"] for x in d1["recommendations"]]
-        self.assertIn("comfyui_wan22", engines1)
-        self.assertTrue(any(x["engine"] in ("fal_ai", "explainer3d") for x in d1["recommendations"]))
+        self.assertIn("fal_ai", engines1)
 
-        # 2. Tech architecture prompt -> HyperFrames Obsidian + Explainer3D ByteByteGo + Explainroo Blueprint
+        # 2. Tech architecture prompt -> HyperFrames Obsidian + 2.5D Isometric + Explainroo Blueprint
         r2 = client.post(
             "/api/templates/recommend",
             headers={"X-User-Token": "tpl_adv_tok"},
@@ -180,7 +179,7 @@ class TestVideoTemplates(unittest.TestCase):
         self.assertFalse(d2["needs_ai_characters"])
         engines2 = [x["engine"] for x in d2["recommendations"]]
         self.assertIn("hyperframes", engines2)
-        self.assertIn("explainer3d", engines2)
+        self.assertIn("inhouse_animated", engines2)
         self.assertIn("explainroo", engines2)
 
         # 3. Kids math prompt -> Kids Study + Explainroo Paper Math
@@ -195,7 +194,7 @@ class TestVideoTemplates(unittest.TestCase):
         self.assertIn("kids_learning_math_abc", tpl_ids3)
         self.assertIn("explainroo_paper_math", tpl_ids3)
 
-        # 4. Geopolitical / Strait of Hormuz / dictated "Problem of State of Hormones" -> Dark Topographic Spotlight Map #1
+        # 4. Documentary / geopolitics prompt -> Paper Ink Sketch + HyperFrames + Explainroo
         for query in ("Problem of State of Hormones", "Strait of Hormuz geopolitical crisis"):
             r4 = client.post(
                 "/api/templates/recommend",
@@ -206,12 +205,9 @@ class TestVideoTemplates(unittest.TestCase):
             d4 = r4.json()
             recs4 = d4["recommendations"]
             self.assertTrue(recs4, d4)
-            self.assertEqual(recs4[0].get("style_id"), "spotlight-map-flyover", d4)
-            self.assertIn("Dark Topographic Spotlight Map", recs4[0].get("name", ""))
-            style_ids4 = [x.get("style_id") for x in recs4]
-            self.assertIn("vox-halftone", style_ids4)
-            self.assertIn("aviation-design-chronicle", style_ids4)
-            self.assertNotIn("system-arch-iso", style_ids4)
+            tpl_ids4 = [x["template_id"] for x in recs4]
+            self.assertIn("paper_drawn_sketch", tpl_ids4)
+            self.assertNotIn("explainer3d", [x.get("engine") for x in recs4])
 
     def test_youtube_oauth_matching_and_convert_source_endpoint(self):
         from templates_library.templates import _match_youtube_video_specs

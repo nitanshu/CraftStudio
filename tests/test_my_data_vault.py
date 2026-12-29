@@ -124,7 +124,7 @@ class TestMyDataVault(unittest.TestCase):
             job = create_automation_job(tok, topic="Tmp Discard Pony Test", steps=[])
             update_automation_job(job["id"], slug=slug, status="completed")
 
-            r_tpl = client.post("/api/templates/save", headers=h, json={"name": "Tmp Pony Template", "slug": slug, "engine": "comfyui_wan22"})
+            r_tpl = client.post("/api/templates/save", headers=h, json={"name": "Tmp Pony Template", "slug": slug, "engine": "fal_ai"})
             self.assertEqual(r_tpl.status_code, 200, r_tpl.text)
             tid = r_tpl.json()["template"]["id"]
 

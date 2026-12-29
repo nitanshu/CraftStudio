@@ -8,7 +8,6 @@ const VIEW_TITLES: Record<string, string> = {
   dashboard: "Home",
   jobs: "Pipeline — Autopilot Runs & Monitor",
   simple: "Create Video — Quick Video",
-  "3dvideos": "Create Video — 3D Studio",
   templates: "Templates — Styles & Published YouTube",
   analyzer: "Create Video — Video Analyzer",
   projects: "Library — My Projects",
@@ -29,7 +28,6 @@ const VIEW_TITLES: Record<string, string> = {
 
 const CREATE_HUB_MODS: Array<{ id: ViewId; label: string }> = [
   { id: "simple", label: "Quick Video" },
-  { id: "3dvideos", label: "3D Studio" },
   { id: "3", label: "Pro Editor" },
   { id: "analyzer", label: "Video Analyzer" },
 ];
@@ -203,7 +201,7 @@ export const TopHeader: React.FC = () => {
   }, [applyTemplate, dashboard?.recent_topics, loadSavedProjectBySlug, searchQuery, showView, templates]);
 
   const inCreate =
-    ["simple", "3dvideos", "3", "5", "6", "8", "analyzer", "create"].includes(currentView) ||
+    ["simple", "3", "5", "6", "8", "analyzer", "create"].includes(currentView) ||
     (["1", "7"].includes(currentView) && studioNavOrigin === "create");
 
   const inTools =
