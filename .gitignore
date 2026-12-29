@@ -19,6 +19,7 @@ htmlcov/
 # Node.js, Remotion, HyperFrames & Revideo engine dependencies/builds/outputs
 **/node_modules/
 engines/explainroo/vendor/
+engines/explainer3d/vendor/
 engines/remotion/.remotion/
 engines/remotion/dist/
 engines/remotion/build/

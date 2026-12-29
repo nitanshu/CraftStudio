@@ -101,6 +101,8 @@ def normalize_render_engine(engine: Optional[str]) -> str:
     raw = (engine or "hyperframes").strip().lower()
     if raw in ("hyperframes", "hyperframe", "html", "three_webgl", "threejs_3d", "threejs", "webgl", ""):
         return "hyperframes"
+    if raw in ("explainer3d", "explainer_3d", "explainer-video", "3d_channels"):
+        return "explainer3d"
     if raw in ("revideo", "revideo_2d"):
         return "revideo"
     if raw in ("comfyui_wan22", "wan22", "wan2.2", "wan2_comfyui", "comfyui"):

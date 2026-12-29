@@ -22,5 +22,6 @@ exclude = [
   "engines/hyperframes/node_modules",
   "engines/revideo/node_modules",
   "engines/explainroo/vendor",
+  "engines/explainer3d/vendor",
   "static",
 ]

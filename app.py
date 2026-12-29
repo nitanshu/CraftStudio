@@ -12,6 +12,7 @@ from core.db import init_db
 from critic_and_fixer.routes import router as critic_and_fixer_router
 from dashboard.auth_and_vault import router as auth_and_vault_router
 from dashboard.channel_projects import router as channel_projects_router
+from engines.explainer3d import EXPLAINER3D_CARDS_DIR
 from instant_video.service import router as instant_video_router
 from packaging_and_publish.export_packager import router as export_packager_router
 from packaging_and_publish.seo_and_title import router as seo_and_title_router
@@ -40,6 +41,8 @@ app.mount("/simple-videos", StaticFiles(directory=SIMPLE_VIDEOS_DIR), name="simp
 app.mount("/automated", StaticFiles(directory=AUTOMATED_DIR), name="automated")
 app.mount("/outputs", StaticFiles(directory=OUTPUT_DIR), name="outputs")
 app.mount("/output", StaticFiles(directory=OUTPUT_DIR), name="output")
+if os.path.isdir(EXPLAINER3D_CARDS_DIR):
+    app.mount("/explainer3d-cards", StaticFiles(directory=EXPLAINER3D_CARDS_DIR), name="explainer3d_cards")
 
 for domain_router in (
     auth_and_vault_router,

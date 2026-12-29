@@ -18,6 +18,7 @@ from core.db import emit_step_log, get_user_keys, log_activity, recover_project_
 from core.schemas import GenerateSingleSceneReq, GenerateVisualsReq
 from engines import normalize_render_engine, plan_to_engine_scene, render_with_engine
 from engines.comfyui_wan22 import extract_reference_frame, render_wan22_clip
+from engines.explainer3d.adapter import generate_explainer3d_scene_clip
 
 router = APIRouter(tags=["module4"])
 
@@ -532,6 +533,15 @@ def _render_single_scene_clip(
     elif mode in ("hyperframes", "revideo"):
         scene_payload = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=idx, durations=scene_durs, fps=30)
         render_with_engine(mode, scene_payload, out_mp4, aspect_ratio=ar, fps=30)
+    elif mode == "explainer3d":
+        generate_explainer3d_scene_clip(
+            sc,
+            topic,
+            out_mp4,
+            dur_s=dur,
+            aspect_ratio=ar,
+            style_id=plan.get("explainer3d_style") or None,
+        )
     else:
         engine_used = "inhouse_animated"
         _render_inhouse_scene_clip(sc, topic, out_mp4, dur_s=dur)
@@ -592,6 +602,8 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
     ar = "9:16" if (req.aspectRatio or "").strip() == "9:16" else "16:9"
     plan["renderEngine"] = mode
     plan["aspectRatio"] = ar
+    if getattr(req, "style_id", None):
+        plan["explainer3d_style"] = str(req.style_id).strip()
     with open(plan_path, "w") as f:
         json.dump(plan, f, indent=2)
 
@@ -807,6 +819,10 @@ def _run_module4_generate_scene(req: GenerateSingleSceneReq, x_user_token: Optio
     keys = get_user_keys(x_user_token)
     mode = normalize_render_engine(req.renderEngine or req.mode)
     ar = "9:16" if (req.aspectRatio or "").strip() == "9:16" else "16:9"
+    if getattr(req, "style_id", None):
+        plan["explainer3d_style"] = str(req.style_id).strip()
+        with open(plan_path, "w") as f:
+            json.dump(plan, f, indent=2)
     _validate_engine_keys(mode, keys)
 
     sc = scenes[idx]

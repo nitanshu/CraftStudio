@@ -11,6 +11,13 @@ from pydantic import BaseModel
 from core.cancel_registry import TaskCancelledError, cancel_task, clear_task, is_cancelled, register_task, set_current_task
 from core.config import DATA_DIR, SIMPLE_VIDEOS_DIR, slugify
 from core.db import get_activities, log_activity
+from engines.explainer3d import (
+    generate_explainer3d_instant_video,
+    is_explainer3d_ready,
+    list_explainer3d_stations,
+    list_explainer3d_styles,
+    render_explainer3d_style_demo,
+)
 from engines.explainroo import (
     EXPLAINROO_FORMATS,
     EXPLAINROO_LANGUAGES,
@@ -51,6 +58,7 @@ class SimpleGenerateReq(BaseModel):
     content: str = ""
     angle: str = ""
     engine: str = "explainroo"
+    style_id: str = ""
     fmt: str = "narrated-explainer"
     theme: str = "studio"
     aspectRatio: str = "16:9"
@@ -114,10 +122,21 @@ _CRAFT_STEP_LABELS = (
     "03 Scene Visuals",
     "04 Master & Export",
 )
+_EXPLAINER3D_STEP_LABELS = (
+    "01 Select 3D Style & Author",
+    "02 Readcheck Dual QA",
+    "03 Render 3D WebGL + Audio",
+    "04 Verify Output",
+)
 
 
 def _init_steps(eng: str) -> list[dict[str, Any]]:
-    labels = _EXPLAINROO_STEP_LABELS if eng == "explainroo" else _CRAFT_STEP_LABELS
+    if eng == "explainroo":
+        labels = _EXPLAINROO_STEP_LABELS
+    elif eng == "explainer3d":
+        labels = _EXPLAINER3D_STEP_LABELS
+    else:
+        labels = _CRAFT_STEP_LABELS
     return [{"id": idx + 1, "label": lbl, "status": "pending"} for idx, lbl in enumerate(labels)]
 
 
@@ -329,9 +348,13 @@ def _run_craft_engine_simple(
 
 @router.get("/api/simple-video/options")
 def get_simple_video_options():
+    styles_3d = list_explainer3d_styles()
     return {
         "ready": os.path.exists(EXPLAINROO_BIN),
-        "engines": ["explainroo", "comfyui_wan22", "hyperframes", "revideo", "inhouse_animated"],
+        "explainer3d_ready": is_explainer3d_ready(),
+        "explainer3d_styles_count": len(styles_3d),
+        "explainer3d_stations": list_explainer3d_stations(),
+        "engines": ["explainroo", "explainer3d", "comfyui_wan22", "hyperframes", "revideo", "inhouse_animated"],
         "formats": list(EXPLAINROO_FORMATS),
         "looks": list(EXPLAINROO_LOOKS),
         "languages": list(EXPLAINROO_LANGUAGES),
@@ -346,6 +369,61 @@ def get_simple_video_options():
         "default_language": "en",
         "default_voice": "af_heart",
     }
+
+
+@router.get("/api/explainer3d/styles")
+def get_explainer3d_styles(q: str = "", station: str = "", limit: int = 200):
+    """Return the 133 doorlessai/explainer-video Three.js channel styles with optional search & station filter."""
+    styles = list_explainer3d_styles()
+    st_filter = (station or "").strip().lower()
+    if st_filter and st_filter != "all":
+        styles = [s for s in styles if (s.get("station") or "").lower() == st_filter]
+    query = (q or "").strip().lower()
+    if query:
+        styles = [
+            s for s in styles
+            if query in " ".join([
+                s.get("id", ""),
+                s.get("title", ""),
+                s.get("tagline", ""),
+                s.get("station_title", ""),
+                s.get("benchmark_channel", ""),
+                s.get("benchmark_handle", ""),
+                " ".join(s.get("best_for") or []),
+            ]).lower()
+        ]
+    max_n = max(1, min(200, int(limit or 200)))
+    return {
+        "ready": is_explainer3d_ready(),
+        "total": len(list_explainer3d_styles()),
+        "count": len(styles[:max_n]),
+        "stations": list_explainer3d_stations(),
+        "styles": styles[:max_n],
+    }
+
+
+class Explainer3DDemoReq(BaseModel):
+    style_id: str
+    aspectRatio: str = "16:9"
+
+
+@router.post("/api/explainer3d/render-demo")
+def api_render_explainer3d_demo(req: Explainer3DDemoReq):
+    """Render (or return cached) 1080p MP4 preview for one of the 133 Three.js channel styles."""
+    sid = (req.style_id or "").strip()
+    if not sid:
+        raise HTTPException(400, "style_id is required")
+    ar = "9:16" if req.aspectRatio == "9:16" else "16:9"
+    demo_dir = os.path.join(SIMPLE_VIDEOS_DIR, "_explainer3d_demos")
+    os.makedirs(demo_dir, exist_ok=True)
+    fname = f"{sid}_{ar.replace(':', 'x')}.mp4"
+    out_mp4 = os.path.join(demo_dir, fname)
+    if not (os.path.exists(out_mp4) and os.path.getsize(out_mp4) > 1000):
+        try:
+            render_explainer3d_style_demo(sid, out_mp4, aspect_ratio=ar)
+        except Exception as exc:
+            raise HTTPException(500, f"Demo render failed: {exc}")
+    return {"ok": True, "style_id": sid, "aspectRatio": ar, "demo_url": f"/simple-videos/_explainer3d_demos/{fname}"}
 
 
 @router.get("/api/simple-video/icons")
@@ -440,7 +518,18 @@ def generate_simple_video(req: SimpleGenerateReq, x_user_token: Optional[str] = 
     slug = (req.slug or "").strip() or slugify(topic)
     eng = (req.engine or "explainroo").strip().lower()
     try:
-        if eng != "explainroo":
+        if eng == "explainer3d":
+            res = generate_explainer3d_instant_video(
+                slug=slug,
+                topic=topic,
+                angle=req.angle,
+                raw_content=req.content,
+                style_id=req.style_id or None,
+                aspect_ratio=req.aspectRatio,
+                language=req.language,
+                target_seconds=req.target_seconds,
+            )
+        elif eng != "explainroo":
             res = _run_craft_engine_simple(req, slug=slug, token=x_user_token or "default")
         else:
             res = generate_explainroo_video(
@@ -518,7 +607,23 @@ def _launch_simple_worker(run_id: str, req: SimpleGenerateReq, slug: str, tok: s
         register_task(tkey)
         set_current_task(tkey)
         try:
-            if eng != "explainroo":
+            if eng == "explainer3d":
+                def _e3d_prog(s_idx: int, s_name: str, s_msg: str, pct: int):
+                    _on_step(s_idx + 1, s_name)
+                    _on_log(s_msg, pct)
+
+                res = generate_explainer3d_instant_video(
+                    slug=slug,
+                    topic=topic,
+                    angle=req.angle,
+                    raw_content=req.content,
+                    style_id=req.style_id or None,
+                    aspect_ratio=req.aspectRatio,
+                    language=req.language,
+                    target_seconds=req.target_seconds,
+                    progress_cb=_e3d_prog,
+                )
+            elif eng != "explainroo":
                 res = _run_craft_engine_simple(req, slug=slug, token=tok, log_cb=_on_log, start_step=start_step, step_cb=_on_step)
             else:
                 res = generate_explainroo_video(

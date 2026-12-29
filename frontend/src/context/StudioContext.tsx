@@ -43,6 +43,7 @@ export interface SimpleDraftPayload {
   angle?: string;
   content?: string;
   engine?: string;
+  style_id?: string;
   aspectRatio?: string;
   voice?: string;
   script_md?: string;
@@ -127,6 +128,8 @@ export interface StudioContextValue {
   setScenesEngine: (v: string) => void;
   selectedEngine: string;
   setSelectedEngine: (v: string) => void;
+  explainer3dStyleId: string;
+  setExplainer3dStyleId: (v: string) => void;
   selectedAspect: string;
   setSelectedAspect: (v: string) => void;
   selectedLanguage: string;
@@ -277,6 +280,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [scenesAspect, setScenesAspect] = useState("16:9");
   const [scenesEngine, setScenesEngine] = useState("hyperframes");
   const [selectedEngine, setSelectedEngine] = useState("hyperframes");
+  const [explainer3dStyleId, setExplainer3dStyleId] = useState("system-arch-iso");
   const [selectedAspect, setSelectedAspect] = useState("16:9");
   const [selectedLanguage, setSelectedLanguage] = useState("en");
   const [selectedStoryMode, setSelectedStoryMode] = useState("auto");
@@ -942,6 +946,8 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setScenesEngine,
         selectedEngine,
         setSelectedEngine,
+        explainer3dStyleId,
+        setExplainer3dStyleId,
         selectedAspect,
         setSelectedAspect,
         selectedLanguage,

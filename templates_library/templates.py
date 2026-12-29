@@ -418,6 +418,7 @@ class SaveTemplateReq(BaseModel):
 _TECH_LABELS = {
     "hyperframes": "HyperFrames 2D",
     "explainroo": "Instant Video",
+    "explainer3d": "Three.js 3D",
     "inhouse_animated": "2.5D Isometric",
     "revideo": "Revideo TS",
     "comfyui_wan22": "Wan 2.2 AI",
@@ -461,6 +462,8 @@ def detect_template_tech(tpl: dict) -> dict:
 
     if raw_eng in ("explainroo", "instant_video") or any(k in blob for k in ("explainroo", "instant video", "rough.js", "kokoro 82m", "hand-drawn", "chalkboard")):
         detected_eng = "explainroo"
+    elif raw_eng in ("explainer3d", "explainer_3d", "explainer-video") or any(k in blob for k in ("explainer3d", "three.js 3d", "physical world", "threejs 3d")):
+        detected_eng = "explainer3d"
     elif raw_eng in ("comfyui_wan22", "wan22") or any(k in blob for k in ("comfyui", "wan 2.2", "wan22", "pixar")):
         detected_eng = "comfyui_wan22"
     elif raw_eng in ("fal_ai", "fal") or any(k in blob for k in ("fal.ai", "fal_ai", "veo3", "kling", "hailuo")):

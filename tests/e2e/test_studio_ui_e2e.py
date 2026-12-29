@@ -93,7 +93,25 @@ def test_templates_studio_pro_tools_and_projects_views_render_cleanly(browser_pa
     page.click("#qaTabFixerBtn")
     page.wait_for_selector("#fixerCustomPrompt")
 
-    # 4. Tools & Settings views
+    # 4. Tools, Settings & Explainer3D UI integrations (Templates 133 tab, Instant Video, Studio Pro)
+    page.goto(f"{page._craft_base_url}/?view=templates", wait_until="domcontentloaded")
+    page.wait_for_selector("#templateCategoryTabs")
+    page.click("#templateCategoryTabs >> text=Three.js 3D (133)")
+    page.wait_for_selector("#searchExplainer3dStyles")
+    assert page.locator("#templatesGrid tbody tr").count() >= 50
+
+    page.goto(f"{page._craft_base_url}/?view=simple", wait_until="domcontentloaded")
+    page.wait_for_selector("#simpleEngineSelect")
+    page.select_option("#simpleEngineSelect", "explainer3d")
+    page.wait_for_selector("#simpleStyle3dWrap")
+    assert page.locator("#simpleStyle3dSelect option").count() == 133
+
+    page.goto(f"{page._craft_base_url}/?view=6", wait_until="domcontentloaded")
+    page.wait_for_selector("#renderEngineSelect")
+    page.select_option("#renderEngineSelect", "explainer3d")
+    page.wait_for_selector("#explainer3dControlsBar")
+    assert page.locator("#renderExplainer3dStyle option").count() == 133
+
     page.goto(f"{page._craft_base_url}/?view=tools", wait_until="networkidle")
     page.wait_for_selector("#view-tools")
     page.goto(f"{page._craft_base_url}/?view=settings", wait_until="networkidle")

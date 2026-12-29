@@ -38,6 +38,10 @@ export const InstantVideoPage: React.FC = () => {
   const [angle, setAngle] = useState("");
   const [content, setContent] = useState("");
   const [engine, setEngine] = useState("explainroo");
+  const [styleId3d, setStyleId3d] = useState("system-arch-iso");
+  const [styles3d, setStyles3d] = useState<any[]>([]);
+  const [stations3d, setStations3d] = useState<any[]>([]);
+  const [station3dFilter, setStation3dFilter] = useState("all");
   const [theme, setTheme] = useState("studio");
   const [aspectRatio, setAspectRatio] = useState("16:9");
   const [language, setLanguage] = useState("en");
@@ -164,6 +168,15 @@ export const InstantVideoPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshTick]);
 
+  useEffect(() => {
+    apiGet<{ styles?: any[]; stations?: any[] }>("/api/explainer3d/styles?limit=200")
+      .then((res) => {
+        setStyles3d(res.styles || []);
+        setStations3d(res.stations || []);
+      })
+      .catch(() => {});
+  }, []);
+
   // Receive handoffs from Dashboard / Templates / Video Analyzer
   useEffect(() => {
     if (!simpleHandoff) return;
@@ -171,6 +184,7 @@ export const InstantVideoPage: React.FC = () => {
     if (simpleHandoff.angle !== undefined) setAngle(simpleHandoff.angle);
     if (simpleHandoff.content !== undefined) setContent(simpleHandoff.content);
     if (simpleHandoff.engine) setEngine(simpleHandoff.engine);
+    if (simpleHandoff.style_id) setStyleId3d(simpleHandoff.style_id);
     if (simpleHandoff.aspectRatio) setAspectRatio(simpleHandoff.aspectRatio);
     if (simpleHandoff.voice) setVoice(simpleHandoff.voice);
     if (simpleHandoff.script_md) setScriptMd(simpleHandoff.script_md);
@@ -260,6 +274,7 @@ export const InstantVideoPage: React.FC = () => {
         content,
         angle,
         engine,
+        style_id: engine === "explainer3d" ? styleId3d : "",
         fmt,
         theme,
         aspectRatio,
@@ -453,6 +468,82 @@ export const InstantVideoPage: React.FC = () => {
               />
             </div>
 
+            {engine === "explainer3d" && (
+              <div id="simpleStyle3dWrap" className="glass-card-inner p-3.5 space-y-2.5 border border-blue-500/30">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-teal-300">
+                    Three.js 3D Channel Style ({styles3d.length || 133} Presets • Readcheck QA)
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setStation3dFilter("all")}
+                      className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
+                        station3dFilter === "all"
+                          ? "subtab-active"
+                          : "bg-white/5 border-white/10 text-zinc-400"
+                      }`}
+                    >
+                      All ({styles3d.length || 133})
+                    </button>
+                    {stations3d.map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setStation3dFilter(st.id)}
+                        className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
+                          station3dFilter === st.id
+                            ? "subtab-active"
+                            : "bg-white/5 border-white/10 text-zinc-400"
+                        }`}
+                      >
+                        {st.title.split(" ")[0]} ({st.count})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+                  <div className="md:col-span-7">
+                    <select
+                      id="simpleStyle3dSelect"
+                      value={styleId3d}
+                      onChange={(e) => setStyleId3d(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-xs text-zinc-100"
+                    >
+                      {(station3dFilter === "all"
+                        ? styles3d
+                        : styles3d.filter((s) => s.station === station3dFilter)
+                      ).map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.title}
+                          {s.benchmark_handle ? ` — ${s.benchmark_handle} (${s.benchmark_subs || ""})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {(() => {
+                    const cur = styles3d.find((s) => s.id === styleId3d) || styles3d[0];
+                    if (!cur) return null;
+                    return (
+                      <div className="md:col-span-5 flex items-center gap-2.5 text-[11px]">
+                        {cur.card_url && (
+                          <img
+                            src={cur.card_url}
+                            alt={cur.title}
+                            className="w-20 h-11 rounded object-cover border border-white/10 shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-semibold text-white truncate">{cur.title}</div>
+                          <div className="text-zinc-400 truncate">{cur.tagline}</div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
               <div>
                 <label className="block font-semibold text-zinc-300 mb-1">Render Engine</label>
@@ -463,6 +554,7 @@ export const InstantVideoPage: React.FC = () => {
                   className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-teal-200 font-semibold"
                 >
                   <option value="explainroo">Instant Video 2D Sketch ($0)</option>
+                  <option value="explainer3d">Three.js 3D Studio ($0 • 133 Styles)</option>
                   <option value="comfyui_wan22">Wan 2.2 AI Video (ComfyUI $0)</option>
                   <option value="hyperframes">HyperFrames 2D Vector ($0)</option>
                   <option value="revideo">Revideo Scene2D ($0)</option>
