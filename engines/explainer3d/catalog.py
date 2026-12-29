@@ -102,18 +102,36 @@ def list_explainer3d_stations() -> list[dict[str, Any]]:
 
 
 _TOPIC_STYLE_RULES: list[tuple[tuple[str, ...], str]] = [
+    (("strait", "hormuz", "hormones", "chokepoint", "maritime", "shipping", "tanker", "canal", "suez", "panama", "persian gulf", "red sea", "trade route", "state of", "problem of", "crisis", "blockade", "sanction", "geopolit", "territor", "port", "island"), "spotlight-map-flyover"),
+    (("aviation", "flight", "airline", "aircraft", "plane", "airport", "radar", "cutaway", "corridor"), "aviation-design-chronicle"),
+    (("history", "war", "battle", "buxar", "empire", "civilization", "ancient", "map", "border", "country", "nation", "geography", "urban", "colonial"), "vox-halftone"),
     (("redis", "kafka", "database", "sql", "postgres", "cache", "dns", "api", "microservice", "kubernetes", "docker", "cloud", "system design"), "system-arch-iso"),
     (("llm", "transformer", "neural", "gpt", "ai", "agent", "machine learning", "model"), "llm-transformer-3d"),
     (("cpu", "chip", "gpu", "silicon", "hardware", "transistor", "circuit"), "branch-hardware-3d"),
     (("algorithm", "sort", "graph", "tree", "dijkstra", "binary", "hash", "code", "o(n)"), "algorithm-manim-canvas"),
     (("saas", "product", "launch", "startup", "app", "cli", "sdk", "github"), "saas-spatial-tour"),
     (("space", "cosmos", "planet", "black hole", "star", "galaxy", "universe", "quantum"), "kurzgesagt-cosmos"),
-    (("history", "war", "battle", "buxar", "empire", "civilization", "ancient", "map"), "vox-halftone"),
     (("scam", "crime", "fraud", "ponzi", "heist", "investigation", "collapse", "mystery"), "fern-3d-crime-room"),
     (("finance", "money", "inflation", "stock", "wealth", "economy", "market", "chart"), "wealth-scale-skyscraper"),
     (("kids", "math", "add", "count", "alphabet", "english", "school", "learn"), "clean-vector-explainer"),
     (("book", "books", "habit", "habits", "psychology", "mindset", "productivity", "course", "study", "atomic", "summary", "philosophy"), "mindset-minimal-ink"),
 ]
+
+_GEOPOLITICAL_SUPPORT_BOOST: dict[str, tuple[int, str]] = {
+    "spotlight-map-flyover": (36, "Top match for straits, maritime routes, territorial tensions & regional crises"),
+    "vox-halftone": (30, "Editorial halftone & relief map framing for policy, conflict & geography"),
+    "geopolitics-chokepoint": (28, "3D geopolitical globe & chokepoint corridors for trade/energy tensions"),
+    "aviation-design-chronicle": (22, "Cinematic 3D terrain & strategic corridor cutaway staging"),
+    "eastory-frontline-map": (16, "Day-by-day territorial control & animated regional map"),
+    "polity-year-morph": (14, "Political boundary and state-level geographic shifts"),
+}
+
+_GEO_TRIGGER_TOKENS = (
+    "strait", "hormuz", "hormones", "geopolit", "chokepoint", "maritime", "shipping",
+    "tanker", "canal", "suez", "panama", "persian", "gulf", "crisis", "problem",
+    "state", "border", "territory", "territorial", "sanction", "blockade", "island",
+    "port", "region", "country", "nation", "conflict", "oil", "trade", "diplomacy",
+)
 
 
 def recommend_styles_for_topic(topic: str, angle: str = "", limit: int = 4) -> list[dict[str, Any]]:
@@ -123,17 +141,24 @@ def recommend_styles_for_topic(topic: str, angle: str = "", limit: int = 4) -> l
     if not styles:
         return []
     blob = f"{topic} {angle}".lower()
-    tokens = {w for w in re.findall(r"[a-z0-9]{3,}", blob)}
-    primary_match = pick_style_for_topic(topic, angle).get("id")
+    tokens = {w for w in re.findall(r"[a-z0-9]{3,}", blob) if w not in {"the", "and", "for", "with", "how", "why", "what", "that", "this", "from"}}
+    explicit_primary = pick_style_for_topic(topic, angle).get("id")
+    has_geo_signal = any(gt in blob for gt in _GEO_TRIGGER_TOKENS)
 
     scored: list[tuple[int, dict[str, Any], str]] = []
     for st in styles:
-        score = 55
+        score = 45
         reason_parts = []
         sid = st.get("id", "")
-        if sid == primary_match:
+        if explicit_primary and sid == explicit_primary:
             score += 40
             reason_parts.append("Direct topic & visual format match")
+
+        if has_geo_signal and sid in _GEOPOLITICAL_SUPPORT_BOOST:
+            boost, geo_why = _GEOPOLITICAL_SUPPORT_BOOST[sid]
+            score += boost
+            if geo_why not in reason_parts:
+                reason_parts.append(geo_why)
 
         haystack = " ".join([
             sid,
@@ -145,7 +170,7 @@ def recommend_styles_for_topic(topic: str, angle: str = "", limit: int = 4) -> l
         ]).lower()
         hits = [tok for tok in tokens if tok in haystack]
         if hits:
-            score += min(30, len(hits) * 8)
+            score += min(32, len(hits) * 9)
             reason_parts.append(f"Matches: {', '.join(sorted(hits)[:3])}")
 
         if not reason_parts:
@@ -173,14 +198,14 @@ def pick_style_for_topic(topic: str, angle: str = "", explicit_style_id: Optiona
                 return found
     all_styles = list_explainer3d_styles()
     if all_styles:
-        return get_explainer3d_style("system-arch-iso") or all_styles[0]
+        return get_explainer3d_style("vox-halftone") or get_explainer3d_style("mindset-minimal-ink") or all_styles[0]
     return {
-        "id": "system-arch-iso",
-        "station": "03-ai-tech",
-        "station_title": "AI Workflows & Tech Reviews",
-        "title": "Isometric Cloud Diagram",
-        "tagline": "3D physical studio architecture explainer",
-        "palette": ["#FBF9F5", "#14161C", "#2563EB", "#10B981", "#F59E0B"],
+        "id": "spotlight-map-flyover",
+        "station": "05-finance-maps",
+        "station_title": "Finance, History & Geopolitics Maps",
+        "title": "Dark Topographic Spotlight Map",
+        "tagline": "Dark topographic map terrain with dramatic spotlight & route arcs",
+        "palette": ["#0B0E14", "#F8FAFC", "#F59E0B", "#38BDF8", "#10B981"],
         "bgm": "editorial_pulse",
-        "world_preset": "gallery-daylight",
+        "world_preset": "noir-topography",
     }

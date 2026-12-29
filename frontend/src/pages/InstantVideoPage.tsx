@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { apiGet, apiPost, apiUpload } from "../api/client";
+import { HookSuggestionsBar } from "../components/common/HookSuggestionsBar";
 import { SmartAdvisorBox } from "../components/common/SmartAdvisorBox";
 import { StylePickerModal } from "../components/common/StylePickerModal";
 import { VideoReviewStrip } from "../components/common/VideoReviewStrip";
@@ -33,20 +34,26 @@ export const InstantVideoPage: React.FC = () => {
     moveRenderedVideoToCritic,
     discardVideoProject,
     refreshTick,
+    topicDraft: topic,
+    setTopicDraft: setTopic,
+    angleDraft: angle,
+    setAngleDraft: setAngle,
+    sourceNotes: content,
+    setSourceNotes: setContent,
+    selectedAspect: aspectRatio,
+    setSelectedAspect: setAspectRatio,
+    selectedLanguage: language,
+    setSelectedLanguage: setLanguage,
+    explainer3dStyleId: styleId3d,
+    setExplainer3dStyleId: setStyleId3d,
   } = useStudio();
 
   const [activeTab, setActiveTab] = useState<"create" | "source" | "tools" | "library">("create");
-  const [topic, setTopic] = useState("");
-  const [angle, setAngle] = useState("");
-  const [content, setContent] = useState("");
   const [engine, setEngine] = useState("explainroo");
-  const [styleId3d, setStyleId3d] = useState("system-arch-iso");
   const [styles3d, setStyles3d] = useState<any[]>([]);
   const [stations3d, setStations3d] = useState<any[]>([]);
   const [station3dFilter, setStation3dFilter] = useState("all");
   const [theme, setTheme] = useState("studio");
-  const [aspectRatio, setAspectRatio] = useState("16:9");
-  const [language, setLanguage] = useState("en");
   const [voice, setVoice] = useState("af_heart");
   const [targetSeconds, setTargetSeconds] = useState(60);
   const [fmt, setFmt] = useState("narrated-explainer");
@@ -66,8 +73,6 @@ export const InstantVideoPage: React.FC = () => {
     scene_prompts?: Array<{ id: number | string; duration_sec?: number; prompt: string }>;
   } | null>(null);
 
-  const [angleSuggestions, setAngleSuggestions] = useState<Array<{ angle: string; hook?: string }>>([]);
-  const [suggestBusy, setSuggestBusy] = useState(false);
   const [draftBusy, setDraftBusy] = useState(false);
   const [stylePickerOpen, setStylePickerOpen] = useState(false);
 
@@ -211,25 +216,6 @@ export const InstantVideoPage: React.FC = () => {
     setLanguage(lang);
     const list = VOICES_BY_LANG[lang] || VOICES_BY_LANG.en;
     if (!list.some(([id]) => id === voice)) setVoice(list[0][0]);
-  };
-
-  const suggestAngles = async () => {
-    if (!topic.trim()) {
-      showToast("Enter a Video Topic first.", "warning");
-      return;
-    }
-    setSuggestBusy(true);
-    try {
-      const res = await apiPost<{ suggestions: Array<{ angle: string; hook?: string }> }>(
-        "/api/simple-video/suggest-angle",
-        { topic: topic.trim(), content }
-      );
-      setAngleSuggestions(res.suggestions || []);
-    } catch (e: any) {
-      showToast(e?.message || "Failed to suggest angles", "error");
-    } finally {
-      setSuggestBusy(false);
-    }
   };
 
   const draftScriptFiles = async () => {
@@ -420,18 +406,7 @@ export const InstantVideoPage: React.FC = () => {
                 />
               </div>
               <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block font-semibold text-zinc-300">Hook Angle / Focus (Optional)</label>
-                  <button
-                    id="btnSuggestSimpleAngles"
-                    type="button"
-                    disabled={suggestBusy}
-                    onClick={() => void suggestAngles()}
-                    className="px-2.5 py-0.5 rounded-md bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/35 text-teal-200 font-semibold text-[10.5px]"
-                  >
-                    {suggestBusy ? "Thinking..." : "Suggest Hook & Focus"}
-                  </button>
-                </div>
+                <label className="block font-semibold text-zinc-300 mb-1">Hook Angle / Focus (Optional)</label>
                 <input
                   id="simpleAngleInput"
                   type="text"
@@ -443,20 +418,17 @@ export const InstantVideoPage: React.FC = () => {
               </div>
             </div>
 
-            {angleSuggestions.length > 0 && (
-              <div id="simpleAngleSuggestions" className="flex flex-wrap gap-2">
-                {angleSuggestions.map((s, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setAngle(s.angle || s.hook || "")}
-                    className="px-2.5 py-1 rounded-lg bg-teal-500/10 hover:bg-teal-500/20 border border-teal-400/30 text-teal-200 text-[11px]"
-                  >
-                    {s.angle || s.hook}
-                  </button>
-                ))}
-              </div>
-            )}
+            <HookSuggestionsBar
+              topic={topic}
+              content={content}
+              testIdPrefix="simple"
+              buttonId="btnSuggestSimpleAngles"
+              listId="simpleAngleSuggestions"
+              onSelectHook={(hookAngle, kp) => {
+                setAngle(hookAngle);
+                if (kp && !content.trim()) setContent(kp);
+              }}
+            />
 
             <div>
               <label className="block font-semibold text-zinc-300 mb-1">

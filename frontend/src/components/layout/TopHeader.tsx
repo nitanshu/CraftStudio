@@ -6,20 +6,20 @@ import { PRIMARY_NAV } from "./Sidebar";
 
 const VIEW_TITLES: Record<string, string> = {
   dashboard: "Home",
-  jobs: "Pipeline — Automated Creation",
-  "3dvideos": "3D Videos — Three.js WebGL Studio",
+  jobs: "Pipeline — Autopilot Runs & Monitor",
+  simple: "Create Video — Quick Video",
+  "3dvideos": "Create Video — 3D Studio",
   templates: "Templates — Styles & Published YouTube",
-  simple: "Instant Video",
-  analyzer: "Studio Pro — Video Analyzer",
+  analyzer: "Create Video — Video Analyzer",
   projects: "Library — My Projects",
   mydata: "Library — My Data",
   settings: "Settings",
   "1": "Tools — Research & Content Gaps",
-  "3": "Studio Pro — Script & Prompts",
-  "5": "Studio Pro — Voiceover Sync",
-  "6": "Studio Pro — Render Studio",
+  "3": "Create Video — Pro Editor (Script & Prompts)",
+  "5": "Create Video — Pro Editor (Voiceover Sync)",
+  "6": "Create Video — Pro Editor (Visual Engine & Clips)",
   "7": "Tools — Critic & Prompt Fixer",
-  "8": "Tools — Publish & Export Pack",
+  "8": "Create Video — Pro Editor (Publish & Export)",
   tools: "Tools — Media Tools",
   retention: "Tools — Retention Lab",
   seo: "Tools — Title & SEO",
@@ -28,9 +28,10 @@ const VIEW_TITLES: Record<string, string> = {
 };
 
 const CREATE_HUB_MODS: Array<{ id: ViewId; label: string }> = [
-  { id: "3", label: "Studio Pro" },
+  { id: "simple", label: "Quick Video" },
+  { id: "3dvideos", label: "3D Studio" },
+  { id: "3", label: "Pro Editor" },
   { id: "analyzer", label: "Video Analyzer" },
-  { id: "templates", label: "Templates" },
 ];
 
 const TOOL_MODS: Array<{ id: ViewId; label: string }> = [
@@ -202,7 +203,7 @@ export const TopHeader: React.FC = () => {
   }, [applyTemplate, dashboard?.recent_topics, loadSavedProjectBySlug, searchQuery, showView, templates]);
 
   const inCreate =
-    ["3", "5", "6", "8", "analyzer", "templates"].includes(currentView) ||
+    ["simple", "3dvideos", "3", "5", "6", "8", "analyzer", "create"].includes(currentView) ||
     (["1", "7"].includes(currentView) && studioNavOrigin === "create");
 
   const inTools =
@@ -551,11 +552,11 @@ export const TopHeader: React.FC = () => {
           id="createHubSubNav"
           className="border-b border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#0d0d11] px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-2 text-sm"
         >
-          <span className="text-xs uppercase tracking-wider font-bold text-slate-500 dark:text-zinc-500 mr-1">Studio Pro:</span>
+          <span className="text-xs uppercase tracking-wider font-bold text-slate-500 dark:text-zinc-500 mr-1">Create Video:</span>
           {CREATE_HUB_MODS.map((c) => {
             const active =
               (c.id === "3" &&
-                (["3", "5", "6", "8"].includes(currentView) ||
+                (["3", "5", "6", "8", "create"].includes(currentView) ||
                   (["1", "7"].includes(currentView) && studioNavOrigin === "create"))) ||
               c.id === currentView;
             return (

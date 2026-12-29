@@ -195,6 +195,24 @@ class TestVideoTemplates(unittest.TestCase):
         self.assertIn("kids_learning_math_abc", tpl_ids3)
         self.assertIn("explainroo_paper_math", tpl_ids3)
 
+        # 4. Geopolitical / Strait of Hormuz / dictated "Problem of State of Hormones" -> Dark Topographic Spotlight Map #1
+        for query in ("Problem of State of Hormones", "Strait of Hormuz geopolitical crisis"):
+            r4 = client.post(
+                "/api/templates/recommend",
+                headers={"X-User-Token": "tpl_adv_tok"},
+                json={"prompt": query},
+            )
+            self.assertEqual(r4.status_code, 200, r4.text)
+            d4 = r4.json()
+            recs4 = d4["recommendations"]
+            self.assertTrue(recs4, d4)
+            self.assertEqual(recs4[0].get("style_id"), "spotlight-map-flyover", d4)
+            self.assertIn("Dark Topographic Spotlight Map", recs4[0].get("name", ""))
+            style_ids4 = [x.get("style_id") for x in recs4]
+            self.assertIn("vox-halftone", style_ids4)
+            self.assertIn("aviation-design-chronicle", style_ids4)
+            self.assertNotIn("system-arch-iso", style_ids4)
+
     def test_youtube_oauth_matching_and_convert_source_endpoint(self):
         from templates_library.templates import _match_youtube_video_specs
         from core.config import PROJECTS_DIR

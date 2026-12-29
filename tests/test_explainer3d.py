@@ -46,6 +46,16 @@ class TestExplainer3DIntegration(unittest.TestCase):
         self.assertGreaterEqual(len(rec_styles), 3)
         self.assertEqual(rec_styles[0]["id"], "mindset-minimal-ink")
 
+        r_geo = client.post("/api/explainer3d/recommend", json={"topic": "Problem of State of Hormones"})
+        self.assertEqual(r_geo.status_code, 200, r_geo.text)
+        geo_styles = r_geo.json()["styles"]
+        self.assertGreaterEqual(len(geo_styles), 3)
+        self.assertEqual(geo_styles[0]["id"], "spotlight-map-flyover")
+        self.assertEqual(geo_styles[0]["title"], "Dark Topographic Spotlight Map")
+        geo_ids = [s["id"] for s in geo_styles]
+        self.assertIn("vox-halftone", geo_ids)
+        self.assertNotIn("system-arch-iso", geo_ids)
+
     def test_compose_dual_aspect_readcheck_and_real_3d_clip_render(self):
         tmp = tempfile.mkdtemp(prefix="e3d_clip_test_")
         try:

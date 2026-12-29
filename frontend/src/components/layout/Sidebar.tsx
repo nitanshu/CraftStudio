@@ -1,13 +1,11 @@
 import React from "react";
-import { Activity, Box, Columns3, Database, Home, LayoutTemplate, Play, Settings, Wrench, X, PanelLeftClose } from "lucide-react";
+import { Activity, Database, Home, LayoutTemplate, Settings, Sparkles, Wrench, X, PanelLeftClose } from "lucide-react";
 import { useStudio } from "../../context/StudioContext";
 import type { ViewId } from "../../types/studio";
 
 export const PRIMARY_NAV: Array<{ id: ViewId; label: string; icon: React.ReactNode }> = [
   { id: "dashboard", label: "Home", icon: <Home className="w-4 h-4 shrink-0" /> },
-  { id: "simple", label: "Instant Video", icon: <Play className="w-4 h-4 shrink-0" /> },
-  { id: "create", label: "Studio Pro", icon: <Columns3 className="w-4 h-4 shrink-0" /> },
-  { id: "3dvideos", label: "3D Videos", icon: <Box className="w-4 h-4 shrink-0" /> },
+  { id: "simple", label: "Create Video", icon: <Sparkles className="w-4 h-4 shrink-0" /> },
   { id: "templates", label: "Templates", icon: <LayoutTemplate className="w-4 h-4 shrink-0" /> },
   { id: "jobs", label: "Pipeline", icon: <Activity className="w-4 h-4 shrink-0" /> },
   { id: "tools", label: "Tools", icon: <Wrench className="w-4 h-4 shrink-0" /> },
@@ -30,9 +28,9 @@ export const Sidebar: React.FC = () => {
   const activeJobsCount = jobs.filter((j) => j.status === "running" || j.status === "queued").length;
 
   const isNavActive = (id: ViewId): boolean => {
-    if (id === "create") {
+    if (id === "simple") {
       return (
-        ["3", "5", "6", "8", "analyzer", "create"].includes(currentView) ||
+        ["simple", "3dvideos", "3", "5", "6", "8", "analyzer", "create"].includes(currentView) ||
         (["1", "7"].includes(currentView) && studioNavOrigin === "create")
       );
     }
@@ -141,7 +139,7 @@ export const Sidebar: React.FC = () => {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => showView(item.id, item.id === "tools" ? "tools" : item.id === "create" ? "create" : undefined)}
+                  onClick={() => showView(item.id, item.id === "tools" ? "tools" : item.id === "simple" ? "create" : undefined)}
                   className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border text-left text-sm font-semibold transition ${
                     active
                       ? "nav-btn-active"

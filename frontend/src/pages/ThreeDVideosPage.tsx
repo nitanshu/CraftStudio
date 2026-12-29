@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Film, Play, Sparkles, Square } from "lucide-react";
 import { apiGet, apiPost } from "../api/client";
+import { HookSuggestionsBar } from "../components/common/HookSuggestionsBar";
 import { SmartAdvisorBox } from "../components/common/SmartAdvisorBox";
 import { VideoReviewStrip } from "../components/common/VideoReviewStrip";
 import { useStudio } from "../context/StudioContext";
@@ -35,9 +36,16 @@ export const ThreeDVideosPage: React.FC = () => {
     explainer3dStyleId,
     setExplainer3dStyleId,
     setSelectedEngine,
-    setSelectedAspect,
-    setTopicDraft,
-    setAngleDraft,
+    selectedAspect: aspectRatio,
+    setSelectedAspect: setAspectRatio,
+    selectedLanguage: language,
+    setSelectedLanguage: setLanguage,
+    topicDraft: topic,
+    setTopicDraft: setTopic,
+    angleDraft: angle,
+    setAngleDraft: setAngle,
+    sourceNotes: contentNotes,
+    setSourceNotes: setContentNotes,
     moveRenderedVideoToCritic,
     showView,
     showToast,
@@ -48,23 +56,14 @@ export const ThreeDVideosPage: React.FC = () => {
   const [stations3d, setStations3d] = useState<Station3DItem[]>([]);
   const [stationFilter, setStationFilter] = useState("all");
   const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState(explainer3dStyleId || "system-arch-iso");
+  const [selectedId, setSelectedId] = useState(explainer3dStyleId || "spotlight-map-flyover");
 
-  const [topic, setTopic] = useState("");
-  const [angle, setAngle] = useState("");
-  const [contentNotes, setContentNotes] = useState("");
-  const [aspectRatio, setAspectRatio] = useState("16:9");
-  const [language, setLanguage] = useState("en");
   const [targetSeconds, setTargetSeconds] = useState(60);
 
   const [demoBusy, setDemoBusy] = useState(false);
   const [demoUrl, setDemoUrl] = useState("");
   const [suggestStylesBusy, setSuggestStylesBusy] = useState(false);
   const [suggestedStyles, setSuggestedStyles] = useState<Style3DItem[]>([]);
-  const [suggestHooksBusy, setSuggestHooksBusy] = useState(false);
-  const [hookSuggestions, setHookSuggestions] = useState<
-    Array<{ label?: string; hook_angle?: string; key_points?: string; angle?: string; hook?: string }>
-  >([]);
   const [activeRunId, setActiveRunId] = useState("");
   const [liveRun, setLiveRun] = useState<SimpleVideoRun | null>(null);
   const [renderResult, setRenderResult] = useState<SimpleVideoResult | null>(null);
@@ -180,25 +179,6 @@ export const ThreeDVideosPage: React.FC = () => {
     }
   };
 
-  const suggestHooks = async () => {
-    const q = topic.trim();
-    if (!q) {
-      showToast("Enter a 3D Video Topic first to get hook & focus suggestions.", "warning");
-      return;
-    }
-    setSuggestHooksBusy(true);
-    try {
-      const res = await apiPost<{
-        suggestions: Array<{ label?: string; hook_angle?: string; key_points?: string; angle?: string; hook?: string }>;
-      }>("/api/simple-video/suggest-angle", { topic: q, content: contentNotes });
-      setHookSuggestions(res.suggestions || []);
-    } catch (e: any) {
-      showToast(e?.message || "Failed to suggest hooks", "error");
-    } finally {
-      setSuggestHooksBusy(false);
-    }
-  };
-
   const previewDemo = async () => {
     const sid = selectedStyle?.id || selectedId;
     setDemoBusy(true);
@@ -263,9 +243,9 @@ export const ThreeDVideosPage: React.FC = () => {
   const openInStudioPro = () => {
     setSelectedEngine("explainer3d");
     setExplainer3dStyleId(selectedStyle?.id || selectedId);
-    setSelectedAspect(aspectRatio);
-    if (topic.trim()) setTopicDraft(topic.trim());
-    if (angle.trim()) setAngleDraft(angle.trim());
+    setAspectRatio(aspectRatio);
+    if (topic.trim()) setTopic(topic.trim());
+    if (angle.trim()) setAngle(angle.trim());
     showView("3", "create");
     showToast(`Opened "${selectedStyle?.title || selectedId}" inside Studio Pro.`, "success");
   };
@@ -328,20 +308,9 @@ export const ThreeDVideosPage: React.FC = () => {
                 />
               </div>
               <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block font-bold text-slate-700 dark:text-slate-200">
-                    Hook Angle / Focus (Optional)
-                  </label>
-                  <button
-                    id="btnSuggest3dHooks"
-                    type="button"
-                    disabled={suggestHooksBusy}
-                    onClick={() => void suggestHooks()}
-                    className="px-2.5 py-0.5 rounded-md bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-700 dark:bg-violet-500/15 dark:border-violet-400/35 dark:text-violet-200 font-bold text-[10.5px]"
-                  >
-                    {suggestHooksBusy ? "Thinking..." : "Suggest Hook & Focus"}
-                  </button>
-                </div>
+                <label className="block font-bold text-slate-700 dark:text-slate-200 mb-1">
+                  Hook Angle / Focus (Optional)
+                </label>
                 <input
                   id="threeDAngleInput"
                   type="text"
@@ -353,27 +322,15 @@ export const ThreeDVideosPage: React.FC = () => {
               </div>
             </div>
 
-            {hookSuggestions.length > 0 && (
-              <div id="threeDHookSuggestions" className="flex flex-wrap gap-1.5">
-                {hookSuggestions.map((h, i) => {
-                  const text = h.hook_angle || h.angle || h.hook || "";
-                  return (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => {
-                        setAngle(text);
-                        if (h.key_points && !contentNotes.trim()) setContentNotes(h.key_points);
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 dark:bg-violet-500/15 dark:border-violet-400/35 dark:text-violet-200 text-[11px] font-medium text-left"
-                    >
-                      {h.label ? <strong>{h.label}: </strong> : null}
-                      {text}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <HookSuggestionsBar
+              topic={topic}
+              content={contentNotes}
+              testIdPrefix="threeD"
+              onSelectHook={(hookAngle, kp) => {
+                setAngle(hookAngle);
+                if (kp && !contentNotes.trim()) setContentNotes(kp);
+              }}
+            />
 
             {suggestedStyles.length > 0 && (
               <div
@@ -530,9 +487,9 @@ export const ThreeDVideosPage: React.FC = () => {
                   "success"
                 );
                 setSelectedEngine(rec.engine || "hyperframes");
-                setSelectedAspect(rec.aspect_ratio || aspectRatio);
-                if (topic.trim()) setTopicDraft(topic.trim());
-                if (angle.trim()) setAngleDraft(angle.trim());
+                setAspectRatio(rec.aspect_ratio || aspectRatio);
+                if (topic.trim()) setTopic(topic.trim());
+                if (angle.trim()) setAngle(angle.trim());
                 showView("3", "create");
               }}
             />

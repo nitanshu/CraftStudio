@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { apiPost, getToken } from "../../api/client";
+import { HookSuggestionsBar } from "../../components/common/HookSuggestionsBar";
 import { SmartAdvisorBox } from "../../components/common/SmartAdvisorBox";
 import { StylePickerModal } from "../../components/common/StylePickerModal";
 import { useStudio } from "../../context/StudioContext";
@@ -212,6 +213,16 @@ export const ScriptPromptsPanel: React.FC = () => {
           <option value={5}>~5 min (30 × 10s scenes)</option>
         </select>
       </div>
+
+      <HookSuggestionsBar
+        topic={topicDraft || contextTopic}
+        content={sourceNotes}
+        testIdPrefix="script"
+        onSelectHook={(hookAngle, kp) => {
+          setAngleDraft(hookAngle);
+          if (kp && !sourceNotes.trim()) setSourceNotes(kp);
+        }}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         <div>

@@ -4,7 +4,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel
 
-from engines.explainer3d.catalog import get_explainer3d_style
+from engines.explainer3d.catalog import get_explainer3d_style, recommend_styles_for_topic
 
 
 class RecommendTemplateReq(BaseModel):
@@ -35,9 +35,16 @@ _SCIENCE_RE = re.compile(
     r"brain|heart|climate|ocean|earth|gravity|rocket|sun|moon|chemistry|hardware|cpu|gpu|transistor|chip)\b",
     re.IGNORECASE,
 )
+_GEOPOLITICS_MAP_RE = re.compile(
+    r"\b(strait|hormuz|hormones|geopolit\w*|chokepoint|maritime|shipping|tanker|canal|suez|panama|"
+    r"persian gulf|red sea|middle east|trade route|oil supply|lng|blockade|sanction\w*|territor\w*|"
+    r"island\w*|port\w*|state of|problem of|crisis|foreign policy|nato|taiwan|south china sea|corridor)\b",
+    re.IGNORECASE,
+)
 _DOCU_HISTORY_RE = re.compile(
     r"\b(history|battle|war|empire|1764|buxar|king|ancient|crime|heist|scam|fraud|ponzi|"
-    r"investigation|mystery|collapse|exposed|case study|geopolitics|country|map|border)\b",
+    r"investigation|mystery|collapse|exposed|case study|geopolitics|country|map|border|"
+    r"nation|government|state|economy|inflation|aviation|airline|flight)\b",
     re.IGNORECASE,
 )
 _PRODUCT_CODE_RE = re.compile(
@@ -142,6 +149,7 @@ def recommend_templates_for_prompt(
     is_tech = bool(_TECH_ARCH_RE.search(text))
     is_kids = bool(_KIDS_MATH_RE.search(text))
     is_science = bool(_SCIENCE_RE.search(text))
+    is_geopolitics = bool(_GEOPOLITICS_MAP_RE.search(text))
     is_docu = bool(_DOCU_HISTORY_RE.search(text))
     is_product = bool(_PRODUCT_CODE_RE.search(text))
 
@@ -231,6 +239,43 @@ def recommend_templates_for_prompt(
                 "Fast 60s technical explainers in English or Hindi",
             ))
 
+    elif is_geopolitics:
+        detected_category = "Geopolitics, Global Crises & Regional Maps"
+        guidance = "Use dark topographic spotlight maps, relief maps, or strategic 3D corridors so geographic chokepoints, ports, and tensions read with documentary clarity."
+        for sid, sc, bdg, why in [
+            (
+                "spotlight-map-flyover",
+                99,
+                "Best Match • Topographic Spotlight (@Wendoverproductions)",
+                "Dramatic dark topographic terrain with spotlight beams, shipping corridors, and geographic callouts for state & strait crises.",
+            ),
+            (
+                "vox-halftone",
+                94,
+                "Editorial Relief Map • @Vox",
+                "Halftone relief map textures, documentary highlights, and bold editorial annotations for geopolitical issues.",
+            ),
+            (
+                "geopolitics-chokepoint",
+                92,
+                "3D Chokepoint Globe • @johnnyharris",
+                "Rotating 3D geopolitical globe and sea-lane trajectories built for straits, canals, trade & oil/LNG tensions.",
+            ),
+            (
+                "aviation-design-chronicle",
+                88,
+                "Cinematic 3D Cutaway • @MustardChannel",
+                "High-contrast 3D strategic corridor & radar cutaway aesthetic for defense, maritime & aviation documentaries.",
+            ),
+        ]:
+            item = _rec_from_explainer3d(
+                sid, sc, bdg, why,
+                "Straits, state crises, geopolitical corridors & regional deep dives",
+                aspect_ratio=aspect_ratio,
+            )
+            if item:
+                recs.append(item)
+
     elif is_docu:
         detected_category = "History, Geopolitics & Investigative Documentary"
         guidance = "Use relief maps, evidence boards, or parchment ink sketches so timelines and historical figures read cleanly."
@@ -297,20 +342,26 @@ def recommend_templates_for_prompt(
 
     else:
         detected_category = "All-Purpose Explainer & Visual Story"
-        guidance = "Compare top 3 distinct looks below — Obsidian 2D Blueprint, Three.js 3D Physical Stage, or Fast Whiteboard Sketch."
+        guidance = "Compare the best-matched 3D style, Obsidian 2D Blueprint, or Fast Whiteboard Sketch for your topic."
+        top_e3d = recommend_styles_for_topic(prompt, angle, limit=2)
+        if top_e3d:
+            first = top_e3d[0]
+            e3d = _rec_from_explainer3d(
+                first["id"],
+                min(96, int(first.get("match_score") or 92)),
+                f"3D Match • {first.get('benchmark_handle') or 'Explainer3D'}",
+                first.get("why") or first.get("tagline") or "Lit 3D WebGL stage with soft shadows and automated Readcheck QA.",
+                ", ".join(first.get("best_for") or []) or "Visual 3D breakdowns with zero text overlap",
+                aspect_ratio=aspect_ratio,
+            )
+            if e3d:
+                recs.append(e3d)
         if "obsidian_technical_blueprint" in by_id:
             recs.append(_rec_from_template(
-                by_id["obsidian_technical_blueprint"], 93, "Flagship • HyperFrames Obsidian",
-                "Your verified 8-slide YouTube layout with clean cards and audio tail.",
+                by_id["obsidian_technical_blueprint"], 89, "HyperFrames Obsidian",
+                "Structured 8-slide Obsidian Glass layout with crisp callout cards and audio tail.",
                 "Deep dives & structured concept explainers",
             ))
-        e3d = _rec_from_explainer3d(
-            "system-arch-iso", 89, "3D Physical Stage • Explainer3D",
-            "Lit 3D WebGL stage with soft shadows, procedural SFX, and automated Readcheck QA.",
-            "Visual 3D breakdowns with zero text overlap", aspect_ratio=aspect_ratio,
-        )
-        if e3d:
-            recs.append(e3d)
         if "instant_video_sketch_studio" in by_id:
             recs.append(_rec_from_template(
                 by_id["instant_video_sketch_studio"], 86, "Fast $0 Sketch • Explainroo",

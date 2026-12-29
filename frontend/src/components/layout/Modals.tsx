@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { apiPost } from "../../api/client";
+import { HookSuggestionsBar } from "../common/HookSuggestionsBar";
 import { useStudio } from "../../context/StudioContext";
 
 export const Modals: React.FC = () => {
@@ -548,6 +549,11 @@ export const Modals: React.FC = () => {
                       className="w-full px-3 py-2.5 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100 focus:outline-none focus:border-teal-400"
                     />
                   </div>
+                  <HookSuggestionsBar
+                    topic={qlName}
+                    testIdPrefix="ql"
+                    onSelectHook={(hookAngle) => setQlAngle(hookAngle)}
+                  />
                   {quickLaunchMode !== "project" && (
                     <div id="qlVideoOpts" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>

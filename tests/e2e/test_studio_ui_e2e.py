@@ -14,7 +14,7 @@ def test_dashboard_navigation_and_live_panels(browser_page):
         "() => Array.from(document.querySelectorAll('#sidebarNav button'))"
         ".map(b => b.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean)"
     )
-    assert nav_labels[:5] == ["Home", "Instant Video", "Studio Pro", "3D Videos", "Templates"], nav_labels
+    assert nav_labels == ["Home", "Create Video", "Templates", "Pipeline", "Tools", "Library", "Settings"], nav_labels
     assert page.locator("#dashTemplatesGrid > *").count() == 4
     assert page.locator("#dashTopics > *").count() >= 1
     assert page.locator("#btnSyncYoutube").count() == 1
@@ -331,26 +331,66 @@ def test_smart_advisor_style_picker_and_engine_filters(browser_page):
     assert page.locator("#btnRebuildNativeShort").is_visible()
     assert page.locator("#toolsOutputsGallery").is_visible()
 
-    # Verify dedicated 3D Videos tab & 133 channel styles grid
-    page.click('#sidebarNav button:has-text("3D Videos")')
+    # Verify Create Video opens unified mode tabs (Quick Video | 3D Studio | Pro Editor | Video Analyzer)
+    page.click('#sidebarNav button:has-text("Create Video")')
+    page.wait_for_selector("#createHubSubNav", timeout=5000)
+    sub_tabs = page.inner_text("#createHubSubNav")
+    for expected_tab in ("Quick Video", "3D Studio", "Pro Editor", "Video Analyzer"):
+        assert expected_tab in sub_tabs
+    page.click('#createHubSubNav button:has-text("3D Studio")')
     page.wait_for_selector("#view-3dvideos", timeout=5000)
     page.wait_for_selector("#threeDStylesGrid > div", timeout=8000)
     assert page.locator("#threeDStylesGrid > div").count() >= 100
     assert page.locator("#btnGenerate3DVideo").count() == 1
     assert page.locator("#btnSuggest3dStyles").is_visible()
-    assert page.locator("#btnSuggest3dHooks").is_visible()
+    assert page.locator("#threeDSuggestHooksBtn").is_visible()
+    assert page.locator("#threeDHookSuggestionsList button").count() >= 3
     assert page.locator('#view-3dvideos [data-testid="smartAdvisorBtn"]').is_visible()
 
     page.fill("#threeDTopicInput", "Atomic Habits book mindset summary")
     page.click("#btnSuggest3dStyles")
     page.wait_for_selector("#threeDSuggestedStylesPanel", timeout=8000)
     assert "Minimal Ink Mindset Essays" in page.inner_text("#threeDSuggestedStylesPanel")
-    page.click("#btnSuggest3dHooks")
-    page.wait_for_selector("#threeDHookSuggestions button", timeout=20000)
-    page.click("#threeDHookSuggestions button >> nth=0")
+    page.click("#threeDSuggestHooksBtn")
+    page.wait_for_selector("#threeDHookSuggestionsList button", timeout=20000)
+    page.click("#threeDHookSuggestionsList button >> nth=0")
     assert len(page.input_value("#threeDAngleInput").strip()) > 5
     page.click('#view-3dvideos [data-testid="smartAdvisorBtn"]')
     page.wait_for_selector('#view-3dvideos [data-testid="smartAdvisorResults"]', timeout=8000)
+
+    # Also verify Quick Video and Pro Editor show Suggested Hooks right beside their Focus Angle inputs
+    page.click('#createHubSubNav button:has-text("Quick Video")')
+    page.wait_for_selector("#simpleAngleSuggestions button", timeout=5000)
+    assert page.locator("#simpleAngleSuggestions button").count() >= 3
+    page.click("#simpleAngleSuggestions button >> nth=0")
+    assert len(page.input_value("#simpleAngleInput").strip()) > 5
+
+    page.click('#createHubSubNav button:has-text("Pro Editor")')
+    page.wait_for_selector("#scriptHookSuggestionsList button", timeout=5000)
+    assert page.locator("#scriptHookSuggestionsList button").count() >= 3
+
+    # Verify AI Advisor ranks Dark Topographic Spotlight Map #1 for geopolitical prompt & form data persists across Quick Video -> 3D Studio -> Pro Editor
+    page.click('#createHubSubNav button:has-text("Quick Video")')
+    page.wait_for_selector("#simpleTopicInput", timeout=5000)
+    page.fill("#simpleTopicInput", "Problem of State of Hormones")
+    page.fill("#simpleAngleInput", "Maritime strait chokepoint & LNG escalation")
+    page.fill("#simpleContentInput", "20% of global LNG transits narrow strait chokepoints.")
+    page.click('#view-simple [data-testid="smartAdvisorBtn"]')
+    page.wait_for_selector('#view-simple [data-testid="smartAdvisorResults"]', timeout=8000)
+    advisor_txt = page.inner_text('#view-simple [data-testid="smartAdvisorResults"]')
+    assert "Dark Topographic Spotlight Map" in advisor_txt
+    assert "Isometric Cloud Diagram" not in advisor_txt
+
+    page.click('#createHubSubNav button:has-text("3D Studio")')
+    page.wait_for_selector("#threeDTopicInput", timeout=5000)
+    assert page.input_value("#threeDTopicInput") == "Problem of State of Hormones"
+    assert page.input_value("#threeDAngleInput") == "Maritime strait chokepoint & LNG escalation"
+    assert "20% of global LNG" in page.input_value("#view-3dvideos textarea")
+
+    page.click('#createHubSubNav button:has-text("Pro Editor")')
+    page.wait_for_selector("#topicInput", timeout=5000)
+    assert page.input_value("#topicInput") == "Problem of State of Hormones"
+    assert page.input_value("#angleInput") == "Maritime strait chokepoint & LNG escalation"
 
     # Verify Visual Engine & Clips (view=6) uses white/light cards in Light Mode, not old black widgets
     page.goto(f"{page._craft_base_url}/?view=6", wait_until="networkidle")
