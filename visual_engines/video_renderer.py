@@ -668,25 +668,24 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         with open(plan_path, "w") as f:
             json.dump(plan, f, indent=2)
 
-    # Save non-destructive per-engine copy so users can compare hyperframes / revideo / wan22 / 2.5D side-by-side
+    # Track engine render URL without duplicating identical final MP4 files on disk
     engine_renders = []
     if rendered_16 and os.path.exists(out_16):
-        eng_f16 = f"{req.slug}_engine_{render_engine}_16x9.mp4"
-        shutil.copy2(out_16, os.path.join(pdir, eng_f16))
+        engine_renders.append({"engine": render_engine, "aspectRatio": "16:9", "kind": "full", "url": rendered_16})
     if rendered_9 and os.path.exists(out_9):
-        eng_f9 = f"{req.slug}_engine_{render_engine}_9x16.mp4"
-        shutil.copy2(out_9, os.path.join(pdir, eng_f9))
+        engine_renders.append({"engine": render_engine, "aspectRatio": "9:16", "kind": "full", "url": rendered_9})
 
     for eng in ("hyperframes", "revideo", "explainroo", "comfyui_wan22", "inhouse_animated"):
         for ar_lbl, tag in (("16:9", "16x9"), ("9:16", "9x16")):
             ef = f"{req.slug}_engine_{eng}_{tag}.mp4"
-            if os.path.exists(os.path.join(pdir, ef)):
+            if os.path.exists(os.path.join(pdir, ef)) and eng != render_engine:
                 engine_renders.append({"engine": eng, "aspectRatio": ar_lbl, "kind": "full", "url": f"/projects/{req.slug}/{ef}"})
             pf = f"{req.slug}_preview_{eng}_{tag}.mp4"
             if os.path.exists(os.path.join(pdir, pf)):
                 engine_renders.append({"engine": eng, "aspectRatio": ar_lbl, "kind": "preview", "url": f"/projects/{req.slug}/{pf}"})
 
     from core.video_reviewer import review_generated_video
+    from core.cleanup import cleanup_project_intermediates
 
     primary_mp4 = out_16 if (rendered_16 and os.path.exists(out_16)) else (out_9 if (rendered_9 and os.path.exists(out_9)) else "")
     video_review = review_generated_video(
@@ -695,6 +694,9 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         review_dir=os.path.join(pdir, "review"),
         url_prefix=f"/projects/{req.slug}/review",
     ) if primary_mp4 else {"ok": False, "passed": False, "issues": ["No MP4 output"], "frames": []}
+
+    # Prune heavy temporary WAVs and render scratch caches right after final export
+    cleanup_project_intermediates(pdir, keep_audio_mp3=True, keep_script_files=True)
 
     res = {
         "slug": req.slug,

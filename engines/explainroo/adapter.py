@@ -449,6 +449,9 @@ def generate_explainroo_video(
 
     out_url = f"/simple-videos/{slug}/{out_mp4_name}"
     meta_info = build_explainroo_metadata(topic, angle=angle, target_seconds=target_seconds, script_md=script_md)
+    from core.cleanup import cleanup_project_intermediates
+
+    cleanup_project_intermediates(pdir, keep_audio_mp3=False, keep_script_files=True)
     return {
         "slug": slug,
         "engine": "explainroo",

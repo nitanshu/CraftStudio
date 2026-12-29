@@ -87,7 +87,7 @@ class TestMyDataVault(unittest.TestCase):
         import json
         import os
         import shutil
-        from core.config import BASE_DIR, PROJECTS_DIR, SIMPLE_VIDEOS_DIR, STATIC_DIR
+        from core.config import AUTOMATED_DIR, OUTPUT_DIR, PROJECTS_DIR, SIMPLE_VIDEOS_DIR, STATIC_DIR
         from core.db import create_automation_job, log_activity, update_automation_job, upsert_project_state
 
         tok = "discard_test_tok"
@@ -95,12 +95,14 @@ class TestMyDataVault(unittest.TestCase):
         slug = "tmp_discard_pony_test"
         pdir = os.path.join(PROJECTS_DIR, slug)
         sdir = os.path.join(SIMPLE_VIDEOS_DIR, slug)
-        odir = os.path.join(BASE_DIR, "output", slug)
+        adir = os.path.join(AUTOMATED_DIR, slug)
+        odir = os.path.join(OUTPUT_DIR, slug)
         tid = None
         try:
             os.makedirs(os.path.join(pdir, "clips"), exist_ok=True)
             os.makedirs(os.path.join(pdir, "qa_frames"), exist_ok=True)
             os.makedirs(sdir, exist_ok=True)
+            os.makedirs(adir, exist_ok=True)
             os.makedirs(odir, exist_ok=True)
             with open(os.path.join(pdir, "plan.json"), "w") as f:
                 json.dump({"slug": slug, "topic": "Tmp Discard Pony Test", "scenes": []}, f)
@@ -110,6 +112,8 @@ class TestMyDataVault(unittest.TestCase):
                 f.write(b"fakemp4")
             with open(os.path.join(sdir, f"{slug}.mp4"), "wb") as f:
                 f.write(b"fakesimplemp4")
+            with open(os.path.join(adir, f"{slug}_auto.mp4"), "wb") as f:
+                f.write(b"fakeautomp4")
             with open(os.path.join(odir, "out.mp4"), "wb") as f:
                 f.write(b"fakeoutmp4")
 
@@ -128,8 +132,13 @@ class TestMyDataVault(unittest.TestCase):
             self.assertTrue(res["ok"])
             self.assertFalse(os.path.exists(pdir))
             self.assertFalse(os.path.exists(sdir))
+            self.assertFalse(os.path.exists(adir))
             self.assertFalse(os.path.exists(odir))
             self.assertIn(tid, res["deleted_templates"])
+
+            r_prune = client.post("/api/storage/prune", headers=h)
+            self.assertEqual(r_prune.status_code, 200, r_prune.text)
+            self.assertTrue(r_prune.json().get("ok"))
 
             tpls = client.get("/api/templates", headers=h).json()["templates"]
             self.assertFalse(any(t["id"] == tid for t in tpls))
@@ -142,6 +151,7 @@ class TestMyDataVault(unittest.TestCase):
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
             shutil.rmtree(sdir, ignore_errors=True)
+            shutil.rmtree(adir, ignore_errors=True)
             shutil.rmtree(odir, ignore_errors=True)
             if tid:
                 client.delete(f"/api/templates/{tid}", headers=h)

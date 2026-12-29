@@ -74,7 +74,15 @@ def review_generated_video(
     out_dir = review_dir or os.path.join(os.path.dirname(mp4_path), "review")
     if not url_prefix:
         rel = os.path.relpath(out_dir, BASE_DIR).replace("\\", "/")
-        if rel.startswith("projects/"):
+        if rel.startswith("output/projects/"):
+            url_prefix = "/projects/" + rel[len("output/projects/"):]
+        elif rel.startswith("output/instant_video/"):
+            url_prefix = "/simple-videos/" + rel[len("output/instant_video/"):]
+        elif rel.startswith("output/automated/"):
+            url_prefix = "/automated/" + rel[len("output/automated/"):]
+        elif rel.startswith("output/"):
+            url_prefix = "/outputs/" + rel[len("output/"):]
+        elif rel.startswith("projects/"):
             url_prefix = "/" + rel
         elif rel.startswith("simple_videos/"):
             url_prefix = "/simple-videos/" + rel[len("simple_videos/"):]

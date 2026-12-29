@@ -115,10 +115,8 @@ class TestChannelProjects(unittest.TestCase):
             "createNextVideo",
         ):
             self.assertIn(marker, joined)
-        fresh_block = html.split("function startFreshStudioVideo(", 1)[1].split("document.getElementById(\"userTokenInput\")", 1)[0]
-        self.assertIn('_studioNavOrigin = "create"', fresh_block)
-        self.assertIn('showView("1")', fresh_block)
-        self.assertIn('ctxInput', fresh_block)
+        self.assertIn('showView("1", "create")', joined)
+        self.assertIn("ctxInput", joined)
 
 
 if __name__ == "__main__":

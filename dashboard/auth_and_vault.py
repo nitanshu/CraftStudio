@@ -10,7 +10,8 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel
 
 from core.cancel_registry import cancel_task
-from core.config import BASE_DIR, PROJECTS_DIR, SIMPLE_VIDEOS_DIR, ffprobe_duration, load_history, save_history
+from core.cleanup import prune_output_storage
+from core.config import AUTOMATED_DIR, BASE_DIR, OUTPUT_DIR, PROJECTS_DIR, SIMPLE_VIDEOS_DIR, ffprobe_duration, load_history, save_history
 from core.db import (
     delete_project_data,
     get_activities,
@@ -344,7 +345,7 @@ def update_project_state(req: ProjectStateReq, x_user_token: Optional[str] = Hea
 
 def _extract_slug_from_video_url(video_url: str) -> str:
     clean_u = (video_url or "").split("?", 1)[0].split("#", 1)[0].strip()
-    for prefix in ("/projects/", "/simple-videos/", "/outputs/"):
+    for prefix in ("/projects/", "/simple-videos/", "/automated/", "/outputs/", "/output/"):
         if clean_u.startswith(prefix):
             rest = clean_u[len(prefix):].lstrip("/")
             if rest:
@@ -383,7 +384,7 @@ def _discard_project_impl(tok: str, slug: str = "", video_url: str = "") -> dict
             cancel_task(f"job:{j['id']}")
 
     deleted_dirs = []
-    for root in (PROJECTS_DIR, SIMPLE_VIDEOS_DIR, os.path.join(BASE_DIR, "output")):
+    for root in (PROJECTS_DIR, SIMPLE_VIDEOS_DIR, AUTOMATED_DIR, OUTPUT_DIR):
         target_dir = os.path.join(root, clean_slug)
         if os.path.isdir(target_dir):
             shutil.rmtree(target_dir, ignore_errors=True)
@@ -892,11 +893,39 @@ def _collect_all_generated_videos() -> list[dict]:
                     "updated_at": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
                 })
 
-    # 3. Custom Outputs (CraftStudio/output/*/*.mp4)
-    out_root = os.path.join(BASE_DIR, "output")
-    if os.path.isdir(out_root):
-        for entry in sorted(os.listdir(out_root)):
-            odir = os.path.join(out_root, entry)
+    # 3. Automated Runs (CraftStudio/output/automated/*/*.mp4)
+    if os.path.isdir(AUTOMATED_DIR):
+        for entry in sorted(os.listdir(AUTOMATED_DIR)):
+            adir = os.path.join(AUTOMATED_DIR, entry)
+            if not os.path.isdir(adir):
+                continue
+            for fname in sorted(os.listdir(adir)):
+                if not fname.endswith(".mp4") or fname.startswith("_"):
+                    continue
+                fpath = os.path.join(adir, fname)
+                url = f"/automated/{entry}/{fname}"
+                if url in seen_urls or not os.path.isfile(fpath):
+                    continue
+                seen_urls.add(url)
+                st = os.stat(fpath)
+                videos.append({
+                    "project": entry,
+                    "title": entry.replace("_", " ").title(),
+                    "filename": fname,
+                    "url": url,
+                    "source": "Automated Pipeline",
+                    "kind": _classify_video(entry, fname),
+                    "size_mb": round(st.st_size / (1024 * 1024), 1),
+                    "mtime": st.st_mtime,
+                    "updated_at": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
+                })
+
+    # 4. Direct Output Showcases (CraftStudio/output/<showcase>/*.mp4, skipping projects/instant_video/automated)
+    if os.path.isdir(OUTPUT_DIR):
+        for entry in sorted(os.listdir(OUTPUT_DIR)):
+            if entry in ("projects", "instant_video", "automated", "tools"):
+                continue
+            odir = os.path.join(OUTPUT_DIR, entry)
             if not os.path.isdir(odir):
                 continue
             for fname in sorted(os.listdir(odir)):
@@ -922,6 +951,13 @@ def _collect_all_generated_videos() -> list[dict]:
 
     videos.sort(key=lambda x: -x["mtime"])
     return videos
+
+
+@router.post("/api/storage/prune")
+def api_prune_storage():
+    """Remove transient intermediate WAVs, build caches, and stale test leftovers under output/."""
+    res = prune_output_storage(OUTPUT_DIR)
+    return {"ok": True, **res}
 
 
 @router.get("/api/my-data")

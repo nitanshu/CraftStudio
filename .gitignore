@@ -52,15 +52,13 @@ skills-lock.json
 .agents/skills/slideshow/
 .agents/skills/style-sampling/
 
-# Runtime database, local API keys & generated media projects
+# Runtime database, local API keys & generated media outputs
 data/
-projects/
-simple_videos/
 *.db
 *.sqlite
 *.sqlite3
 
-# Generated media files outside projects/
+# Generated media files outside output/
 *.mp4
 *.mov
 *.mkv
@@ -74,5 +72,4 @@ Thumbs.db
 *.swo
 *.tmp
 *.bak
-/projects
 hyperframes/node_modules

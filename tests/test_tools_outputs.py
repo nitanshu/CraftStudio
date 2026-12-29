@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-from core.config import BASE_DIR
+from core.config import PROJECTS_DIR
 from tests.helpers import client
 
 
@@ -23,7 +23,7 @@ class TestToolsOutputs(unittest.TestCase):
         self.assertTrue(tts_data["audio_url"].startswith("/projects/ai_voice/"))
         self.assertGreater(tts_data["duration"], 0.5)
 
-        audio_file = os.path.join(BASE_DIR, tts_data["audio_url"].lstrip("/"))
+        audio_file = os.path.join(PROJECTS_DIR, tts_data["audio_url"][len("/projects/"):].lstrip("/"))
         created_outputs = [audio_file]
         try:
             with tempfile.TemporaryDirectory() as td:
@@ -43,7 +43,7 @@ class TestToolsOutputs(unittest.TestCase):
                 self.assertEqual(r_ar.status_code, 200)
                 self.assertTrue(r_ar.json()["video_url"].startswith("/projects/ratio_converter/"))
                 self.assertIn("square_1x1", r_ar.json()["video_url"])
-                created_outputs.append(os.path.join(BASE_DIR, r_ar.json()["video_url"].lstrip("/")))
+                created_outputs.append(os.path.join(PROJECTS_DIR, r_ar.json()["video_url"][len("/projects/"):].lstrip("/")))
 
                 with open(sample_mp4, "rb") as f:
                     r_cap = client.post(
@@ -56,7 +56,7 @@ class TestToolsOutputs(unittest.TestCase):
                 self.assertTrue(r_cap.json()["video_url"].startswith("/projects/auto_captioner/"))
                 self.assertGreaterEqual(r_cap.json()["word_count"], 3)
                 self.assertTrue(r_cap.json()["video_url"].endswith(".mp4"))
-                created_outputs.append(os.path.join(BASE_DIR, r_cap.json()["video_url"].lstrip("/")))
+                created_outputs.append(os.path.join(PROJECTS_DIR, r_cap.json()["video_url"][len("/projects/"):].lstrip("/")))
         finally:
             for p in created_outputs:
                 if p and os.path.exists(p):

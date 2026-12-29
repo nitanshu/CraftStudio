@@ -1,4 +1,6 @@
 """Background Pipeline Runner & Step-by-Step Job Monitor (8-Stage Automation Queue)."""
+import os
+import shutil
 import threading
 from datetime import datetime, timezone
 from typing import Optional
@@ -7,7 +9,8 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
 from core.cancel_registry import TaskCancelledError, cancel_task, clear_task, raise_if_cancelled, register_task, set_current_task
-from core.config import PROJECTS_DIR, slugify
+from core.cleanup import cleanup_project_intermediates
+from core.config import AUTOMATED_DIR, PROJECTS_DIR, slugify
 from core.db import (
     create_automation_job,
     get_automation_job,
@@ -191,6 +194,23 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
         steps[idx].setdefault("logs", []).append(f"[{_hms()}] {msg}")
 
     def _sync(active_key: str, job_status: str = "running") -> None:
+        # Organize completed automated deliverables into output/automated/<slug>/ and prune heavy staging files
+        if slug:
+            pdir = os.path.join(PROJECTS_DIR, slug)
+            if os.path.isdir(pdir):
+                cleanup_project_intermediates(pdir, keep_audio_mp3=True, keep_script_files=True)
+                auto_dir = os.path.join(AUTOMATED_DIR, slug)
+                os.makedirs(auto_dir, exist_ok=True)
+                for fn in os.listdir(pdir):
+                    if fn.endswith((".mp4", ".json", ".txt", ".srt", ".vtt")) and not fn.startswith("_"):
+                        src_f = os.path.join(pdir, fn)
+                        if os.path.isfile(src_f):
+                            shutil.copy2(src_f, os.path.join(auto_dir, fn))
+                tdir = os.path.join(pdir, "thumbnails")
+                if os.path.isdir(tdir):
+                    shutil.copytree(tdir, os.path.join(auto_dir, "thumbnails"), dirs_exist_ok=True)
+                result["automated_dir"] = f"/automated/{slug}"
+
         update_automation_job(
             job_id,
             slug=slug,
@@ -517,6 +537,29 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
             steps[7]["trace"] = {"seed": th.get("seed"), "headline": th.get("headline"), "thumbnails": thumbs}
             _mark(7, "done", f"Saved {len(thumbs)} thumbnail options")
 
+        # Organize completed automated deliverables into output/automated/<slug>/ (hardlinked to avoid duplicate bytes) and prune heavy staging files
+        if slug:
+            pdir = os.path.join(PROJECTS_DIR, slug)
+            if os.path.isdir(pdir):
+                cleanup_project_intermediates(pdir, keep_audio_mp3=True, keep_script_files=True)
+                auto_dir = os.path.join(AUTOMATED_DIR, slug)
+                os.makedirs(auto_dir, exist_ok=True)
+                for fn in os.listdir(pdir):
+                    if fn.endswith((".mp4", ".json", ".txt", ".srt", ".vtt")) and not fn.startswith("_"):
+                        src_f = os.path.join(pdir, fn)
+                        dst_f = os.path.join(auto_dir, fn)
+                        if os.path.isfile(src_f):
+                            if os.path.exists(dst_f):
+                                os.remove(dst_f)
+                            try:
+                                os.link(src_f, dst_f)
+                            except OSError:
+                                shutil.copy2(src_f, dst_f)
+                tdir = os.path.join(pdir, "thumbnails")
+                if os.path.isdir(tdir):
+                    shutil.copytree(tdir, os.path.join(auto_dir, "thumbnails"), dirs_exist_ok=True)
+                result["automated_dir"] = f"/automated/{slug}"
+
         update_automation_job(
             job_id,
             slug=slug,
@@ -557,6 +600,8 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
         for j in range(stopped_idx + 1, len(steps)):
             steps[j]["status"] = "skipped"
             steps[j]["detail"] = "Cancelled"
+        if slug:
+            cleanup_project_intermediates(os.path.join(PROJECTS_DIR, slug), keep_audio_mp3=True, keep_script_files=True)
         update_automation_job(
             job_id,
             slug=slug,
@@ -581,6 +626,23 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
         for j in range(failed_idx + 1, len(steps)):
             steps[j]["status"] = "skipped"
             steps[j]["detail"] = f"Stopped — previous step ({steps[failed_idx]['label']}) failed"
+
+        # Organize completed automated deliverables into output/automated/<slug>/ and prune heavy staging files
+        if slug:
+            pdir = os.path.join(PROJECTS_DIR, slug)
+            if os.path.isdir(pdir):
+                cleanup_project_intermediates(pdir, keep_audio_mp3=True, keep_script_files=True)
+                auto_dir = os.path.join(AUTOMATED_DIR, slug)
+                os.makedirs(auto_dir, exist_ok=True)
+                for fn in os.listdir(pdir):
+                    if fn.endswith((".mp4", ".json", ".txt", ".srt", ".vtt")) and not fn.startswith("_"):
+                        src_f = os.path.join(pdir, fn)
+                        if os.path.isfile(src_f):
+                            shutil.copy2(src_f, os.path.join(auto_dir, fn))
+                tdir = os.path.join(pdir, "thumbnails")
+                if os.path.isdir(tdir):
+                    shutil.copytree(tdir, os.path.join(auto_dir, "thumbnails"), dirs_exist_ok=True)
+                result["automated_dir"] = f"/automated/{slug}"
 
         update_automation_job(
             job_id,
@@ -754,9 +816,12 @@ def cancel_job(job_id: int, x_user_token: Optional[str] = Header(default="defaul
             elif st.get("status") == "pending":
                 st["status"] = "skipped"
                 st["detail"] = "Cancelled"
+        job_slug = job.get("slug") or ""
+        if job_slug:
+            cleanup_project_intermediates(os.path.join(PROJECTS_DIR, job_slug), keep_audio_mp3=True, keep_script_files=True)
         update_automation_job(
             job_id,
-            slug=job.get("slug") or "",
+            slug=job_slug,
             status="cancelled",
             current_step=cur_step,
             failed_step=cur_step,
