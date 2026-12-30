@@ -385,7 +385,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         audio_track, audio_info = _build_native_audio_track(
             pdir, clips, starts, durs, total_dur, use_bgm=req.use_bgm, bgm_volume=req.bgm_volume
         )
-    elif render_engine == "hyperframes" and not use_clip_stitch:
+    elif render_engine in ("hyperframes", "remotion") and not use_clip_stitch:
         from engines.hyperframes.adapter import build_master_voiceover_and_timing
 
         audio_dir = os.path.join(pdir, "audio")

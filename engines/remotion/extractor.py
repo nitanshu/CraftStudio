@@ -231,7 +231,10 @@ def extract_remotion_scene(
     duration_frames: int,
 ) -> dict[str, Any]:
     """Convert any CraftStudio scene dict into a typed RemotionSceneSpec."""
-    title = str(sc.get("title") or sc.get("scene_title") or topic or f"Section {idx + 1}").strip()
+    from engines.scene_schema import _derive_scene_title
+
+    raw_title = str(sc.get("title") or sc.get("scene_title") or "").strip()
+    title = _derive_scene_title(raw_title, sc, topic or f"Section {idx + 1}", idx)
     subtitle = str(sc.get("subtitle") or "").strip()
     narration = str(sc.get("narration") or sc.get("caption") or "").strip()
     kps = [
@@ -245,7 +248,10 @@ def extract_remotion_scene(
     ]
     arch = str(sc.get("archetype") or "").strip().lower()
     beat_role = sc.get("beat_role")
-    badge = f"{idx + 1:02d} / {title.upper()[:28]}"
+    badge_title = title.upper()
+    if len(badge_title) > 30:
+        badge_title = badge_title[:30].rsplit(" ", 1)[0].strip() or badge_title[:30]
+    badge = f"{idx + 1:02d} / {badge_title}"
 
     # Respect explicit pre-authored visualType + chartData
     if sc.get("visualType") and isinstance(sc.get("chartData"), dict):
@@ -284,7 +290,7 @@ def extract_remotion_scene(
             },
         }
 
-    # 2. Scene 1 / Hook with Hero Counter
+    # 2. Scene 1 / Opening: hero_counter if percentage/surge, else clean title_hero (never "OPENING HOOK")
     pct_hits = _NUM_PCT_RE.findall(text)
     if idx == 0 and (pct_hits or any(k in low for k in ("surged", "exploded", "spike", "yoy"))):
         hero_num = int(round(float(pct_hits[0].replace(",", "")))) if pct_hits else 100
@@ -302,12 +308,29 @@ def extract_remotion_scene(
         return {
             "id": str(sc.get("id") or "scene_1"),
             "index": idx,
-            "badge": "01 / THE HOOK",
+            "badge": f"01 / {title[:24]}",
             "title": title,
             "visualType": "hero_counter",
             "durationInFrames": max(30, int(duration_frames)),
             "beatRole": beat_role or "hook",
             "chartData": cd,
+        }
+
+    if idx == 0:
+        pills = kps[:3] or [nd["label"] for nd in nodes[:3]]
+        return {
+            "id": str(sc.get("id") or "scene_1"),
+            "index": idx,
+            "badge": f"01 / {title[:24]}",
+            "title": title,
+            "subtitle": sents[0][:120] if sents else subtitle,
+            "visualType": "title_hero",
+            "durationInFrames": max(30, int(duration_frames)),
+            "beatRole": beat_role or "hook",
+            "chartData": {
+                "heroBadge": _clean_source(text).replace("Source: ", "") or "DEEP DIVE",
+                "heroPills": pills,
+            },
         }
 
     # 3. Horizontal Percentile Range Bars (Salary / Currency / Percentiles)
@@ -448,6 +471,92 @@ def extract_remotion_scene(
             },
         }
 
+    # 9B. Kafka-101 4-Quadrant Real-World Use Cases
+    if any(k in low for k in ("use case", "use-case", "real-world application", "applications", "log aggregation", "change data capture", "cdc")):
+        quad_items = kps[:4] or [nd["label"] for nd in nodes[:4]] or [s[:36] for s in sents[:4]]
+        topic_words = [w for w in (topic or "").split() if w.lower() not in ("apache", "the", "a", "an", "what", "is", "how", "why", "intro", "to")]
+        core_tok = topic_words[0] if topic_words else (topic.split()[0] if topic and topic.split() else "Engine")
+        quads = [
+            {
+                "num": i + 1,
+                "title": qt[:32],
+                "flow": ["Source", core_tok[:14], "Consumer"],
+                "color": ["#34D399", "#38BDF8", "#FBBF24", "#38BDF8"][i % 4],
+            }
+            for i, qt in enumerate(quad_items[:4])
+        ]
+        if len(quads) >= 2:
+            return {
+                "id": str(sc.get("id") or f"scene_{idx + 1}"),
+                "index": idx,
+                "badge": badge,
+                "title": title,
+                "subtitle": subtitle or (sents[0][:100] if sents else ""),
+                "visualType": "use_case_quadrants",
+                "durationInFrames": max(30, int(duration_frames)),
+                "beatRole": beat_role,
+                "chartData": {"quadrants": quads},
+            }
+
+    # 9C. Kafka-101 Numbered Roadmap Grid
+    if arch == "roadmap" or any(k in low for k in ("roadmap", "agenda", "chapters", "break down")):
+        step_items = kps[:6] or [nd["label"] for nd in nodes[:6]] or [s[:42] for s in sents[:4]]
+        roadmap_steps = [
+            {"num": i + 1, "title": st[:40], "detail": (nodes[i].get("sublabel") if i < len(nodes) else "") or ""}
+            for i, st in enumerate(step_items[:6])
+        ]
+        if len(roadmap_steps) >= 2:
+            return {
+                "id": str(sc.get("id") or f"scene_{idx + 1}"),
+                "index": idx,
+                "badge": badge,
+                "title": title,
+                "subtitle": subtitle or (sents[0][:100] if sents else ""),
+                "visualType": "roadmap_grid",
+                "durationInFrames": max(30, int(duration_frames)),
+                "beatRole": beat_role,
+                "chartData": {"roadmapSteps": roadmap_steps},
+            }
+
+    # 9D. Kafka-101 Pipeline Flow (Producer -> Core Engine / Partitions -> Consumer)
+    if arch in ("partition_grid", "offset_timeline", "concept_pill_flow") or any(
+        k in low for k in ("producer", "broker", "partition", "consumer", "pipeline", "queue", "offset", "replica", "quorum", "kraft")
+    ):
+        if len(nodes) >= 3:
+            has_slot_cues = any(w in low for w in ("partition", "offset", "queue", "shard", "log", "broker", "batch"))
+            p_steps = [
+                {
+                    "label": nd["label"],
+                    "sublabel": nd.get("sublabel") or "",
+                    **({"slots": ["0", "1", "2", "3", "4", "5"]} if i == 1 and has_slot_cues else {}),
+                }
+                for i, nd in enumerate(nodes[:3])
+            ]
+        else:
+            p_steps = [
+                {"label": kps[0] if kps else "Producer / Input", "sublabel": "Ingress"},
+                {
+                    "label": kps[1] if len(kps) > 1 else (topic.split()[0] if topic else "Core Engine"),
+                    "sublabel": "Processing / Log",
+                    **({"slots": ["0", "1", "2", "3", "4", "5"]} if any(w in low for w in ("partition", "offset", "queue", "shard", "log", "broker", "batch")) else {}),
+                },
+                {"label": kps[2] if len(kps) > 2 else "Consumer / Output", "sublabel": "Downstream"},
+            ]
+        return {
+            "id": str(sc.get("id") or f"scene_{idx + 1}"),
+            "index": idx,
+            "badge": badge,
+            "title": title,
+            "subtitle": subtitle or (sents[0][:100] if sents else ""),
+            "visualType": "pipeline_flow",
+            "durationInFrames": max(30, int(duration_frames)),
+            "beatRole": beat_role,
+            "chartData": {
+                "pipelineSteps": p_steps,
+                "pipelineCaption": str(sc.get("callout") or "").strip() or None,
+            },
+        }
+
     # 10. Workflow / Architecture Flow
     if arch in ("cluster_hub", "partition_grid", "concept_pill_flow") or any(k in low for k in ("architecture", "bridging", "integration", "client", "pipeline", "api")):
         return {
@@ -492,10 +601,25 @@ def build_remotion_props(normalized_spec: dict[str, Any]) -> dict[str, Any]:
 
     rem_scenes = []
     total_frames = 0
+    prev_vtype = ""
     for idx, sc in enumerate(raw_scenes):
         dur_sec = max(1.5, float(sc.get("durationSec") or sc.get("duration") or 6.0))
         dur_frames = max(45, int(round(dur_sec * fps)))
-        rem_scenes.append(extract_remotion_scene(sc, topic, idx, len(raw_scenes), dur_frames))
+        rem_sc = extract_remotion_scene(sc, topic, idx, len(raw_scenes), dur_frames)
+        # Anti-repetition: alternate consecutive generic fallback scenes cleanly
+        if (
+            not sc.get("visualType")
+            and rem_sc["visualType"] == prev_vtype
+            and rem_sc["visualType"] in ("key_points_grid", "arch_flow")
+        ):
+            items = (rem_sc["chartData"].get("items") or [nd["label"] for nd in (rem_sc["chartData"].get("nodes") or [])] or [rem_sc["title"]])[:4]
+            if len(items) >= 2:
+                rem_sc["visualType"] = "roadmap_grid"
+                rem_sc["chartData"] = {
+                    "roadmapSteps": [{"num": i + 1, "title": str(it)[:40]} for i, it in enumerate(items)]
+                }
+        prev_vtype = rem_sc["visualType"]
+        rem_scenes.append(rem_sc)
         total_frames += dur_frames
 
     # Adjust final scene so totalFrames matches audio totalDurationSec exactly

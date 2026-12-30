@@ -64,26 +64,66 @@ _GENERIC_HEADER_NAMES = {
     "conclusion",
     "timeline",
     "summary",
+    "opening hook",
+    "opening_hook",
+    "hook",
+    "opening",
+    "intro",
+    "body beat",
+    "body",
+    "sign in",
+    "sign_in",
+    "my take",
+    "my_take",
+    "boundary condition",
+    "real failure mode",
+    "failure mode",
+    "close",
+    "outro",
+    "end screen",
+    "topic-specific headline",
 }
+
+_META_TITLE_PREFIX_RE = re.compile(
+    r"^(?:opening\s*hook|hook|body\s*beat|case\s*study|scene|slide|step|part|"
+    r"boundary\s*condition|real\s*failure\s*mode|sign[- ]?in|my\s*take)"
+    r"(?:\s+#?\d+)?\s*[:\-–]\s*",
+    re.IGNORECASE,
+)
+
+_DANGLING_TAIL_WORDS = {
+    "for", "and", "or", "of", "to", "with", "in", "on", "at", "by", "from", "the", "a", "an", "into", "vs",
+}
+
+
+def _strip_dangling_tail(text: str) -> str:
+    tokens = (text or "").split()
+    while len(tokens) > 1 and tokens[-1].lower().strip(",;:-–.") in _DANGLING_TAIL_WORDS:
+        tokens.pop()
+    return " ".join(tokens).strip(" ,;:-–")
 
 
 def _is_archetype_or_generic_title(text: str) -> bool:
     clean = re.sub(r"\s*\(\d+\)\s*$", "", (text or "").strip().lower())
+    clean = re.sub(r"[:\-–]+$", "", clean).strip()
     clean_u = clean.replace("-", "_").replace(" ", "_")
     return clean_u in _ARCHETYPE_ENUM_NAMES or clean in _GENERIC_HEADER_NAMES
 
 
 def _derive_scene_title(raw_title: str, sc: dict, fallback_topic: str, idx: int) -> str:
-    """Guarantee a real UPPERCASE slide title and never leak archetype enum names."""
-    cand = str(raw_title or "").strip()
+    """Guarantee a real UPPERCASE slide title and never leak archetype enum names or meta labels."""
+    cand = _META_TITLE_PREFIX_RE.sub("", str(raw_title or "").strip()).strip()
+    cand = _strip_dangling_tail(cand)
     if cand and not _is_archetype_or_generic_title(cand) and not _is_placeholder_text(cand):
         return cand.upper()[:56]
-    sub = cap_label_words(sc.get("subtitle") or "", max_words=5)
+    sub = _strip_dangling_tail(cap_label_words(sc.get("subtitle") or "", max_words=5))
     if sub and not _is_archetype_or_generic_title(sub) and not _is_placeholder_text(sub):
         return sub.upper()[:56]
+    if idx == 0 and fallback_topic and not _is_archetype_or_generic_title(fallback_topic):
+        return _strip_dangling_tail(cap_label_words(fallback_topic, max_words=6)).upper()[:56]
     for raw_kp in (sc.get("key_points") or sc.get("keyPoints") or []):
         kp = raw_kp.get("label") if isinstance(raw_kp, dict) else str(raw_kp or "")
-        kp = cap_label_words(kp, max_words=5)
+        kp = _strip_dangling_tail(cap_label_words(_META_TITLE_PREFIX_RE.sub("", kp), max_words=5))
         if kp and not _is_archetype_or_generic_title(kp) and not _is_placeholder_text(kp):
             return kp.upper()[:56]
     narr_words = [
@@ -92,7 +132,7 @@ def _derive_scene_title(raw_title: str, sc: dict, fallback_topic: str, idx: int)
         if len(w.strip(".,!?:;\"'()")) >= 3
     ]
     if narr_words:
-        return " ".join(narr_words[:4]).upper()[:56]
+        return _strip_dangling_tail(" ".join(narr_words[:5])).upper()[:56]
     return f"{fallback_topic} PART {idx + 1}".upper()[:56]
 
 
@@ -131,7 +171,7 @@ def cap_label_words(text: Any, max_words: int = 5) -> str:
                 break
             content_count += 1
         kept.append(tok)
-    return " ".join(kept).strip(" ,;:-")
+    return _strip_dangling_tail(" ".join(kept).strip(" ,;:-"))
 
 
 def _is_placeholder_text(text: str) -> bool:

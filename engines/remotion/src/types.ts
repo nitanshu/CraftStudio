@@ -1,4 +1,5 @@
 export type VisualType =
+  | "title_hero"
   | "hero_counter"
   | "bar_chart"
   | "donut_grid"
@@ -6,6 +7,9 @@ export type VisualType =
   | "comparison_table"
   | "stat_callout"
   | "arch_flow"
+  | "roadmap_grid"
+  | "pipeline_flow"
+  | "use_case_quadrants"
   | "pillars_bridge"
   | "decision_filter"
   | "outro_cta"
@@ -56,6 +60,10 @@ export interface ArchNodeDatum {
 }
 
 export interface SceneChartData {
+  // title_hero (clean opening for non-% topics — never "OPENING HOOK")
+  heroBadge?: string;
+  heroPills?: string[];
+
   // hero_counter
   counterTarget?: number;
   counterPrefix?: string;
@@ -105,6 +113,16 @@ export interface SceneChartData {
   bridgeSub?: string;
   feedbackLabel?: string;
   nodes?: ArchNodeDatum[];
+
+  // roadmap_grid (Kafka 101 numbered architecture roadmap)
+  roadmapSteps?: Array<{ num: number; title: string; detail?: string }>;
+
+  // pipeline_flow (Kafka 101 Producer -> Core/Partitions -> Consumer)
+  pipelineSteps?: Array<{ label: string; sublabel?: string; slots?: string[] }>;
+  pipelineCaption?: string;
+
+  // use_case_quadrants (Kafka 101 4-card real-world use cases)
+  quadrants?: Array<{ num: number; title: string; flow: string[]; color?: string }>;
 
   // pillars_bridge
   pillars?: Array<{ num: string; title: string; desc: string; color?: string }>;

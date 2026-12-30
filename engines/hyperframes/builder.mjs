@@ -376,6 +376,27 @@ function kidsObjectSvg(kind = "apple", size = 56, color = "#ef4444") {
 
 /* ── Data-Driven Obsidian Frosted-Glass Slide Layouts ── */
 
+function cleanSceneTitle(raw, fallback, idx) {
+  let s = String(raw ?? "")
+    .replace(/^(?:opening\s*hook|hook|body\s*beat|case\s*study|scene|slide|step|part|boundary\s*condition|real\s*failure\s*mode|sign[- ]?in|my\s*take)(?:\s+#?\d+)?\s*[:\-–]\s*/i, "")
+    .trim();
+  const banned = new Set([
+    "opening hook", "opening_hook", "hook", "opening", "intro", "introduction",
+    "overview", "body beat", "body", "sign in", "my take", "boundary condition",
+    "real failure mode", "failure mode", "close", "outro", "end screen",
+  ]);
+  if (!s || banned.has(s.toLowerCase())) {
+    s = String(fallback || `SECTION ${idx + 1}`).trim();
+  }
+  const capped = capWords(s, 6);
+  const dangling = new Set(["for", "and", "or", "of", "to", "with", "in", "on", "at", "by", "from", "the", "a", "an", "into", "vs"]);
+  const parts = capped.split(/\s+/).filter(Boolean);
+  while (parts.length > 1 && dangling.has(parts[parts.length - 1].toLowerCase().replace(/[,;:\-–.]+$/, ""))) {
+    parts.pop();
+  }
+  return parts.join(" ").toUpperCase() || `SECTION ${idx + 1}`;
+}
+
 function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
   const isKids = spec.style === "kids_learning_2d";
   const isPaper = spec.style === "paper_sketch_2d";
@@ -388,7 +409,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
     return "#1d4ed8";
   };
   const arch = sc.archetype || "concept_pill_flow";
-  const title = capWords(sc.title || spec.title || "OVERVIEW", 6).toUpperCase();
+  const title = cleanSceneTitle(sc.title, spec.title || "OVERVIEW", sIdx);
   const kps = explicitItemsFor(sc, 6);
   const nodes = explicitNodesFor(sc, 6).map((nd) => ({ ...nd, accent: inkAcc(nd.accent) }));
   const reveals = Array.isArray(sc.revealTimes) ? sc.revealTimes : [];

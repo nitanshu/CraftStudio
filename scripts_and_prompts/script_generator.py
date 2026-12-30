@@ -925,7 +925,7 @@ def _animated_reel_fallback(topic: str, context: str, mins: int, char_bible_over
     )
     n_shots = 5 if mins <= 1 else 6
     beats = [
-        ("OPENING HOOK", "Wide establishing shot with smooth dolly-in introducing the main character bursting with curiosity in a glowing scenic environment.", f"Meet {subj}—the adventure begins right now."),
+        (f"MEET {subj.upper()[:24]}", "Wide establishing shot with smooth dolly-in introducing the main character bursting with curiosity in a glowing scenic environment.", f"Meet {subj}—the adventure begins right now."),
         ("FIRST MOTION", "Medium tracking shot following playful movement, expressive hair and cloth motion, bright cheerful gaze toward the horizon.", "One small step turns into an unforgettable journey."),
         ("PLAYFUL ACTION", "Dynamic side-angle follow camera capturing joyful motion and playful interaction with props and scenery in golden light.", "Watch how fast the magic starts unfolding."),
         ("EMOTIONAL CLOSE-UP", "Tight close-up framing sparkling eyes, warm joyful smile, subtle bokeh sparkles floating gently in soft rim lighting.", "Every tiny moment shines with storybook wonder."),
@@ -1446,21 +1446,29 @@ Follow ONE unified {est_scenes}-scene workflow structure:
     else:
         visual_note = " (styled in Obsidian Glassdeck dark #07080c visual cards)" if use_blueprint else ""
         blueprint_instructions = f"""
-TOPIC CATEGORY: SYSTEM DESIGN & INFRASTRUCTURE{visual_note} across ONE unified {est_scenes}-scene script:
-- Slide 1: "WHAT IS <TOPIC>?" | archetype "comparison_split" | Hook (concrete failure mode or latency/scale tension).
-- Slide 2: "CORE ARCHITECTURE" | archetype "stacked_anatomy" | How it works under the hood + 1 concrete callout where relevant.
-- Slides 3 to {max(3, est_scenes - 1)}: Deep progressive chapters covering execution flow ("concept_pill_flow"), ecosystem ("cluster_hub"), scaling/partitioning ("partition_grid"), durability/trade-offs ("offset_timeline"), and clear boundary conditions (when not to use) — every slide MUST have a unique UPPERCASE scene_title.
+TOPIC CATEGORY: SYSTEM DESIGN & INFRASTRUCTURE{visual_note} — follow the APACHE KAFKA 101 visual architecture explainer flow across ONE unified {est_scenes}-scene script:
+- Slide 1: Topic headline (e.g. "{req.topic.upper()} EXPLAINED") | archetype "intro_hero" | Why it matters + crisp core promise (NEVER title it "OPENING HOOK").
+- Slide 2: "ARCHITECTURE ROADMAP" | archetype "roadmap" | 4–6 numbered chapter pills previewing how the video breaks down the system.
+- Slides 3 to {max(3, est_scenes - 2)}: Progressive ByteByteGo-style visual chapters covering:
+  * Core data/message anatomy ("stacked_anatomy" with 3–4 component layers)
+  * End-to-end flow: Source/Producer -> Core Engine/Broker -> Consumer/Output ("concept_pill_flow" with explicit "nodes": [{{"label": "...", "sublabel": "..."}}])
+  * Partitioning / scaling / sharding ("partition_grid")
+  * Replication / consensus / durability ("offset_timeline")
+  * Real-world use cases (4 crisp items, e.g. Log Aggregation, Event Streaming, CDC, Monitoring)
+  * Trade-offs / side-by-side comparison ("comparison_split")
 - Final Scene ({est_scenes}): "DISTRIBUTED CRAFT" | archetype "outro_summary" | narration ends ONCE with "Subscribe to Distributed Craft for more backend deep dives."
 """
 
     grounding_rules = """
-DATA GROUNDING, SINGLE-PASS & NO-HYPE RULES (MANDATORY):
+DATA GROUNDING, SINGLE-PASS, VISUAL STRUCTURE & NO-HYPE RULES (MANDATORY):
 - Output ONE cohesive, sequential script from id 1 to final scene — NEVER concatenate two drafts, restart, or include intermediate CLOSE/OUTRO scenes before the final scene.
+- NEVER output meta-labels such as "OPENING HOOK", "HOOK", "INTRO", "BODY BEAT 1", "CASE STUDY 1", "BOUNDARY CONDITION", or "REAL FAILURE MODE" as scene_title. Every scene_title MUST be a real viewer-facing headline (2–5 words, UPPERCASE, never ending in a dangling preposition like FOR/AND/OF/TO).
+- Provide 3–4 concrete, concise `key_points` per scene (never just 1–2 generic words). For architecture, comparison, pipeline, or hub scenes, ALSO provide 2–4 explicit `nodes` objects (`{"label": "Short Component", "sublabel": "Role / Metric"}`) so diagram renderers can draw real visual flows instead of plain bullet cards.
 - NEVER invent, round, or alter stats or timeframes not present in the topic brief or provided notes. If a stat says "year-on-year in June 2026", keep "year-on-year in June 2026" — NEVER rewrite it as "last 24 months".
 - NEVER substitute vague hype ("historical ceilings", "doubling their net worth overnight", "completely useless", "overnight wealth") where concrete numbers or nuanced facts belong. State exact sources and sample caveats (e.g. "Glassdoor India, 28 submissions as of Jan 2026").
 - Write in a grounded, peer-to-peer, analytical tone — like a senior software engineer explaining reality rather than a clickbait hype reel.
 - FORBIDDEN CROSS-TOPIC LEAK PHRASES (unless explicitly in the topic brief): "queues overflowed", "queues overflowing", "replay safety", "staging checks", "observability alerting".
-- Scene 1 is the ONLY opening hook; the final scene is the ONLY outro/CTA containing "Subscribe to Distributed Craft" at most once.
+- Scene 1 is the ONLY opening scene (titled after the topic/insight, NEVER "OPENING HOOK"); the final scene is the ONLY outro/CTA containing "Subscribe to Distributed Craft" at most once.
 """
 
     lang_instructions = (
@@ -1498,10 +1506,12 @@ Return strict JSON:
     {{
       "id": 1,
       "clip": "1.mp4",
-      "scene_title": "OPENING HOOK",
+      "scene_title": "TOPIC-SPECIFIC HEADLINE",
+      "archetype": "intro_hero",
       "beat_role": "hook",
       "duration_sec": {5.0 if is_animated_reel else 10.0},
-      "key_points": ["Point 1", "Point 2"],
+      "key_points": ["Key Insight 1", "Key Insight 2", "Key Insight 3"],
+      "nodes": [{{"label": "Component A", "sublabel": "Role or metric"}}, {{"label": "Component B", "sublabel": "Role or metric"}}],
       "narration": "Crisp narration or beat caption.",
       "visual_prompt": "Detailed visual motion/diagram prompt."
     }}

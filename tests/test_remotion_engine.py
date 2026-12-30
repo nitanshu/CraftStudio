@@ -119,3 +119,76 @@ class TestRemotionEngine(unittest.TestCase):
             self.assertGreater(os.path.getsize(out_mp4), 10000)
             self.assertGreaterEqual(ffprobe_duration(out_mp4), 3.0)
 
+    def test_sanitizes_opening_hook_and_extracts_kafka_layouts(self):
+        from engines.scene_schema import _derive_scene_title
+
+        # Meta titles and dangling prepositions must NEVER reach rendered video
+        t0 = _derive_scene_title("OPENING HOOK", {"narration": "Apache Kafka powers event pipelines."}, "Apache Kafka 101", 0)
+        self.assertNotIn("OPENING HOOK", t0)
+        self.assertEqual(t0, "APACHE KAFKA 101")
+
+        t1 = _derive_scene_title("BODY BEAT 1: QUICK FIX", {}, "Topic", 1)
+        self.assertEqual(t1, "QUICK FIX")
+
+        t2 = _derive_scene_title("CASE STUDY 1: QUICK FIX FOR", {}, "Topic", 2)
+        self.assertEqual(t2, "QUICK FIX")
+
+        kafka_plan = {
+            "topic": "Apache Kafka 101",
+            "renderEngine": "remotion",
+            "aspectRatio": "16:9",
+            "scenes": [
+                {
+                    "id": 1,
+                    "scene_title": "OPENING HOOK",
+                    "narration": "Apache Kafka powers some of the world's largest real-time event streaming platforms.",
+                    "key_points": ["Event Streaming", "Distributed Log", "High Throughput"],
+                },
+                {
+                    "id": 2,
+                    "scene_title": "ARCHITECTURE ROADMAP",
+                    "archetype": "roadmap",
+                    "narration": "Here is the roadmap to understand how Kafka works.",
+                    "key_points": ["Messages", "Topics & Partitions", "Producers", "Consumers", "Clusters", "Use Cases"],
+                },
+                {
+                    "id": 3,
+                    "scene_title": "PRODUCER TO CONSUMER PIPELINE",
+                    "archetype": "partition_grid",
+                    "narration": "Producers write batches into partitioned Kafka brokers while consumer groups read offsets.",
+                    "nodes": [
+                        {"label": "Kafka Producer", "sublabel": "Batches & Keys"},
+                        {"label": "Kafka Broker", "sublabel": "Topic Partitions"},
+                        {"label": "Consumer Group", "sublabel": "Offset Tracking"},
+                    ],
+                },
+                {
+                    "id": 4,
+                    "scene_title": "REAL WORLD USE CASES",
+                    "narration": "Four major real-world applications dominate Kafka production deployments.",
+                    "key_points": ["Log Aggregation", "Real-Time Streaming", "Change Data Capture", "Monitoring & Alerts"],
+                },
+                {
+                    "id": 5,
+                    "scene_title": "DISTRIBUTED CRAFT",
+                    "archetype": "outro_summary",
+                    "narration": "Subscribe to Distributed Craft for more backend deep dives.",
+                },
+            ],
+        }
+        spec = plan_to_engine_scene(kafka_plan, aspect_ratio="16:9", durations=[2.0, 2.0, 2.0, 2.0, 2.0], fps=30)
+        props = build_remotion_props(spec)
+        self.assertEqual([s["visualType"] for s in props["scenes"]], [
+            "title_hero",
+            "roadmap_grid",
+            "pipeline_flow",
+            "use_case_quadrants",
+            "outro_cta",
+        ])
+        for sc in props["scenes"]:
+            self.assertNotIn("OPENING HOOK", sc["title"].upper())
+            self.assertNotIn("OPENING HOOK", sc["badge"].upper())
+        # Broker node should get partition slots
+        self.assertTrue(props["scenes"][2]["chartData"]["pipelineSteps"][1].get("slots"))
+
+

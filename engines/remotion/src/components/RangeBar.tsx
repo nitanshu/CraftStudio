@@ -3,6 +3,11 @@ import { interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { COLORS, FONTS, ambientPulse, springProgress } from "../theme";
 import type { RangeMilestone } from "../types";
 
+export interface MilestoneWindow {
+  startFrame: number;
+  endFrame: number;
+}
+
 interface RangeBarProps {
   title: string;
   meta?: string;
@@ -14,8 +19,21 @@ interface RangeBarProps {
   gradientTo?: string;
   marker?: { value: number; label: string };
   milestones?: ReadonlyArray<RangeMilestone>;
+  milestoneWindows?: ReadonlyArray<MilestoneWindow>;
   rangeHeadline?: string;
   delay?: number;
+}
+
+function mWindow(frame: number, start: number, end: number, ramp = 10): number {
+  const enter = interpolate(frame, [start - ramp / 2, start + ramp / 2], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const exit = interpolate(frame, [end - ramp / 2, end + ramp / 2], [1, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  return enter * exit;
 }
 
 export const RangeBar: React.FC<RangeBarProps> = ({
@@ -29,6 +47,7 @@ export const RangeBar: React.FC<RangeBarProps> = ({
   gradientTo,
   marker,
   milestones,
+  milestoneWindows,
   rangeHeadline,
   delay = 0,
 }) => {
@@ -136,6 +155,18 @@ export const RangeBar: React.FC<RangeBarProps> = ({
           const posPct = (m.value / safeScale) * 100;
           const isTop = idx % 2 === 0;
           const dotColor = idx >= 2 ? COLORS.emerald : COLORS.cyan;
+          const hasWindows = milestoneWindows && milestoneWindows.length === milestones.length;
+          const anyActive = hasWindows
+            ? mWindow(frame, milestoneWindows[0].startFrame, milestoneWindows[milestoneWindows.length - 1].endFrame, 12)
+            : 0;
+          const thisActive = hasWindows
+            ? mWindow(frame, milestoneWindows[idx].startFrame, milestoneWindows[idx].endFrame, 10)
+            : 0;
+          const markerOpacity = pinAnim * interpolate(anyActive, [0, 1], [1, 0.44 + 0.56 * thisActive]);
+          const dotScale = 1 + thisActive * (0.34 * ambientPulse(frame + idx * 14, 48, 0.9, 1.12));
+          const labelScale = interpolate(anyActive, [0, 1], [1, 0.94 + 0.16 * thisActive]);
+          const haloScale = 1.6 + 0.7 * (((frame + idx * 15) % 45) / 45);
+          const haloOpacity = thisActive * Math.max(0, 1 - ((frame + idx * 15) % 45) / 45) * 0.72;
           return (
             <div
               key={`${m.pctLabel}-${idx}`}
@@ -144,9 +175,26 @@ export const RangeBar: React.FC<RangeBarProps> = ({
                 left: `${posPct}%`,
                 top: "50%",
                 transform: "translate(-50%, -50%)",
-                opacity: pinAnim,
+                opacity: markerOpacity,
+                zIndex: thisActive > 0.2 ? 10 : 1,
               }}
             >
+              {thisActive > 0.05 && (
+                <div
+                  style={{
+                    position: "absolute",
+                    left: "50%",
+                    top: "50%",
+                    width: 22,
+                    height: 22,
+                    borderRadius: "50%",
+                    border: `2.5px solid ${dotColor}`,
+                    transform: `translate(-50%, -50%) scale(${haloScale})`,
+                    opacity: haloOpacity,
+                    pointerEvents: "none",
+                  }}
+                />
+              )}
               <div
                 style={{
                   width: 18,
@@ -154,7 +202,8 @@ export const RangeBar: React.FC<RangeBarProps> = ({
                   borderRadius: "50%",
                   backgroundColor: COLORS.white,
                   border: `3.5px solid ${dotColor}`,
-                  boxShadow: `0 0 14px ${dotColor}`,
+                  boxShadow: thisActive > 0.1 ? `0 0 ${20 + thisActive * 10}px ${dotColor}` : `0 0 14px ${dotColor}`,
+                  transform: `scale(${dotScale})`,
                 }}
               />
               <div
@@ -162,15 +211,20 @@ export const RangeBar: React.FC<RangeBarProps> = ({
                   position: "absolute",
                   [isTop ? "bottom" : "top"]: 26,
                   left: "50%",
-                  transform: "translateX(-50%)",
+                  transform: `translateX(-50%) scale(${labelScale})`,
                   whiteSpace: "nowrap",
                   textAlign: "center",
+                  padding: thisActive > 0.15 ? "5px 12px" : "2px 6px",
+                  borderRadius: 10,
+                  backgroundColor: thisActive > 0.15 ? `rgba(17, 24, 39, ${0.9 * thisActive})` : "transparent",
+                  border: thisActive > 0.15 ? `1.5px solid ${dotColor}` : "1.5px solid transparent",
+                  boxShadow: thisActive > 0.15 ? `0 0 22px ${dotColor}44` : "none",
                 }}
               >
-                <div style={{ fontFamily: FONTS.mono, fontSize: 18, fontWeight: 700, color: idx >= 2 ? COLORS.emerald : COLORS.white }}>
+                <div style={{ fontFamily: FONTS.mono, fontSize: 18, fontWeight: 700, color: thisActive > 0.25 ? dotColor : idx >= 2 ? COLORS.emerald : COLORS.white }}>
                   {m.label}
                 </div>
-                <div style={{ fontFamily: FONTS.mono, fontSize: 13, color: COLORS.slate }}>{m.pctLabel}</div>
+                <div style={{ fontFamily: FONTS.mono, fontSize: 13, color: thisActive > 0.25 ? COLORS.white : COLORS.slate }}>{m.pctLabel}</div>
               </div>
             </div>
           );
