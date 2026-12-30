@@ -10,7 +10,7 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException
 
 from core.cancel_registry import TaskCancelledError, run_cancellable, task_scope
-from core.config import YT_DLP
+from core.config import YT_DLP_CMD
 from core.db import log_activity
 from core.schemas import TrendReq
 
@@ -42,7 +42,7 @@ def module1_trends(req: TrendReq, x_user_token: Optional[str] = Header(default="
 
         videos = []
         try:
-            cmd = [YT_DLP, "--flat-playlist", "--dump-single-json", "--no-warnings", f"ytsearch8:{ctx}"]
+            cmd = [*YT_DLP_CMD, "--flat-playlist", "--dump-single-json", "--no-warnings", f"ytsearch8:{ctx}"]
             proc = run_cancellable(cmd, timeout=20)
             data = json.loads(proc.stdout or "{}")
             for e in data.get("entries", [])[:8]:

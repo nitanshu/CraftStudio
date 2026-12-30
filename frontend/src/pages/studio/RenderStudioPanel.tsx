@@ -77,7 +77,8 @@ export const RenderStudioPanel: React.FC = () => {
   }, [selectedEngine, selectedStoryMode, selectedLanguage, plan?.explainroo_look, exVoice]);
 
   const scenes = plan?.scenes || [];
-  const cMap = new Map(clipItems.map((c) => [c.filename, c]));
+  const playableClips = clipItems.filter((c) => Boolean(c.synced_preview_url || c.url));
+  const cMap = new Map(playableClips.map((c) => [c.filename, c]));
   const vMap = new Map(voiceSegments.map((v) => [v.clip, v]));
   const readyCount = scenes.filter((s) => cMap.has(s.clip)).length;
   const remainingCount = Math.max(0, scenes.length - readyCount);
@@ -101,13 +102,26 @@ export const RenderStudioPanel: React.FC = () => {
           },
           { taskId, signal }
         );
+        const returnedClips = Array.isArray(data.clips) ? data.clips : [];
+        const playable = returnedClips.filter((c: any) => Boolean(c?.synced_preview_url || c?.url));
+        const reusedCount = playable.filter((c: any) => Boolean(c?.reused)).length;
+        const renderedCount = playable.length - reusedCount;
+        const allPlayable = scenes.length > 0 && playable.length >= scenes.length;
         setSceneErrors({});
-        setScenesGenerated(true);
+        setScenesGenerated(allPlayable);
         setScenesAspect(selectedAspect);
         setScenesEngine(data.clips_engine || selectedEngine);
-        setClipItems(data.clips || []);
-        setStatusText(`✅ Step 1 Complete (${selectedEngine} • ${selectedAspect}) — Now click Step 2 to stitch!`);
-        log(`Generated ${(data.clips || []).length} clips.`);
+        setClipItems(playable);
+        if (allPlayable) {
+          setStatusText(`✅ Step 1 Complete (${selectedEngine} • ${selectedAspect}) — Now click Step 2 to stitch!`);
+        } else {
+          setStatusText(`ℹ️ Prepared ${returnedClips.length} storyboard beats (${selectedEngine} • ${selectedAspect}).`);
+        }
+        const msg = skipExisting
+          ? `Generated ${renderedCount} remaining scene(s)${reusedCount > 0 ? ` (${reusedCount} existing kept)` : ""}!`
+          : `Generated ${playable.length || returnedClips.length} scene(s) via ${selectedEngine}!`;
+        showToast(msg, "success");
+        log(msg);
       },
       { stepViewId: "6", actionName: "Generate Scenes", retryFn: () => void generateAllClips(skipExisting) }
     );
@@ -368,6 +382,7 @@ export const RenderStudioPanel: React.FC = () => {
                     {cl && (
                       <div className="rounded-lg overflow-hidden bg-black max-w-md border border-slate-200 dark:border-white/10">
                         <video
+                          key={cl.synced_preview_url || cl.url}
                           controls
                           preload="metadata"
                           src={cl.synced_preview_url || cl.url}

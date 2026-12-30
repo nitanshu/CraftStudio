@@ -29,7 +29,7 @@ def _clean_source(text: str) -> str:
 
 
 def _split_sentences(text: str) -> list[str]:
-    parts = [s.strip() for s in re.split(r"(?<=[.!?])\s+", (text or "").strip()) if s.strip()]
+    parts = [s.strip() for s in re.split(r"(?<=[.!?।])\s+", (text or "").strip()) if s.strip()]
     return parts
 
 

@@ -75,7 +75,7 @@ function explicitItemsFor(sc, maxCount = 6) {
   const push = (raw) => {
     const clean = capWords(raw, 5);
     if (!clean || !isValidLabel(clean)) return;
-    const norm = clean.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const norm = clean.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
     if (!norm || seen.has(norm)) return;
     seen.add(norm);
     out.push(clean);
@@ -92,7 +92,7 @@ function explicitNodesFor(sc, maxCount = 6) {
     if (!nd || typeof nd !== "object") continue;
     const label = capWords(nd.label, 5);
     if (!label || !isValidLabel(label)) continue;
-    const norm = label.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const norm = label.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
     if (!norm || seen.has(norm)) continue;
     seen.add(norm);
     const sublabel = isValidLabel(nd.sublabel) ? capWords(nd.sublabel, 5) : "";

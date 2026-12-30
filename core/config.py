@@ -1,13 +1,20 @@
 """Shared paths, settings, history, and media helpers."""
+import importlib.util
 import json
 import os
 import re
 import subprocess
+import sys
 import time
 from typing import Optional
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT_DIR = os.path.dirname(BASE_DIR)
+_AI_STUDIO_CANDIDATES = (
+    os.path.join(ROOT_DIR, "AI-Content-Studio"),
+    os.path.join(os.path.dirname(ROOT_DIR), "AI-Content-Studio"),
+)
+AI_STUDIO_DIR = next((p for p in _AI_STUDIO_CANDIDATES if os.path.isdir(p)), _AI_STUDIO_CANDIDATES[0])
 OUTPUT_DIR = os.path.join(BASE_DIR, "output")
 PROJECTS_DIR = os.path.join(OUTPUT_DIR, "projects")
 SIMPLE_VIDEOS_DIR = os.path.join(OUTPUT_DIR, "instant_video")
@@ -15,12 +22,19 @@ AUTOMATED_DIR = os.path.join(OUTPUT_DIR, "automated")
 DATA_DIR = os.path.join(BASE_DIR, "data")
 HISTORY_FILE = os.path.join(DATA_DIR, "history.json")
 SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
-AI_STUDIO_CONFIG = os.path.join(ROOT_DIR, "AI-Content-Studio", "config.json")
+AI_STUDIO_CONFIG = os.path.join(AI_STUDIO_DIR, "config.json")
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 
-VENV_BIN = os.path.join(ROOT_DIR, "AI-Content-Studio", ".venv", "bin")
+_VENV_CANDIDATES = (
+    os.path.join(BASE_DIR, ".venv", "bin"),
+    os.path.join(AI_STUDIO_DIR, ".venv", "bin"),
+    os.path.dirname(sys.executable),
+)
+VENV_BIN = next((p for p in _VENV_CANDIDATES if os.path.isdir(p)), _VENV_CANDIDATES[-1])
 EDGE_TTS = os.path.join(VENV_BIN, "edge-tts") if os.path.exists(os.path.join(VENV_BIN, "edge-tts")) else "edge-tts"
 YT_DLP = os.path.join(VENV_BIN, "yt-dlp") if os.path.exists(os.path.join(VENV_BIN, "yt-dlp")) else "yt-dlp"
+EDGE_TTS_CMD: list[str] = [sys.executable, "-m", "edge_tts"] if importlib.util.find_spec("edge_tts") else [EDGE_TTS]
+YT_DLP_CMD: list[str] = [sys.executable, "-m", "yt_dlp"] if importlib.util.find_spec("yt_dlp") else [YT_DLP]
 _LOGO_CANDIDATES = (
     os.path.join(ROOT_DIR, "Logo and Handler", "DistributedCraft_circle_watermark.png"),
     os.path.expanduser("~/Desktop/Logo and Handler/DistributedCraft_circle_watermark.png"),
@@ -126,7 +140,7 @@ def synthesize_edge_tts(
                 os.remove(tmp_mp3)
             except OSError:
                 pass
-        cmd = [EDGE_TTS, "--voice", voice, f"--rate={rate}", "--text", spoken, "--write-media", tmp_mp3]
+        cmd = [*EDGE_TTS_CMD, "--voice", voice, f"--rate={rate}", "--text", spoken, "--write-media", tmp_mp3]
         try:
             if runner is not None:
                 res = runner(cmd, timeout=60)

@@ -46,7 +46,7 @@ class ScriptReq(BaseModel):
     source_notes: str = ""
     template_id: Optional[str] = None
     story_mode: Optional[str] = None  # auto | tech | paper_sketch | kids_learning | animated_reel
-    language: str = "en"  # en | hi
+    language: str = "en"  # en | hi | hinglish
     character_bible: Optional[dict] = None
     channel_project_id: Optional[int] = None
     engine: Optional[str] = None

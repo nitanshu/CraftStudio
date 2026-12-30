@@ -190,3 +190,73 @@ class TestDashboardAndAuth(unittest.TestCase):
         self.assertEqual(dash["spotlight"]["hero"]["title"], "Newest Uploaded Distributed Lock Architecture")
         self.assertEqual(dash["spotlight"]["hero"]["youtube_url"], "https://www.youtube.com/watch?v=latestVid999")
         self.assertEqual(dash["live_videos"][0]["title"], "Newest Uploaded Distributed Lock Architecture")
+
+    def test_youtube_sync_recovers_after_token_refresh(self):
+        from datetime import datetime, timezone
+        from unittest.mock import patch
+        from core.db import upsert_social_connection
+
+        tok = f"yt_refresh_ok_{int(time.time() * 1000)}"
+        h = {"X-User-Token": tok}
+        client.post("/api/auth/token", json={"token": tok})
+        upsert_social_connection(
+            tok,
+            "youtube",
+            account_name="Distributed Craft",
+            access_token="expired_token",
+            refresh_token="valid_refresh_token",
+            stats={"subscribers": 10, "views": 100, "total_videos": 2, "recent_videos": []},
+        )
+        fresh_stats = (
+            "Distributed Craft",
+            {
+                "views": 250,
+                "subscribers": 25,
+                "total_videos": 3,
+                "channel_handle": "@DistributedCraft",
+                "avatar_url": "",
+                "recent_videos": [],
+            },
+        )
+        exp = datetime(2026, 12, 31, 0, 0, tzinfo=timezone.utc)
+        with patch(
+            "packaging_and_publish.social_oauth._fetch_youtube_stats",
+            side_effect=[RuntimeError("401 Unauthorized"), fresh_stats],
+        ) as mock_fetch, patch(
+            "packaging_and_publish.social_oauth._refresh_google_access_token_detailed",
+            return_value=("fresh_access_token", exp, ""),
+        ) as mock_refresh:
+            res = client.post("/api/social/refresh", headers=h)
+        self.assertEqual(res.status_code, 200, res.text)
+        body = res.json()
+        self.assertIn("youtube", body["refreshed"])
+        self.assertEqual(body["youtube"]["subscribers"], 25)
+        self.assertEqual(body["youtube"]["total_videos"], 3)
+        self.assertEqual(mock_fetch.call_count, 2)
+        mock_refresh.assert_called_once()
+
+    def test_youtube_sync_returns_401_on_invalid_grant(self):
+        from unittest.mock import patch
+        from core.db import upsert_social_connection
+
+        tok = f"yt_refresh_401_{int(time.time() * 1000)}"
+        h = {"X-User-Token": tok}
+        client.post("/api/auth/token", json={"token": tok})
+        upsert_social_connection(
+            tok,
+            "youtube",
+            account_name="Distributed Craft",
+            access_token="expired_token",
+            refresh_token="revoked_refresh_token",
+            stats={"subscribers": 10, "views": 100, "total_videos": 2, "recent_videos": []},
+        )
+        with patch(
+            "packaging_and_publish.social_oauth._fetch_youtube_stats",
+            side_effect=RuntimeError("401 Unauthorized"),
+        ), patch(
+            "packaging_and_publish.social_oauth._refresh_google_access_token_detailed",
+            return_value=(None, None, "invalid_grant: Token has been expired or revoked."),
+        ):
+            res = client.post("/api/social/refresh", headers=h)
+        self.assertEqual(res.status_code, 401, res.text)
+        self.assertIn("reconnect YouTube", res.json()["detail"])

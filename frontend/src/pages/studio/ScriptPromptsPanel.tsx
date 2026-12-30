@@ -88,7 +88,9 @@ export const ScriptPromptsPanel: React.FC = () => {
     setSelectedLanguage(lang);
     if (lang === "hi" && !selectedVoice.startsWith("hi-")) {
       setSelectedVoice("hi-IN-SwaraNeural");
-    } else if (lang !== "hi" && selectedVoice.startsWith("hi-")) {
+    } else if (lang === "hinglish" && !selectedVoice.startsWith("en-IN-")) {
+      setSelectedVoice("en-IN-PrabhatNeural");
+    } else if (lang === "en" && (selectedVoice.startsWith("hi-") || selectedVoice.startsWith("en-IN-"))) {
       setSelectedVoice("en-US-AndrewNeural");
     }
   };
@@ -99,7 +101,11 @@ export const ScriptPromptsPanel: React.FC = () => {
     const voice =
       selectedVoice ||
       activeSeriesProject?.defaults?.voice ||
-      (selectedLanguage === "hi" ? "hi-IN-SwaraNeural" : "en-US-AndrewNeural");
+      (selectedLanguage === "hi"
+        ? "hi-IN-SwaraNeural"
+        : selectedLanguage === "hinglish"
+        ? "en-IN-PrabhatNeural"
+        : "en-US-AndrewNeural");
 
     await runWithBusyLock(
       "Synthesizing Script...",
@@ -364,6 +370,7 @@ export const ScriptPromptsPanel: React.FC = () => {
           >
             <option value="en">English</option>
             <option value="hi">Hindi (हिंदी)</option>
+            <option value="hinglish">Hinglish (Hindi + English)</option>
           </select>
         </div>
         <div>

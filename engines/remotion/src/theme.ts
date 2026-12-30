@@ -14,9 +14,9 @@ export const COLORS = {
 } as const;
 
 export const FONTS = {
-  heading: '"Plus Jakarta Sans", "Inter", "Noto Sans", system-ui, -apple-system, sans-serif',
-  body: '"Inter", "Plus Jakarta Sans", "Noto Sans", system-ui, -apple-system, sans-serif',
-  mono: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+  heading: '"Plus Jakarta Sans", "Inter", "Noto Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif',
+  body: '"Inter", "Plus Jakarta Sans", "Noto Sans", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif',
+  mono: '"JetBrains Mono", "Noto Sans Devanagari", ui-monospace, SFMono-Regular, Menlo, monospace',
 } as const;
 
 export const SPRING_CONFIG = {

@@ -152,8 +152,8 @@ export const VoiceoverPanel: React.FC = () => {
   // Sync default language with plan / studio language
   useEffect(() => {
     const raw = String(plan?.language || selectedLanguage || "en").toLowerCase();
-    if (raw === "hi" || raw.startsWith("hi")) setVoiceLang("hi");
-    else if (raw === "mixed") setVoiceLang("mixed");
+    if (raw === "mixed" || raw === "hinglish" || raw === "hi-en") setVoiceLang("mixed");
+    else if (raw === "hi" || raw.startsWith("hi")) setVoiceLang("hi");
     else setVoiceLang("en");
   }, [plan?.slug, plan?.language, selectedLanguage]);
 
@@ -481,6 +481,7 @@ export const VoiceoverPanel: React.FC = () => {
         );
         setVoiceSegments(res.segments || []);
         setPlan({ ...plan, voiceover_segments: res.segments || [] });
+        showToast(`Synced ${(res.segments || []).length} AI voiceover track(s)!`, "success");
         log(`Synced ${(res.segments || []).length} voiceover tracks.`);
       },
       { stepViewId: "5", actionName: "Voiceover Sync", retryFn: () => void generateVoiceover() }
@@ -504,9 +505,14 @@ export const VoiceoverPanel: React.FC = () => {
     if (next === "hi") {
       setSelectedLanguage("hi");
       if (!selectedVoice.startsWith("hi-")) setSelectedVoice("hi-IN-MadhurNeural");
+    } else if (next === "mixed") {
+      setSelectedLanguage("hinglish");
+      if (!selectedVoice.startsWith("en-IN-")) setSelectedVoice("en-IN-PrabhatNeural");
     } else if (next === "en") {
       setSelectedLanguage("en");
-      if (selectedVoice.startsWith("hi-")) setSelectedVoice("en-US-AndrewNeural");
+      if (selectedVoice.startsWith("hi-") || selectedVoice.startsWith("en-IN-")) {
+        setSelectedVoice("en-US-AndrewNeural");
+      }
     }
   };
 
@@ -1034,6 +1040,8 @@ export const VoiceoverPanel: React.FC = () => {
               <option value="en-US-GuyNeural">en-US-GuyNeural (English Free Edge-TTS)</option>
               <option value="en-US-AndrewMultilingualNeural">en-US-AndrewMultilingualNeural</option>
               <option value="en-US-AriaNeural">en-US-AriaNeural (English Kids / Story)</option>
+              <option value="en-IN-PrabhatNeural">en-IN-PrabhatNeural (Indian English / Hinglish Male — Edge-TTS)</option>
+              <option value="en-IN-NeerjaNeural">en-IN-NeerjaNeural (Indian English / Hinglish Female — Edge-TTS)</option>
               <option value="hi-IN-SwaraNeural">hi-IN-SwaraNeural (Hindi Female — Edge-TTS)</option>
               <option value="hi-IN-MadhurNeural">hi-IN-MadhurNeural (Hindi Male — Edge-TTS)</option>
             </select>

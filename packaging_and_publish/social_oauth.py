@@ -1,6 +1,7 @@
 """YouTube & Instagram OAuth Connections + Live Channel Stats (Views, Subscribers, Comments)."""
 import os
 import secrets
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 from urllib.parse import urlencode
 
@@ -137,22 +138,50 @@ def _fetch_youtube_stats(access_token: str) -> tuple[str, dict]:
     }
 
 
-def _refresh_google_access_token(refresh_token: str, client_id: str, client_secret: str) -> Optional[str]:
+def _refresh_google_access_token_detailed(
+    refresh_token: str, client_id: str, client_secret: str
+) -> tuple[Optional[str], Optional[datetime], str]:
     if not (refresh_token and client_id and client_secret):
-        return None
-    r = requests.post(
-        "https://oauth2.googleapis.com/token",
-        data={
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "refresh_token": refresh_token,
-            "grant_type": "refresh_token",
-        },
-        timeout=15,
-    )
+        return None, None, "missing_credentials"
+    try:
+        r = requests.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            },
+            timeout=15,
+        )
+    except Exception as exc:
+        return None, None, str(exc)
     if r.ok:
-        return r.json().get("access_token")
-    return None
+        data = r.json() or {}
+        access_token = data.get("access_token")
+        expires_at = None
+        expires_in = data.get("expires_in")
+        if expires_in is not None:
+            try:
+                expires_at = datetime.now(timezone.utc) + timedelta(seconds=int(expires_in))
+            except (TypeError, ValueError):
+                expires_at = None
+        if access_token:
+            return access_token, expires_at, ""
+        return None, None, "missing_access_token"
+    try:
+        err_data = r.json() or {}
+        err_msg = err_data.get("error_description") or err_data.get("error") or r.text[:200]
+        if err_data.get("error") and err_data.get("error_description"):
+            err_msg = f"{err_data['error']}: {err_data['error_description']}"
+    except Exception:
+        err_msg = r.text[:200]
+    return None, None, str(err_msg)
+
+
+def _refresh_google_access_token(refresh_token: str, client_id: str, client_secret: str) -> Optional[str]:
+    tok, _, _ = _refresh_google_access_token_detailed(refresh_token, client_id, client_secret)
+    return tok
 
 
 def _fetch_instagram_stats(access_token: str) -> tuple[str, dict]:
@@ -396,23 +425,41 @@ def refresh_social_stats(x_user_token: Optional[str] = Header(default="default")
     if "youtube" in conns and conns["youtube"].get("access_token"):
         yt = conns["youtube"]
         tok_str = yt["access_token"]
+        new_expires_at: Optional[datetime] = None
         try:
             name, stats = _fetch_youtube_stats(tok_str)
-        except Exception:
-            new_tok = _refresh_google_access_token(
+        except Exception as first_err:
+            new_tok, refreshed_exp, err_msg = _refresh_google_access_token_detailed(
                 yt.get("refresh_token", ""), creds["youtube_client_id"], creds["youtube_client_secret"]
             )
             if new_tok:
-                name, stats = _fetch_youtube_stats(new_tok)
+                try:
+                    name, stats = _fetch_youtube_stats(new_tok)
+                except Exception as second_err:
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"YouTube API sync failed after token refresh: {second_err}",
+                    )
                 tok_str = new_tok
+                new_expires_at = refreshed_exp
             else:
-                name, stats = yt.get("account_name", ""), yt.get("stats") or {}
+                low_err = (err_msg or "").lower()
+                if any(k in low_err for k in ("invalid_grant", "unauthorized", "missing_credentials")):
+                    raise HTTPException(
+                        status_code=401,
+                        detail="YouTube session expired or revoked. Please reconnect YouTube in Settings.",
+                    )
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"YouTube token refresh failed: {err_msg or first_err}",
+                )
         upsert_social_connection(
             x_user_token,
             "youtube",
             account_name=name,
             access_token=tok_str,
             refresh_token=yt.get("refresh_token", ""),
+            expires_at=new_expires_at,
             stats=stats,
         )
         refreshed.append("youtube")

@@ -736,10 +736,23 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const bestLen = [1, 2, 3, 5].reduce((a, b) => (Math.abs(b - tm) < Math.abs(a - tm) ? b : a), 2);
       setTargetMinutes(bestLen);
 
-      const effLang = (snap.language || snap.plan.language || "en").toLowerCase().startsWith("hi") ? "hi" : "en";
+      const rawLang = (snap.language || snap.plan.language || "en").toLowerCase();
+      const effLang =
+        rawLang === "hinglish" || rawLang === "mixed" || rawLang === "hi-en"
+          ? "hinglish"
+          : rawLang.startsWith("hi")
+          ? "hi"
+          : "en";
       setSelectedLanguage(effLang);
 
-      const effVoice = snap.voice || snap.plan.voice || (effLang === "hi" ? "hi-IN-SwaraNeural" : "en-US-AndrewNeural");
+      const effVoice =
+        snap.voice ||
+        snap.plan.voice ||
+        (effLang === "hi"
+          ? "hi-IN-SwaraNeural"
+          : effLang === "hinglish"
+          ? "en-IN-PrabhatNeural"
+          : "en-US-AndrewNeural");
       setSelectedVoice(effVoice);
 
       const effEng = (snap.render_engine || snap.plan.renderEngine || "hyperframes").toLowerCase();

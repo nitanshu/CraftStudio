@@ -222,6 +222,14 @@ class TestModule5Voiceover(unittest.TestCase):
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
 
+    def test_edge_tts_cmd_uses_python_module_runner(self):
+        from core.config import EDGE_TTS_CMD, YT_DLP_CMD
+
+        self.assertGreaterEqual(len(EDGE_TTS_CMD), 3)
+        self.assertEqual(EDGE_TTS_CMD[-2:], ["-m", "edge_tts"])
+        self.assertGreaterEqual(len(YT_DLP_CMD), 3)
+        self.assertEqual(YT_DLP_CMD[-2:], ["-m", "yt_dlp"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -59,6 +59,7 @@ class AutomateJobReq(BaseModel):
     renderEngine: Optional[str] = None
     visual_mode: str = "hyperframes"
     voice: str = "en-US-AndrewNeural"
+    language: str = "en"  # en | hi | hinglish
     preseeded_slug: Optional[str] = None
     preserve_existing_audio: bool = False
     template_id: Optional[str] = None
@@ -310,6 +311,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
                         target_slides=req_data.get("target_slides"),
                         template_id=req_data.get("template_id"),
                         story_mode=req_data.get("story_mode"),
+                        language=req_data.get("language") or "en",
                         channel_project_id=req_data.get("channel_project_id"),
                         engine=eng_mode,
                         aspect_ratio=vis_ar,
@@ -763,7 +765,19 @@ def start_background_job(token: str, req: AutomateJobReq) -> dict:
     eff_angle = req.angle if req.angle != "Visual architecture walkthrough" else (cp_defaults.get("default_hook") or req.angle)
     eff_tpl = req.template_id or cp_defaults.get("template_id")
     eff_story = req.story_mode or cp_defaults.get("story_mode")
+    raw_lang = str(getattr(req, "language", None) or cp_defaults.get("language") or "en").strip().lower()
+    if raw_lang in ("hinglish", "mixed", "hi-en", "hi_en"):
+        eff_lang = "hinglish"
+    elif raw_lang in ("hi", "hindi", "hi-in") or raw_lang.startswith("hi"):
+        eff_lang = "hi"
+    else:
+        eff_lang = "en"
     eff_voice = req.voice if req.voice != "en-US-AndrewNeural" else (cp_defaults.get("voice") or req.voice)
+    if eff_voice == "en-US-AndrewNeural":
+        if eff_lang == "hi":
+            eff_voice = "hi-IN-SwaraNeural"
+        elif eff_lang == "hinglish":
+            eff_voice = "en-IN-PrabhatNeural"
     job = create_automation_job(
         tok,
         topic=topic,
@@ -783,6 +797,7 @@ def start_background_job(token: str, req: AutomateJobReq) -> dict:
         "render_engine": chosen_engine,
         "visual_mode": chosen_engine,
         "voice": eff_voice,
+        "language": eff_lang,
         "preseeded_slug": req.preseeded_slug,
         "preserve_existing_audio": bool(req.preserve_existing_audio),
         "template_id": eff_tpl,

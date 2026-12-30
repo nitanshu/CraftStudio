@@ -62,8 +62,12 @@ export const SettingsPage: React.FC = () => {
       const res = await apiPost<any>("/api/social/refresh", {});
       setSocialStatus(res || {});
       await Promise.all([loadDashboard(), loadTemplates()]);
-      const latest = res?.latest_video?.title || res?.youtube?.recent_videos?.[0]?.title || "";
-      showToast(latest ? `YouTube synced! Latest video: "${latest}".` : "YouTube channel synced.", "success");
+      if (!res?.youtube?.connected) {
+        showToast("Connect your YouTube channel first.", "warning");
+      } else {
+        const latest = res?.latest_video?.title || res?.youtube?.recent_videos?.[0]?.title || "";
+        showToast(latest ? `YouTube synced! Latest video: "${latest}".` : "YouTube channel synced.", "success");
+      }
     } catch (e: any) {
       showToast(e?.message || "YouTube sync failed", "error");
     } finally {

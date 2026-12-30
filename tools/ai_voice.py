@@ -10,7 +10,7 @@ import requests
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
-from core.config import EDGE_TTS, PROJECTS_DIR, ffprobe_duration
+from core.config import EDGE_TTS_CMD, PROJECTS_DIR, ffprobe_duration
 from core.db import get_user_keys, log_activity
 from tools.auto_captioner import CAPTION_STYLES
 from voiceover.tts_sync import apply_pronunciation_lexicon
@@ -106,7 +106,7 @@ def tools_ai_voice(req: ToolsTTSReq, x_user_token: Optional[str] = Header(defaul
         try:
             subprocess.run(
                 [
-                    EDGE_TTS,
+                    *EDGE_TTS_CMD,
                     "--voice", voice,
                     f"--rate={req.rate}",
                     f"--pitch={req.pitch}",

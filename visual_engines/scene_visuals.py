@@ -584,8 +584,8 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
     os.makedirs(cdir, exist_ok=True)
     os.makedirs(adir, exist_ok=True)
 
-    # Fast unified storyboard path for audio-first HyperFrames & Remotion automation
-    if (req.mode or "").strip().lower() == "hyperframes_unified" or mode == "remotion":
+    # Fast unified storyboard path ONLY for explicit audio-first HyperFrames & Remotion automation
+    if (req.mode or "").strip().lower() in ("hyperframes_unified", "remotion_unified"):
         from engines.scene_schema import select_archetype
 
         unified_tag = "remotion_unified" if mode == "remotion" else "hyperframes_unified"
@@ -675,6 +675,7 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
 
     generated = []
     total_scenes = len(plan["scenes"])
+    ts_ms = int(time.time() * 1000)
     for idx, sc in enumerate(plan["scenes"]):
         raise_if_cancelled()
         set_task_progress(
@@ -686,14 +687,18 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
         )
         dur = scene_durs[idx]
         out_mp4 = os.path.join(cdir, sc["clip"])
-        existing_ok = (
+        existing_eng = str(sc.get("clips_engine") or "").replace("_unified", "")
+        existing_ok = bool(
             req.skip_existing
             and os.path.exists(out_mp4)
-            and sc.get("clips_engine") == mode
+            and os.path.getsize(out_mp4) > 1024
+            and existing_eng in ("", mode)
             and (not sc.get("clips_aspect") or sc.get("clips_aspect") == ar)
         )
         if existing_ok:
-            engine_used = sc.get("clips_engine") or mode
+            engine_used = mode
+            sc["clips_engine"] = mode
+            sc["clips_aspect"] = ar
             emit_step_log(f"Skipping clip {idx + 1}/{total_scenes} ({sc['clip']}) — already generated via {engine_used}.")
         else:
             emit_step_log(f"Rendering clip {idx + 1}/{total_scenes} ({sc['clip']} • {dur}s) via {mode}...")
@@ -714,7 +719,7 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
         audio_url = ""
         seg_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
         if os.path.exists(seg_mp3):
-            audio_url = f"/projects/{req.slug}/audio/seg_{idx}.mp3"
+            audio_url = f"/projects/{req.slug}/audio/seg_{idx}.mp3?v={ts_ms}"
             sync_name = f"_preview_synced_{idx + 1}.mp4"
             sync_path = os.path.join(cdir, sync_name)
             try:
@@ -729,13 +734,13 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
                         "sync_delta_sec": round(cdur - adur, 2),
                         "fits_window": adur <= (cdur + 0.15),
                     }
-                synced_preview_url = f"/projects/{req.slug}/clips/{sync_name}"
+                synced_preview_url = f"/projects/{req.slug}/clips/{sync_name}?v={ts_ms}"
             except Exception:
                 pass
 
         generated.append({
             "filename": sc["clip"],
-            "url": f"/projects/{req.slug}/clips/{sc['clip']}",
+            "url": f"/projects/{req.slug}/clips/{sc['clip']}?v={ts_ms}",
             "duration": round(ffprobe_duration(out_mp4), 2),
             "engine": engine_used,
             "aspectRatio": ar,
@@ -846,13 +851,14 @@ def _run_module4_generate_scene(req: GenerateSingleSceneReq, x_user_token: Optio
     sync_info = {}
     synced_preview_url = ""
     audio_url = ""
+    ts_ms = int(time.time() * 1000)
     if os.path.exists(seg_mp3):
-        audio_url = f"/projects/{req.slug}/audio/seg_{idx}.mp3"
+        audio_url = f"/projects/{req.slug}/audio/seg_{idx}.mp3?v={ts_ms}"
         sync_name = f"_preview_synced_{idx + 1}.mp4"
         sync_path = os.path.join(cdir, sync_name)
         try:
             sync_info = _build_synced_scene_preview(out_mp4, seg_mp3, sync_path)
-            synced_preview_url = f"/projects/{req.slug}/clips/{sync_name}"
+            synced_preview_url = f"/projects/{req.slug}/clips/{sync_name}?v={ts_ms}"
         except Exception as exc:
             emit_step_log(f"Note: Synced preview mux skipped for Scene {idx + 1} ({exc})")
             adur = ffprobe_duration(seg_mp3)
@@ -895,7 +901,7 @@ def _run_module4_generate_scene(req: GenerateSingleSceneReq, x_user_token: Optio
 
     clip_info = {
         "filename": sc["clip"],
-        "url": f"/projects/{req.slug}/clips/{sc['clip']}",
+        "url": f"/projects/{req.slug}/clips/{sc['clip']}?v={ts_ms}",
         "duration": cdur,
         "engine": engine_used,
         "aspectRatio": ar,

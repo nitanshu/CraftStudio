@@ -186,6 +186,10 @@ def _is_placeholder_text(text: str) -> bool:
     return bool(_PLACEHOLDER_RE.search(s))
 
 
+def _norm_label_key(text: str) -> str:
+    return re.sub(r"[^\w\u0900-\u097F]+", "", str(text or "").lower())
+
+
 def _dedupe_labels(items: list[str], max_items: int = 8, max_words: int = 5) -> list[str]:
     """Deduplicate non-empty labels case-insensitively and drop any banned placeholder strings."""
     out: list[str] = []
@@ -194,7 +198,7 @@ def _dedupe_labels(items: list[str], max_items: int = 8, max_words: int = 5) -> 
         label = cap_label_words(raw, max_words=max_words)
         if not label or _is_placeholder_text(label):
             continue
-        norm = re.sub(r"[^a-z0-9]+", "", label.lower())
+        norm = _norm_label_key(label)
         if not norm or norm in seen:
             continue
         seen.add(norm)
@@ -286,7 +290,7 @@ def _extract_generic_nodes(scene: dict) -> tuple[list[dict], list[list[int]]]:
             label = cap_label_words(nd.get("label") or "", max_words=5)
             if not label or _is_placeholder_text(label):
                 continue
-            norm = re.sub(r"[^a-z0-9]+", "", label.lower())
+            norm = _norm_label_key(label)
             if not norm or norm in seen:
                 continue
             seen.add(norm)
@@ -342,7 +346,7 @@ def compute_word_reveal_times(
     if len(labels) == 1:
         return [first_t]
 
-    words = re.findall(r"[a-z0-9.+#/-]+", (narration or "").lower())
+    words = re.findall(r"[\w\u0900-\u097F.+#/-]+", (narration or "").lower())
     n_words = max(1, len(words))
     # Non-list slides finish building within the first ~45% of speech (max 3.4s) so diagrams never lag behind
     early_cap = speech_start + (span * 0.88 if strict_word_timing else min(3.4, span * 0.45))
@@ -350,7 +354,7 @@ def compute_word_reveal_times(
     times: list[float] = [first_t]
     for idx in range(1, len(labels)):
         lbl = labels[idx]
-        tokens = [t for t in re.findall(r"[a-z0-9]+", lbl.lower()) if len(t) >= 2]
+        tokens = [t for t in re.findall(r"[\w\u0900-\u097F]+", lbl.lower()) if len(t) >= 2]
         matched_pos: Optional[int] = None
         if strict_word_timing:
             for tok in tokens:
@@ -413,7 +417,7 @@ def validate_scene_payload(
 
         seen_labels: set[str] = set()
         for kp in (sc.get("keyPoints") or []):
-            norm = re.sub(r"[^a-z0-9]+", "", str(kp).lower())
+            norm = _norm_label_key(str(kp))
             if norm in seen_labels:
                 issues.append(f"Slide {idx + 1} ('{raw_title}') has duplicate card label '{kp}'.")
             seen_labels.add(norm)

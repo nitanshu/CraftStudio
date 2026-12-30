@@ -229,6 +229,10 @@ def module5_voiceover(req: VoiceReq, x_user_token: Optional[str] = Header(defaul
             return _run_module5_voiceover(req, x_user_token=x_user_token)
         except TaskCancelledError:
             raise HTTPException(499, "Voiceover generation stopped by user.")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(502, f"AI voiceover sync failed: {exc}")
 
 
 @router.post("/api/module5/voiceover/record/{slug}/{scene_index}")
@@ -280,9 +284,9 @@ async def record_scene_voiceover(
                 pass
 
     eff_lang = str(language or "").strip().lower()
-    if eff_lang not in ("en", "hi", "mixed"):
+    if eff_lang not in ("en", "hi", "hinglish", "mixed"):
         eff_lang = str(plan.get("language") or "en").strip().lower()
-        if eff_lang not in ("en", "hi", "mixed"):
+        if eff_lang not in ("en", "hi", "hinglish", "mixed"):
             eff_lang = "en"
     plan["language"] = eff_lang
 

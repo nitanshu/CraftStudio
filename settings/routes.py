@@ -115,7 +115,7 @@ def run_engine_health_check(x_user_token: Optional[str] = Header(default="defaul
 
     edge_ok = _bin_ready(EDGE_TTS) or bool(importlib.util.find_spec("edge_tts"))
     whisper_ok = bool(importlib.util.find_spec("whisper") or importlib.util.find_spec("faster_whisper"))
-    yt_dlp_ok = _bin_ready(YT_DLP)
+    yt_dlp_ok = _bin_ready(YT_DLP) or bool(importlib.util.find_spec("yt_dlp"))
     enc = detect_video_encoder()
     pg_ok = check_db_connection()
 

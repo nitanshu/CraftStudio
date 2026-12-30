@@ -19,6 +19,9 @@ export const Modals: React.FC = () => {
     plan,
     selectedEngine,
     selectedAspect,
+    selectedLanguage,
+    setSelectedLanguage,
+    setSelectedVoice,
     selectedTemplate,
     activeSeriesProject,
     showView,
@@ -48,6 +51,7 @@ export const Modals: React.FC = () => {
   const [qlAngle, setQlAngle] = useState("");
   const [qlEngine, setQlEngine] = useState("hyperframes");
   const [qlPlatform, setQlPlatform] = useState("both");
+  const [qlLang, setQlLang] = useState("en");
   const [qlDuration, setQlDuration] = useState(2);
   const [qlBusy, setQlBusy] = useState(false);
 
@@ -64,6 +68,7 @@ export const Modals: React.FC = () => {
 
   useEffect(() => {
     if (!quickLaunchOpen) return;
+    setQlLang(selectedLanguage || "en");
     if (selectedTemplate) {
       if (["remotion", "hyperframes", "explainroo", "revideo", "inhouse_animated"].includes(selectedTemplate.engine)) {
         setQlEngine(selectedTemplate.engine);
@@ -118,6 +123,10 @@ export const Modals: React.FC = () => {
       setTopicDraft(name);
       setAngleDraft(angle);
       setTargetMinutes(qlDuration);
+      setSelectedLanguage(qlLang);
+      if (qlLang === "hi") setSelectedVoice("hi-IN-SwaraNeural");
+      else if (qlLang === "hinglish") setSelectedVoice("en-IN-PrabhatNeural");
+      else setSelectedVoice("en-US-AndrewNeural");
       closeCreateModal();
       showView("3", "create");
       return;
@@ -131,6 +140,7 @@ export const Modals: React.FC = () => {
           topic: name,
           angle,
           aspectRatio: ar,
+          language: qlLang === "hi" ? "hi" : "en",
           target_seconds: qlDuration * 60,
           theme: "studio",
           quality: "fast",
@@ -140,6 +150,12 @@ export const Modals: React.FC = () => {
         showView("simple");
         return;
       }
+      const qlVoice =
+        qlLang === "hi"
+          ? "hi-IN-SwaraNeural"
+          : qlLang === "hinglish"
+          ? "en-IN-PrabhatNeural"
+          : selectedTemplate?.voice || "en-US-AndrewNeural";
       const res = await apiPost<any>("/api/jobs/automate", {
         topic: name,
         angle,
@@ -147,7 +163,8 @@ export const Modals: React.FC = () => {
         platform: qlPlatform,
         renderEngine: qlEngine,
         visual_mode: qlEngine,
-        voice: selectedTemplate?.voice || "en-US-AndrewNeural",
+        language: qlLang,
+        voice: qlVoice,
         template_id: selectedTemplate?.id || null,
         channel_project_id: activeSeriesProject?.id || null,
       });
@@ -555,7 +572,7 @@ export const Modals: React.FC = () => {
                     onSelectHook={(hookAngle) => setQlAngle(hookAngle)}
                   />
                   {quickLaunchMode !== "project" && (
-                    <div id="qlVideoOpts" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div id="qlVideoOpts" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                       <div>
                         <label className="block font-medium text-zinc-300 mb-1">Visual Style</label>
                         <select
@@ -582,6 +599,19 @@ export const Modals: React.FC = () => {
                           <option value="both">YouTube (16:9) + Reel (9:16)</option>
                           <option value="youtube">YouTube Video (16:9)</option>
                           <option value="reel">Instagram Reel / Short (9:16)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-medium text-zinc-300 mb-1">Script Language</label>
+                        <select
+                          id="qlLangSelect"
+                          value={qlLang}
+                          onChange={(e) => setQlLang(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10"
+                        >
+                          <option value="en">English</option>
+                          <option value="hi">Hindi (हिंदी)</option>
+                          <option value="hinglish">Hinglish (Hindi + English)</option>
                         </select>
                       </div>
                       <div>

@@ -11,7 +11,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from core.cancel_registry import TaskCancelledError, raise_if_cancelled, run_cancellable, task_scope
-from core.config import PROJECTS_DIR, YT_DLP, ffprobe_duration, slugify
+from core.config import PROJECTS_DIR, YT_DLP_CMD, ffprobe_duration, slugify
 from core.db import get_activities, get_user_keys, log_activity, upsert_project_state
 
 router = APIRouter(tags=["analyzer"])
@@ -717,7 +717,7 @@ def _analyze_video_url_impl(req: AnalyzeUrlReq, x_user_token: Optional[str]):
     meta = {"url": url, "title": "Video", "uploader": "", "views": None, "likes": None, "description": ""}
     try:
         m_res = run_cancellable(
-            [YT_DLP, "--dump-single-json", "--no-playlist", "--no-warnings", url],
+            [*YT_DLP_CMD, "--dump-single-json", "--no-playlist", "--no-warnings", url],
             timeout=35,
         )
         if m_res.returncode == 0 and m_res.stdout.strip():
@@ -736,7 +736,7 @@ def _analyze_video_url_impl(req: AnalyzeUrlReq, x_user_token: Optional[str]):
 
     # 2. Download video (capped <=720p for fast local analysis)
     dl_cmd = [
-        YT_DLP, "--no-playlist", "--no-warnings",
+        *YT_DLP_CMD, "--no-playlist", "--no-warnings",
         "-f", "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720]/b",
         "--merge-output-format", "mp4",
         "-o", vid_out,

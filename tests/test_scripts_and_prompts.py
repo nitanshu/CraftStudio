@@ -390,6 +390,141 @@ class TestModule3ScriptAndPrompts(unittest.TestCase):
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
 
+    def test_hindi_validation_rejects_english_draft_and_preserves_devanagari(self):
+        import tempfile
+        import subprocess
+        from engines.scene_schema import build_scene_payload, validate_scene_payload
+        from scripts_and_prompts.script_generator import validate_generated_script
+
+        # 1. Validator flags English-only draft when language="hi"
+        eng_plan = {
+            "scenes": [
+                {"id": 1, "scene_title": "CACHE BASICS", "narration": "Caching speeds up database reads."},
+                {"id": 2, "scene_title": "DISTRIBUTED CRAFT", "narration": "Subscribe to Distributed Craft for more."},
+            ]
+        }
+        crit, _ = validate_generated_script(eng_plan, "Redis Caching", "System Design", 1, "system_design", language="hi")
+        self.assertTrue(any("Devanagari" in c for c in crit), f"Expected Hindi Devanagari error, got {crit}")
+
+        # 2. Hindi script preserves Devanagari titles, key_points, nodes, and CTA through schema + HyperFrames builder
+        hi_plan = {
+            "header_title": "रेडिस कैशिंग",
+            "scenes": [
+                {
+                    "id": 1,
+                    "clip": "1.mp4",
+                    "scene_title": "डेटाबेस लोड",
+                    "archetype": "comparison_split",
+                    "key_points": ["धीमी डिस्क रीड", "तेज़ मेमोरी कैश"],
+                    "nodes": [
+                        {"label": "डिस्क डेटाबेस", "sublabel": "धीमा रिस्पॉन्स"},
+                        {"label": "रेडिस कैश", "sublabel": "सब-मिलीसेकंड रीड"},
+                    ],
+                    "narration": "जब हर रिक्वेस्ट सीधे डेटाबेस पर जाती है तो रिस्पॉन्स धीमा हो जाता है।",
+                    "visual_prompt": "Dark glass diagram comparing slow disk DB vs fast Redis cache.",
+                },
+                {
+                    "id": 2,
+                    "clip": "2.mp4",
+                    "scene_title": "कैश फ्लो",
+                    "archetype": "concept_pill_flow",
+                    "key_points": ["क्लाइंट रिक्वेस्ट", "कैश लुकअप", "तेज़ जवाब"],
+                    "nodes": [
+                        {"label": "क्लाइंट", "sublabel": "रिक्वेस्ट"},
+                        {"label": "रेडिस", "sublabel": "हॉट मेमोरी"},
+                        {"label": "जवाब", "sublabel": "तुरंत"},
+                    ],
+                    "narration": "रेडिस सबसे ज़्यादा इस्तेमाल होने वाला डेटा मेमोरी में रखकर तुरंत जवाब देता है।",
+                    "visual_prompt": "Pipeline flow diagram showing client -> Redis -> fast response.",
+                },
+                {
+                    "id": 3,
+                    "clip": "3.mp4",
+                    "scene_title": "DISTRIBUTED CRAFT",
+                    "archetype": "outro_summary",
+                    "key_points": ["Distributed Craft"],
+                    "narration": "रेडिस से सिस्टम की रफ़्तार कई गुना बढ़ जाती है।",
+                    "visual_prompt": "Outro screen with Distributed Craft branding.",
+                },
+            ],
+        }
+        with patch("scripts_and_prompts.script_generator.call_llm", return_value=json.dumps(hi_plan)):
+            r_hi = client.post(
+                "/api/module3/script",
+                headers={"X-User-Token": "test_m3_hi_tok"},
+                json={"context": "System Design", "topic": "Redis Hindi Test", "language": "hi", "target_minutes": 1},
+            )
+        self.assertEqual(r_hi.status_code, 200, r_hi.text)
+        out = r_hi.json()
+        pdir = os.path.join(PROJECTS_DIR, out["slug"])
+        try:
+            self.assertEqual(out["language"], "hi")
+            self.assertEqual(out["voice"], "hi-IN-SwaraNeural")
+            self.assertIn("सब्सक्राइब", out["scenes"][-1]["narration"])
+            self.assertEqual(out["scenes"][0]["key_points"], ["धीमी डिस्क रीड", "तेज़ मेमोरी कैश"])
+
+            payload = build_scene_payload({"title": out["header_title"], "scenes": [out["scenes"][0]]}, aspect_ratio="16:9")
+            self.assertEqual(payload["scenes"][0]["keyPoints"], ["धीमी डिस्क रीड", "तेज़ मेमोरी कैश"])
+            self.assertEqual(payload["scenes"][0]["nodes"][0]["label"], "डिस्क डेटाबेस")
+            issues = validate_scene_payload(payload, strict=False)
+            self.assertEqual(issues, [], f"Unexpected Hindi schema validation issues: {issues}")
+
+            # Verify HyperFrames builder.mjs preserves Devanagari text in rendered HTML
+            with tempfile.TemporaryDirectory() as td:
+                in_json = os.path.join(td, "scene.json")
+                with open(in_json, "w", encoding="utf-8") as f:
+                    json.dump(payload, f, ensure_ascii=False)
+                out_dir = os.path.join(td, "hf_out")
+                subprocess.run(
+                    ["node", os.path.abspath("engines/hyperframes/builder.mjs"), "--input", in_json, "--project-dir", out_dir],
+                    check=True,
+                )
+                with open(os.path.join(out_dir, "index.html"), encoding="utf-8") as f:
+                    html = f.read()
+                self.assertIn("डिस्क डेटाबेस", html)
+                self.assertIn("रेडिस कैश", html)
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
+    def test_hinglish_script_sets_indian_voice_and_cta(self):
+        hing_plan = {
+            "header_title": "KAFKA HINGLISH",
+            "scenes": [
+                {
+                    "id": 1,
+                    "clip": "1.mp4",
+                    "scene_title": "KAFKA KYU CHAHIYE",
+                    "key_points": ["Traffic Spike", "Async Queue", "Zero Drop"],
+                    "narration": "Jab traffic 10x spike hota hai, ek direct server easily choke ho jata hai.",
+                    "visual_prompt": "Dark glass architecture diagram showing server overload.",
+                },
+                {
+                    "id": 2,
+                    "clip": "2.mp4",
+                    "scene_title": "DISTRIBUTED CRAFT",
+                    "archetype": "outro_summary",
+                    "key_points": ["Distributed Craft"],
+                    "narration": "Kafka beech mein ek durable buffer bankar traffic smooth kar deta hai.",
+                    "visual_prompt": "Outro screen with Distributed Craft logo.",
+                },
+            ],
+        }
+        with patch("scripts_and_prompts.script_generator.call_llm", return_value=json.dumps(hing_plan)):
+            r_hing = client.post(
+                "/api/module3/script",
+                headers={"X-User-Token": "test_m3_hing_tok"},
+                json={"context": "System Design", "topic": "Kafka Hinglish Test", "language": "hinglish", "target_minutes": 1},
+            )
+        self.assertEqual(r_hing.status_code, 200, r_hing.text)
+        out = r_hing.json()
+        pdir = os.path.join(PROJECTS_DIR, out["slug"])
+        try:
+            self.assertEqual(out["language"], "hinglish")
+            self.assertEqual(out["voice"], "en-IN-PrabhatNeural")
+            self.assertIn("subscribe karein", out["scenes"][-1]["narration"].lower())
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

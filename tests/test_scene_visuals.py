@@ -133,7 +133,7 @@ class TestModule4Visuals(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(cdir, "1.mp4")))
             self.assertFalse(os.path.exists(os.path.join(cdir, "2.mp4")))
             self.assertTrue(os.path.exists(os.path.join(cdir, "_preview_synced_1.mp4")))
-            self.assertTrue(b1["clip"]["synced_preview_url"].endswith("_preview_synced_1.mp4"))
+            self.assertIn("_preview_synced_1.mp4", b1["clip"]["synced_preview_url"])
             self.assertGreater(b1["clip"]["audio_duration"], 1.5)
 
             # Project detail snapshot should surface synced_preview_url
@@ -159,6 +159,85 @@ class TestModule4Visuals(unittest.TestCase):
             self.assertFalse(clips[1]["reused"])
             self.assertEqual(os.path.getmtime(os.path.join(cdir, "1.mp4")), mtime_1)
             self.assertTrue(os.path.exists(os.path.join(cdir, "2.mp4")))
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
+    def test_remotion_generate_all_remaining_and_unified_storyboard(self):
+        from tests.helpers import make_test_mp4
+
+        slug = unique_slug("m4_remotion_regen")
+        pdir = os.path.join(PROJECTS_DIR, slug)
+        cdir = os.path.join(pdir, "clips")
+        os.makedirs(cdir, exist_ok=True)
+        h = {"X-User-Token": "test_m4_remotion_tok"}
+        plan_data = {
+            "slug": slug,
+            "topic": "Remotion Regen Test",
+            "renderEngine": "remotion",
+            "clips_engine": "remotion_unified",
+            "clips_aspect": "16:9",
+            "scenes": [
+                {"id": 1, "clip": "1.mp4", "scene_title": "SCENE ONE", "narration": "First scene text.", "clips_engine": "remotion_unified", "clips_aspect": "16:9"},
+                {"id": 2, "clip": "2.mp4", "scene_title": "SCENE TWO", "narration": "Second scene text.", "clips_engine": "remotion_unified"},
+            ],
+        }
+        try:
+            with open(os.path.join(pdir, "plan.json"), "w") as f:
+                json.dump(plan_data, f)
+            # Pre-seed a valid rendered 1.mp4 tagged as remotion_unified
+            make_test_mp4(os.path.join(cdir, "1.mp4"), duration_s=2)
+
+            rendered_calls = []
+
+            def fake_render(plan, idx, mode, ar, keys, slug_arg, cdir_arg, scene_durs, **kwargs):
+                rendered_calls.append((idx, mode))
+                make_test_mp4(os.path.join(cdir_arg, plan["scenes"][idx]["clip"]), duration_s=2)
+                return mode
+
+            with patch("visual_engines.scene_visuals._render_single_scene_clip", side_effect=fake_render):
+                # 1. Generate Remaining (skip_existing=True): keeps 1.mp4 (even though tagged remotion_unified), renders 2.mp4
+                r_rem = client.post("/api/module4/generate", headers=h, json={
+                    "slug": slug,
+                    "renderEngine": "remotion",
+                    "mode": "remotion",
+                    "aspectRatio": "16:9",
+                    "skip_existing": True,
+                })
+                self.assertEqual(r_rem.status_code, 200, r_rem.text)
+                b_rem = r_rem.json()
+                self.assertEqual(b_rem["mode"], "remotion")
+                self.assertEqual(rendered_calls, [(1, "remotion")])
+                self.assertTrue(b_rem["clips"][0]["reused"])
+                self.assertFalse(b_rem["clips"][1]["reused"])
+                self.assertIn("1.mp4?v=", b_rem["clips"][0]["url"])
+                self.assertIn("2.mp4?v=", b_rem["clips"][1]["url"])
+
+                # 2. Re-Generate All (skip_existing=False): renders BOTH scenes
+                rendered_calls.clear()
+                r_all = client.post("/api/module4/generate", headers=h, json={
+                    "slug": slug,
+                    "renderEngine": "remotion",
+                    "mode": "remotion",
+                    "aspectRatio": "16:9",
+                    "skip_existing": False,
+                })
+                self.assertEqual(r_all.status_code, 200, r_all.text)
+                self.assertEqual(rendered_calls, [(0, "remotion"), (1, "remotion")])
+                self.assertFalse(r_all.json()["clips"][0]["reused"])
+                self.assertFalse(r_all.json()["clips"][1]["reused"])
+
+                # 3. Explicit Autopilot mode="remotion_unified" still uses fast storyboard path
+                rendered_calls.clear()
+                r_uni = client.post("/api/module4/generate", headers=h, json={
+                    "slug": slug,
+                    "renderEngine": "remotion",
+                    "mode": "remotion_unified",
+                    "aspectRatio": "16:9",
+                })
+                self.assertEqual(r_uni.status_code, 200, r_uni.text)
+                self.assertEqual(rendered_calls, [])
+                self.assertEqual(r_uni.json()["mode"], "remotion_unified")
+                self.assertEqual(r_uni.json()["clips"][0]["url"], "")
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
 

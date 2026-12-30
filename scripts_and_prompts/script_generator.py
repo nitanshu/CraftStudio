@@ -830,6 +830,18 @@ def _paper_sketch_fallback(topic: str, context: str, mins: int, language: str = 
     }
 
 
+def _normalize_script_language(raw: Any) -> str:
+    val = str(raw or "en").strip().lower()
+    if val in ("hinglish", "mixed", "hi-en", "hi_en", "en-hi"):
+        return "hinglish"
+    if val in ("hi", "hindi", "hi-in") or val.startswith("hi"):
+        return "hi"
+    return "en"
+
+
+_DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
+
+
 def _story_notes_to_plan(topic: str, context: str, pasted_text: str, mins: int, active_story_mode: str, eff_lang: str) -> Optional[dict]:
     """Turn user-pasted story paragraphs/sentences into structured scenes when offline fallback runs."""
     raw = (pasted_text or "").strip()
@@ -848,8 +860,8 @@ def _story_notes_to_plan(topic: str, context: str, pasted_text: str, mins: int, 
     archetypes = ["comparison_split", "concept_pill_flow", "stacked_anatomy", "roadmap", "cluster_hub"]
     scenes = []
     for idx, text in enumerate(chunks, 1):
-        words = [w.strip(".,!?:;\"'()") for w in text.split() if len(w.strip(".,!?:;\"'()")) >= 2]
-        hdr = f"SCENE {idx}" if eff_lang == "hi" else (" ".join(words[:3]).upper() or f"SCENE {idx}")
+        words = [w.strip(".,!?:;\"'()।") for w in text.split() if len(w.strip(".,!?:;\"'()।")) >= 2]
+        hdr = (" ".join(words[:3]).upper() if eff_lang == "hi" else " ".join(words[:3]).upper()) or f"SCENE {idx}"
         vis_prefix = (
             "Hand-drawn ink & parchment sketch storyboard illustrating: "
             if is_paper
@@ -867,17 +879,22 @@ def _story_notes_to_plan(topic: str, context: str, pasted_text: str, mins: int, 
         if is_reel:
             sc_obj["duration_sec"] = 5.0
         scenes.append(sc_obj)
+    outro_nar = (
+        "ऐसे ही और वीडियो के लिए Distributed Craft को सब्सक्राइब करें।"
+        if eff_lang == "hi"
+        else (
+            "Aise hi aur deep dives ke liye Distributed Craft ko subscribe karein."
+            if eff_lang == "hinglish"
+            else "Subscribe to Distributed Craft for more visual breakdowns."
+        )
+    )
     scenes.append({
         "id": len(scenes) + 1,
         "clip": f"{len(scenes) + 1}.mp4",
         "scene_title": "DISTRIBUTED CRAFT",
         "archetype": "outro_summary",
         "key_points": ["Distributed Craft"],
-        "narration": (
-            "ऐसे ही और वीडियो के लिए Distributed Craft को Subscribe करें।"
-            if eff_lang == "hi"
-            else "Subscribe to Distributed Craft for more visual breakdowns."
-        ),
+        "narration": outro_nar,
         "visual_prompt": "Clean Distributed Craft end screen with circular logo and Subscribe CTA.",
     })
     return {
@@ -996,7 +1013,7 @@ _RAW_NARRATION_PREFIX_RE = re.compile(
 )
 _DOUBLED_WORD_RE = re.compile(r"\b([a-z]{2,})\s+\1\b", re.IGNORECASE)
 _SUBSCRIBE_CTA_SENTENCE_RE = re.compile(
-    r"\s*[^.!?]*\bsubscribe\s+to\s+(?:distributed\s+craft|(?:our|the|this)\s+channel)\b[^.!?]*[.!?]?",
+    r"\s*[^.!?।]*(?:\bsubscribe\s+to\s+(?:distributed\s+craft|(?:our|the|this)\s+channel)\b|distributed\s+craft\s+को\s+(?:subscribe|सब्सक्राइब)|distributed\s+craft\s+ko\s+subscribe)[^.!?।]*[.!?।]?",
     re.IGNORECASE,
 )
 
@@ -1029,7 +1046,7 @@ def _dedupe_unique_scenes(scenes: list[dict]) -> list[dict]:
         norm_narr = re.sub(r"\s+", " ", narr.lower()).strip()
         if norm_narr and norm_narr in seen_raw:
             continue
-        toks = re.findall(r"[a-z0-9']+", norm_narr)
+        toks = re.findall(r"[\w\u0900-\u097F']+", norm_narr)
         grams = (
             {tuple(toks[i : i + 3]) for i in range(len(toks) - 2)}
             if len(toks) >= 3
@@ -1155,7 +1172,7 @@ _CURRENCY_FIGURE_RE = re.compile(
     r"(?:₹|\$|rs\.?\s*\d+|\b\d+(?:\.\d+)?\s*(?:lpa|lakh|lakhs|crore|crores|usd|inr|rupees?|dollars?|k)\b)",
     re.IGNORECASE,
 )
-_CTA_ANY_RE = re.compile(r"\bsubscribe\b", re.IGNORECASE)
+_CTA_ANY_RE = re.compile(r"\bsubscribe\b|सब्सक्राइब", re.IGNORECASE)
 
 
 def classify_topic_category(topic: str, context: str = "", source_notes: str = "") -> str:
@@ -1206,6 +1223,7 @@ def validate_generated_script(
     source_notes: str = "",
     expected_scenes: Optional[int] = None,
     has_raw_scenes: bool = True,
+    language: str = "en",
 ) -> tuple[list[str], list[str]]:
     """Lightweight pre-save validator catching multi-CTA, duplicate/off-topic leaks, missing pay currency, numbering gaps, and length bounds.
 
@@ -1285,6 +1303,13 @@ def validate_generated_script(
     elif expected_scenes and len(scenes) < max(3, expected_scenes - 2):
         soft.append(f"Generated {len(scenes)} unique scenes out of {expected_scenes} requested.")
 
+    # 5. Hindi language integrity check — require Devanagari content when language="hi"
+    eff_lang = _normalize_script_language(language)
+    if eff_lang == "hi" and scenes:
+        dev_scenes = sum(1 for s in scenes if _DEVANAGARI_RE.search(str(s.get("narration") or "")))
+        if (dev_scenes / float(len(scenes))) < 0.4:
+            critical.append("Script language was set to Hindi (hi), but generated scenes are not in Hindi Devanagari script.")
+
     return critical, soft
 
 
@@ -1305,7 +1330,7 @@ def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
     mins = max(1, min(10, req.target_minutes))
     raw_tpl = (req.template_id or "").strip()
     req_story_mode = (req.story_mode or "").strip().lower()
-    eff_lang = "hi" if str(getattr(req, "language", "en") or "en").strip().lower().startswith("hi") else "en"
+    eff_lang = _normalize_script_language(getattr(req, "language", "en"))
     is_animated_reel = (
         req_story_mode == "animated_reel"
         or raw_tpl == "animated_character_reel"
@@ -1471,14 +1496,27 @@ DATA GROUNDING, SINGLE-PASS, VISUAL STRUCTURE & NO-HYPE RULES (MANDATORY):
 - Scene 1 is the ONLY opening scene (titled after the topic/insight, NEVER "OPENING HOOK"); the final scene is the ONLY outro/CTA containing "Subscribe to Distributed Craft" at most once.
 """
 
-    lang_instructions = (
-        "SCRIPT LANGUAGE REQUIREMENT — HINDI (हिंदी):\n"
-        "- Write every scene's 'narration', plus 'youtube_title', 'youtube_description', and 'instagram_caption', in natural, engaging conversational Hindi (Devanagari script, e.g. बक्सर का युद्ध 1764, मीर कासिम, हेक्टर मुनरो).\n"
-        "- Keep 'visual_prompt' in detailed English (so AI video / Wan 2.2 / diagram renderers understand exact visual style cleanly).\n"
-        "- Keep 'scene_title' and diagram 'key_points'/'nodes' concise (2-5 words; Devanagari or clean English labels work)."
-        if eff_lang == "hi"
-        else "SCRIPT LANGUAGE REQUIREMENT — ENGLISH:\n- Write every scene's 'narration', 'visual_prompt', 'youtube_title', 'youtube_description', and 'instagram_caption' in clear, crisp English."
-    )
+    if eff_lang == "hi":
+        lang_instructions = (
+            "SCRIPT LANGUAGE REQUIREMENT — HINDI (हिंदी, Devanagari Script MANDATORY):\n"
+            "- Write EVERY scene's 'narration', 'scene_title', 'subtitle', 'key_points', 'nodes[].label', 'nodes[].sublabel', "
+            "plus 'header_title', 'youtube_title', 'youtube_description', and 'instagram_caption' in natural, engaging conversational Hindi (Devanagari script, e.g. बक्सर का युद्ध 1764, कैशिंग आर्किटेक्चर, तेज़ रिस्पॉन्स).\n"
+            "- Common technical acronyms/units (API, SQL, Kafka, Redis, AI, ₹, LPA, USD, %) may stay as-is where natural, but ALL sentences, headings, bullets, and node labels MUST be written in Hindi Devanagari script.\n"
+            "- Keep ONLY 'visual_prompt' in detailed English (so AI video / Wan 2.2 / diagram renderers understand exact visual style cleanly)."
+        )
+    elif eff_lang == "hinglish":
+        lang_instructions = (
+            "SCRIPT LANGUAGE REQUIREMENT — HINGLISH (Romanized Hindi + English):\n"
+            "- Write EVERY scene's 'narration', 'scene_title', 'subtitle', 'key_points', 'nodes[].label', 'nodes[].sublabel', "
+            "plus 'header_title', 'youtube_title', 'youtube_description', and 'instagram_caption' in natural conversational Indian Hinglish "
+            "(Romanized Hindi blended cleanly with English tech terms — e.g. 'Jab traffic 10x spike hota hai, ek server choke ho jata hai').\n"
+            "- Keep ONLY 'visual_prompt' in detailed English."
+        )
+    else:
+        lang_instructions = (
+            "SCRIPT LANGUAGE REQUIREMENT — ENGLISH:\n"
+            "- Write every scene's 'narration', 'visual_prompt', 'youtube_title', 'youtube_description', and 'instagram_caption' in clear, crisp English."
+        )
 
     target_word_hint = (
         f"Target ~{max(160, mins * 145)}–{max(220, mins * 175)} total spoken words across the script (~600–1,000 spoken words for 4–7 minute explainers)."
@@ -1541,6 +1579,7 @@ Return strict JSON:
             source_notes=grounded_notes,
             expected_scenes=est_scenes,
             has_raw_scenes=True,
+            language=eff_lang,
         )
         if crit_errs or soft_warns:
             reasons_txt = "; ".join(crit_errs + soft_warns)
@@ -1566,6 +1605,7 @@ Return one completely new, cohesive JSON script from Scene 1 to final scene."""
                             source_notes=grounded_notes,
                             expected_scenes=est_scenes,
                             has_raw_scenes=True,
+                            language=eff_lang,
                         )
                 except Exception:
                     pass
@@ -1688,13 +1728,29 @@ Return one completely new, cohesive JSON script from Scene 1 to final scene."""
                 sc.setdefault("duration_sec", 5.0)
         else:
             # Strip any duplicate Subscribe CTA sentences before appending a single clean CTA
-            narr_clean = _SUBSCRIBE_CTA_SENTENCE_RE.sub("", narr).strip(" .!🚀")
-            cta_tail = (
-                "Subscribe to Distributed Craft for more fun kids study videos."
-                if is_kids_mode
-                else "Subscribe to Distributed Craft for more deep dives."
-            )
-            last_sc["narration"] = f"{narr_clean}. {cta_tail}".lstrip(". ") if narr_clean else cta_tail
+            narr_clean = _SUBSCRIBE_CTA_SENTENCE_RE.sub("", narr).strip(" .!।🚀")
+            if eff_lang == "hi":
+                cta_tail = (
+                    "ऐसे ही मज़ेदार बच्चों के सीखने वाले वीडियो के लिए Distributed Craft को सब्सक्राइब करें।"
+                    if is_kids_mode
+                    else "ऐसे ही और वीडियो के लिए Distributed Craft को सब्सक्राइब करें।"
+                )
+                sep = "। " if narr_clean else ""
+                last_sc["narration"] = f"{narr_clean}{sep}{cta_tail}" if narr_clean else cta_tail
+            elif eff_lang == "hinglish":
+                cta_tail = (
+                    "Aise hi fun kids learning videos ke liye Distributed Craft ko subscribe karein."
+                    if is_kids_mode
+                    else "Aise hi aur deep dives ke liye Distributed Craft ko subscribe karein."
+                )
+                last_sc["narration"] = f"{narr_clean}. {cta_tail}".lstrip(". ") if narr_clean else cta_tail
+            else:
+                cta_tail = (
+                    "Subscribe to Distributed Craft for more fun kids study videos."
+                    if is_kids_mode
+                    else "Subscribe to Distributed Craft for more deep dives."
+                )
+                last_sc["narration"] = f"{narr_clean}. {cta_tail}".lstrip(". ") if narr_clean else cta_tail
             last_sc["archetype"] = "outro_summary"
             last_sc["scene_title"] = "DISTRIBUTED CRAFT"
             last_sc["beat_role"] = "close"
@@ -1710,6 +1766,8 @@ Return one completely new, cohesive JSON script from Scene 1 to final scene."""
     raw_req_voice = (req.voice or cp_defs.get("voice") or "").strip()
     if eff_lang == "hi" and (not raw_req_voice or raw_req_voice.startswith("en-")):
         eff_voice = "hi-IN-SwaraNeural"
+    elif eff_lang == "hinglish" and (not raw_req_voice or raw_req_voice.startswith(("en-US-", "en-GB-"))):
+        eff_voice = "en-IN-PrabhatNeural"
     else:
         eff_voice = raw_req_voice or plan.get("voice") or "en-US-AndrewNeural"
     eff_vstyle = req.voice_style or req.gap_angle or cp_defs.get("default_hook") or ""
@@ -1734,12 +1792,16 @@ Return one completely new, cohesive JSON script from Scene 1 to final scene."""
     plan["ambient_sfx"] = True
     plan["reveal_sfx"] = True
     plan["outro_cta"] = (
-        "ऐसे ही और वीडियो के लिए Distributed Craft को Subscribe करें।"
+        "ऐसे ही और वीडियो के लिए Distributed Craft को सब्सक्राइब करें।"
         if eff_lang == "hi"
         else (
-            "Great Job! Subscribe to Distributed Craft for More Lessons!"
-            if is_kids_mode
-            else "Subscribe to Distributed Craft for more backend deep dives."
+            "Aise hi aur deep dives ke liye Distributed Craft ko subscribe karein."
+            if eff_lang == "hinglish"
+            else (
+                "Great Job! Subscribe to Distributed Craft for More Lessons!"
+                if is_kids_mode
+                else "Subscribe to Distributed Craft for more backend deep dives."
+            )
         )
     )
     plan["slug"] = slug
