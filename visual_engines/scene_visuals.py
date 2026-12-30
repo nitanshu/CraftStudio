@@ -511,7 +511,7 @@ def _render_single_scene_clip(
         _render_pixabay_clip(sc.get("scene_title") or topic, out_mp4, keys["pixabay_api_key"], scene_idx=idx)
     elif mode == "stock_bay":
         _render_stock_bay_clip(sc.get("scene_title") or topic, out_mp4, keys["stock_api_key"], scene_idx=idx)
-    elif mode in ("hyperframes", "revideo"):
+    elif mode in ("hyperframes", "revideo", "remotion"):
         scene_payload = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=idx, durations=scene_durs, fps=30)
         render_with_engine(mode, scene_payload, out_mp4, aspect_ratio=ar, fps=30)
     else:
@@ -584,10 +584,12 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
     os.makedirs(cdir, exist_ok=True)
     os.makedirs(adir, exist_ok=True)
 
-    # Fast unified storyboard path for audio-first ByteByteGo HyperFrames automation
-    if (req.mode or "").strip().lower() == "hyperframes_unified":
+    # Fast unified storyboard path for audio-first HyperFrames & Remotion automation
+    if (req.mode or "").strip().lower() == "hyperframes_unified" or mode == "remotion":
         from engines.scene_schema import select_archetype
 
+        unified_tag = "remotion_unified" if mode == "remotion" else "hyperframes_unified"
+        eff_eng = "remotion" if mode == "remotion" else "hyperframes"
         prev_arch = ""
         n_total = len(plan["scenes"])
         storyboard = []
@@ -595,39 +597,39 @@ def _run_module4_generate(req: GenerateVisualsReq, x_user_token: Optional[str] =
             arch = select_archetype(sc, idx, n_total, prev_arch)
             prev_arch = arch
             sc["archetype"] = arch
-            sc["clips_engine"] = "hyperframes_unified"
+            sc["clips_engine"] = unified_tag
             words = len(str(sc.get("narration") or "").split())
             est_dur = max(4.0, round(words / 2.3 + 1.0, 1))
             storyboard.append({
                 "filename": sc["clip"],
                 "url": "",
                 "duration": est_dur,
-                "engine": "hyperframes_unified",
+                "engine": unified_tag,
                 "archetype": arch,
                 "aspectRatio": ar,
             })
-        plan["renderEngine"] = "hyperframes"
-        plan["clips_engine"] = "hyperframes_unified"
+        plan["renderEngine"] = eff_eng
+        plan["clips_engine"] = unified_tag
         plan["clips_aspect"] = ar
         with open(plan_path, "w") as f:
             json.dump(plan, f, indent=2)
-        emit_step_log(f"Prepared {len(storyboard)} ByteByteGo HyperFrames storyboard beats ({ar}) for unified audio-first render.")
+        emit_step_log(f"Prepared {len(storyboard)} {eff_eng} storyboard beats ({ar}) for unified audio-first render.")
         res = {
             "slug": req.slug,
-            "mode": "hyperframes_unified",
-            "renderEngine": "hyperframes",
-            "clips_engine": "hyperframes_unified",
+            "mode": unified_tag,
+            "renderEngine": eff_eng,
+            "clips_engine": unified_tag,
             "aspectRatio": ar,
             "clips": storyboard,
         }
-        log_activity(x_user_token, "module4_visuals", "prepare_hyperframes_unified", topic_or_context=plan.get("topic", req.slug), slug=req.slug, payload=res)
+        log_activity(x_user_token, "module4_visuals", f"prepare_{unified_tag}", topic_or_context=plan.get("topic", req.slug), slug=req.slug, payload=res)
         upsert_project_state(
             x_user_token,
             slug=req.slug,
             title=plan.get("topic", req.slug),
             status="working_on",
             last_module="module4_visuals",
-            last_action="storyboard_hyperframes_unified",
+            last_action=f"storyboard_{unified_tag}",
         )
         return res
 

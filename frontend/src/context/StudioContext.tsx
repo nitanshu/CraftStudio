@@ -91,6 +91,7 @@ export interface StudioContextValue {
   hasUnreadLogs: boolean;
   toasts: ToastMessage[];
   busyTask: BusyTaskState;
+  setBusyTask: React.Dispatch<React.SetStateAction<BusyTaskState>>;
   token: string;
 
   // Navigation & shell
@@ -128,7 +129,7 @@ export interface StudioContextValue {
     busyLabel: string,
     statusMsg: string,
     fn: (opts: { taskId: string; signal: AbortSignal }) => Promise<T>,
-    opts?: { stepViewId?: string; actionName?: string; retryFn?: (() => void) | null }
+    opts?: { stepViewId?: string; actionName?: string; retryFn?: (() => void) | null; manualProgress?: boolean }
   ) => Promise<T | null>;
   stopActiveStudioTask: () => Promise<void>;
   getActiveAbortSignal: () => AbortSignal | undefined;
@@ -563,7 +564,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       busyLabel: string,
       statusMsg: string,
       fn: (opts: { taskId: string; signal: AbortSignal }) => Promise<T>,
-      opts: { stepViewId?: string; actionName?: string; retryFn?: (() => void) | null } = {}
+      opts: { stepViewId?: string; actionName?: string; retryFn?: (() => void) | null; manualProgress?: boolean } = {}
     ): Promise<T | null> => {
       const ctrl = new AbortController();
       const taskId = `studio_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -577,27 +578,29 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       let lastBackendPct = 0;
       setBusyTask({ active: true, label: statusMsg || busyLabel, pct: 6, remainingLabel: "94% left" });
 
-      const pollTimer = window.setInterval(async () => {
-        const sec = (Date.now() - tStart) / 1000;
-        const fallbackPct = Math.min(86, Math.round(6 + 80 * (1 - Math.exp(-sec / 16))));
-        try {
-          const info = await apiGet<{ pct?: number; stage?: string; remaining_label?: string }>(
-            `/api/tasks/progress?task_id=${encodeURIComponent(taskId)}`
-          );
-          const bp = Number(info.pct || 0);
-          if (bp > lastBackendPct) lastBackendPct = bp;
-          const pct = Math.max(4, Math.min(99, lastBackendPct > 0 ? lastBackendPct : fallbackPct));
-          setBusyTask({
-            active: true,
-            label: info.stage && bp > 0 ? info.stage : statusMsg || busyLabel,
-            pct,
-            remainingLabel: info.remaining_label && bp > 0 ? info.remaining_label : `${100 - pct}% left`,
-          });
-        } catch {
-          const pct = Math.max(4, Math.min(99, Math.max(lastBackendPct, fallbackPct)));
-          setBusyTask((prev) => ({ ...prev, pct, remainingLabel: `${100 - pct}% left` }));
-        }
-      }, 550);
+      const pollTimer = opts.manualProgress
+        ? null
+        : window.setInterval(async () => {
+            const sec = (Date.now() - tStart) / 1000;
+            const fallbackPct = Math.min(86, Math.round(6 + 80 * (1 - Math.exp(-sec / 16))));
+            try {
+              const info = await apiGet<{ pct?: number; stage?: string; remaining_label?: string }>(
+                `/api/tasks/progress?task_id=${encodeURIComponent(taskId)}`
+              );
+              const bp = Number(info.pct || 0);
+              if (bp > lastBackendPct) lastBackendPct = bp;
+              const pct = Math.max(4, Math.min(99, lastBackendPct > 0 ? lastBackendPct : fallbackPct));
+              setBusyTask({
+                active: true,
+                label: info.stage && bp > 0 ? info.stage : statusMsg || busyLabel,
+                pct,
+                remainingLabel: info.remaining_label && bp > 0 ? info.remaining_label : `${100 - pct}% left`,
+              });
+            } catch {
+              const pct = Math.max(4, Math.min(99, Math.max(lastBackendPct, fallbackPct)));
+              setBusyTask((prev) => ({ ...prev, pct, remainingLabel: `${100 - pct}% left` }));
+            }
+          }, 550);
 
       try {
         return await fn({ taskId, signal: ctrl.signal });
@@ -617,7 +620,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         showToast(msg, "error");
         return null;
       } finally {
-        window.clearInterval(pollTimer);
+        if (pollTimer !== null) window.clearInterval(pollTimer);
         activeAbortRef.current = null;
         activeTaskIdRef.current = "";
         stoppedByUserRef.current = false;
@@ -841,7 +844,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setSimpleHandoff({
           topic: tplTopic,
           angle: tpl.visual_prompt_style || tpl.diagrams || "",
-          engine: detEng === "explainroo" || detEng === "hyperframes" ? detEng : "explainroo",
+          engine: detEng === "explainroo" || detEng === "hyperframes" || detEng === "remotion" ? detEng : "explainroo",
           theme: tpl.theme || attrs?.theme || undefined,
           aspectRatio: tpl.aspect_ratio,
           voice: tpl.voice,
@@ -930,7 +933,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
       if (target === "instant") {
         const instantEng =
-          eng === "explainroo" || eng === "hyperframes" ? eng : "hyperframes";
+          eng === "explainroo" || eng === "hyperframes" || eng === "remotion" ? eng : "hyperframes";
         setSimpleHandoff({
           topic: finalTopic,
           angle: rec.fit_summary || "",
@@ -1059,6 +1062,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         hasUnreadLogs,
         toasts,
         busyTask,
+        setBusyTask,
         token,
         showView,
         setSidebarCollapsed,

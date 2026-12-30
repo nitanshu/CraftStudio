@@ -1122,6 +1122,172 @@ def _apply_creator_angle_and_beat_roles(
     return scenes
 
 
+_CAREER_INDUSTRY_RE = re.compile(
+    r"\b(career|role|roles|job|jobs|hiring|salary|salaries|pay|compensation|lpa|ctc|"
+    r"interview|market|exploded|transition|transitioning|fde|forward deployed|engineer role|"
+    r"startup vs|layoff|promotions?|resume|recruiting|demand)\b",
+    re.IGNORECASE,
+)
+_SYSTEM_DESIGN_RE = re.compile(
+    r"\b(system design|redis|kafka|dns|database|postgres|mysql|sql|sqlite|mongo|dynamo|shard|sharding|"
+    r"replication|quorum|caching|cache|microservice|load balanc|rate limit|message queue|event stream|"
+    r"throughput|latency|partitioning|consensus|raft|paxos|distributed system|tls|rbac)\b",
+    re.IGNORECASE,
+)
+_COMPARISON_RE = re.compile(
+    r"\b(vs\.?|versus|compared to|difference between|choose between)\b",
+    re.IGNORECASE,
+)
+_FORBIDDEN_LEAK_RE = re.compile(
+    r"\b(queues?\s+overflow(?:ed|ing)?|replay\s+safety|staging\s+checks?|observability\s+alerting)\b",
+    re.IGNORECASE,
+)
+_CAREER_INFRA_LEAK_RE = re.compile(
+    r"\b(silent\s+retry\s+storms?|downstream\s+writes?|split-?brain|consistent\s+hashing|"
+    r"write-ahead\s+log|p99\s+latency)\b",
+    re.IGNORECASE,
+)
+_PAY_TITLE_RE = re.compile(
+    r"\b(pay|salary|salaries|compensation|lpa|ctc|earnings?|stipend|\$|₹)\b",
+    re.IGNORECASE,
+)
+_CURRENCY_FIGURE_RE = re.compile(
+    r"(?:₹|\$|rs\.?\s*\d+|\b\d+(?:\.\d+)?\s*(?:lpa|lakh|lakhs|crore|crores|usd|inr|rupees?|dollars?|k)\b)",
+    re.IGNORECASE,
+)
+_CTA_ANY_RE = re.compile(r"\bsubscribe\b", re.IGNORECASE)
+
+
+def classify_topic_category(topic: str, context: str = "", source_notes: str = "") -> str:
+    """Route a script request to system_design, career_industry, comparison, or tool_explainer."""
+    primary = f"{topic or ''} {context or ''}".strip()
+    if _CAREER_INDUSTRY_RE.search(primary):
+        return "career_industry"
+    if _SYSTEM_DESIGN_RE.search(primary):
+        return "system_design"
+    if _COMPARISON_RE.search(primary):
+        return "comparison"
+    notes_txt = (source_notes or "").strip()
+    if _CAREER_INDUSTRY_RE.search(notes_txt):
+        return "career_industry"
+    if _SYSTEM_DESIGN_RE.search(notes_txt):
+        return "system_design"
+    if _COMPARISON_RE.search(notes_txt):
+        return "comparison"
+    return "tool_explainer"
+
+
+def _strip_early_outros(scenes: list[dict]) -> list[dict]:
+    """Ensure only one opening hook (Scene 1) and never keep intermediate close/outro scenes before the end."""
+    if len(scenes) <= 1:
+        return scenes
+    cleaned: list[dict] = []
+    last_idx = len(scenes) - 1
+    for i, sc in enumerate(scenes):
+        if i < last_idx:
+            hdr = str(sc.get("scene_title") or "").strip().upper()
+            role = str(sc.get("beat_role") or "").strip().lower()
+            arch = str(sc.get("archetype") or "").strip().lower()
+            if hdr in ("CLOSE", "OUTRO", "END SCREEN") or arch == "outro_summary" or (role == "close" and i > 0):
+                narr = str(sc.get("narration") or "").strip()
+                if not narr or len(narr.split()) <= 18 or "subscribe" in narr.lower():
+                    continue
+                sc["beat_role"] = "body"
+        cleaned.append(sc)
+    return cleaned or scenes[:1]
+
+
+def validate_generated_script(
+    plan: dict,
+    topic: str,
+    context: str,
+    mins: int,
+    topic_category: str,
+    source_notes: str = "",
+    expected_scenes: Optional[int] = None,
+    has_raw_scenes: bool = True,
+) -> tuple[list[str], list[str]]:
+    """Lightweight pre-save validator catching multi-CTA, duplicate/off-topic leaks, missing pay currency, numbering gaps, and length bounds.
+
+    Returns (critical_errors, soft_warnings).
+    """
+    critical: list[str] = []
+    soft: list[str] = []
+    scenes = [s for s in (plan.get("scenes") or []) if isinstance(s, dict)]
+    if not scenes:
+        return ["Generated script contains zero scenes."], soft
+
+    brief_blob = f"{topic} {context} {source_notes}".lower()
+
+    # 1. Subscribe CTA count across all scenes (>1 or non-final)
+    cta_indices = [
+        idx for idx, s in enumerate(scenes, 1)
+        if _CTA_ANY_RE.search(str(s.get("narration") or ""))
+    ]
+    if len(cta_indices) > 1:
+        critical.append(f"Multiple Subscribe/CTA lines found in scenes {cta_indices}; strictly one CTA allowed in final scene.")
+    elif len(cta_indices) == 1 and len(scenes) > 1 and cta_indices[0] != len(scenes):
+        critical.append(f"Subscribe/CTA appeared early in Scene {cta_indices[0]} instead of final Scene {len(scenes)}.")
+
+    # 2. Duplicate / early outro scenes + off-topic leak checks
+    if has_raw_scenes and len(scenes) > 2:
+        early_closes = [
+            idx for idx, s in enumerate(scenes[:-1], 1)
+            if str(s.get("scene_title") or "").strip().upper() in ("CLOSE", "OUTRO")
+            or str(s.get("archetype") or "").strip().lower() == "outro_summary"
+        ]
+        if early_closes:
+            critical.append(f"Intermediate closing/outro beat(s) found before final scene at {early_closes}.")
+
+    seen_norms: set[str] = set()
+    all_narr = []
+    all_visuals = []
+    for idx, s in enumerate(scenes, 1):
+        narr = str(s.get("narration") or "").strip()
+        vis = str(s.get("visual_prompt") or "").strip()
+        all_narr.append(narr)
+        all_visuals.append(vis)
+        norm = re.sub(r"\s+", " ", narr.lower()).strip()
+        if norm:
+            if norm in seen_norms:
+                critical.append(f"Duplicate scene narration detected at Scene {idx}.")
+                break
+            seen_norms.add(norm)
+
+    combined_text = "\n".join(all_narr + all_visuals)
+    leak_match = _FORBIDDEN_LEAK_RE.search(combined_text)
+    if leak_match and not _FORBIDDEN_LEAK_RE.search(brief_blob):
+        critical.append(f"Forbidden cross-topic leak phrase '{leak_match.group(0)}' appeared outside its brief.")
+
+    if topic_category == "career_industry":
+        infra_match = _CAREER_INFRA_LEAK_RE.search("\n".join(all_narr))
+        if infra_match and not _CAREER_INFRA_LEAK_RE.search(brief_blob):
+            critical.append(f"Off-topic infrastructure/outage terminology '{infra_match.group(0)}' leaked into career_industry script.")
+
+    # 3. Title promises pay/numbers -> verify concrete currency figures appear in spoken narration
+    spoken_text = " ".join(all_narr)
+    if _PAY_TITLE_RE.search(topic or "") and not _CURRENCY_FIGURE_RE.search(spoken_text):
+        critical.append("Title promises pay/numbers, but no concrete currency figures appear in spoken narration.")
+
+    # 4. Scene numbering gaps + word/length bounds (4-7 min target ~600-1000 words)
+    raw_ids = [s.get("id") for s in scenes if s.get("id") is not None]
+    if len(raw_ids) == len(scenes):
+        try:
+            int_ids = [int(x) for x in raw_ids]
+            if int_ids != list(range(1, len(scenes) + 1)):
+                critical.append(f"Scene numbering has gaps or out-of-order IDs: {int_ids[:8]}...")
+        except Exception:
+            critical.append("Non-integer scene numbering detected.")
+
+    total_words = len(re.findall(r"\S+", spoken_text))
+    if mins >= 4 and (total_words < 550 or total_words > 1250):
+        soft.append(f"Spoken word count ({total_words}) is outside ~600–1,000 word target for a {mins}-minute script.")
+    elif expected_scenes and len(scenes) < max(3, expected_scenes - 2):
+        soft.append(f"Generated {len(scenes)} unique scenes out of {expected_scenes} requested.")
+
+    return critical, soft
+
+
 def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
     raise_if_cancelled()
     from core.db import get_creator_angle
@@ -1171,6 +1337,26 @@ def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
     )
     req_slides = getattr(req, "target_slides", None)
     custom_slides = int(req_slides) if req_slides and 3 <= int(req_slides) <= 60 else None
+
+    grounded_notes = (req.source_notes or "").strip()
+    if not grounded_notes and (req.source_url or "").strip():
+        try:
+            grounded_notes = ingest_source_url(req.source_url).get("summary_text", "")
+        except Exception:
+            grounded_notes = ""
+
+    topic_category = classify_topic_category(req.topic, req.context, grounded_notes)
+    brief_blob = f"{req.topic} {req.context} {grounded_notes}".lower()
+
+    # Strip poisoned cross-topic outage boilerplate if any stale Creator Angle carried it into a non-outage topic
+    if has_creator_angle and not _FORBIDDEN_LEAK_RE.search(brief_blob):
+        for ca_key in ("my_take", "real_failure_mode", "when_not_to_use", "sign_in_line"):
+            if _FORBIDDEN_LEAK_RE.search(creator_angle.get(ca_key) or "") or (
+                topic_category == "career_industry" and _CAREER_INFRA_LEAK_RE.search(creator_angle.get(ca_key) or "")
+            ):
+                creator_angle[ca_key] = ""
+        has_creator_angle = any(creator_angle.values())
+
     use_blueprint = (
         (not is_animated_reel)
         and (not is_kids_mode)
@@ -1183,30 +1369,23 @@ def _run_module3_script(req: ScriptReq, x_user_token: Optional[str] = None):
         else (5 if is_animated_reel else max(6, mins * 6))
     )
 
-    grounded_notes = (req.source_notes or "").strip()
-    if not grounded_notes and (req.source_url or "").strip():
-        try:
-            grounded_notes = ingest_source_url(req.source_url).get("summary_text", "")
-        except Exception:
-            grounded_notes = ""
-
-    source_block = f"\n\nGrounded Source Material (use exact facts, components, and numbers from this):\n{grounded_notes[:3000]}\n" if grounded_notes else ""
+    source_block = f"\n\nGrounded Source Material (use exact facts, numbers, dates, and sources from this):\n{grounded_notes[:3500]}\n" if grounded_notes else ""
     creator_angle_block = ""
     if has_creator_angle:
         creator_angle_block = f"""
 
-CREATOR ANGLE & OPINION INJECTION (MANDATORY):
+CREATOR ANGLE & OPINION INJECTION (STRUCTURED CONTEXT):
 - Creator Rule of Thumb (my_take): "{creator_angle['my_take']}"
-- Concrete Edge Case / Outage (real_failure_mode): "{creator_angle['real_failure_mode']}"
+- Real-World Caveat / Tension (real_failure_mode): "{creator_angle['real_failure_mode']}"
 - Boundary Condition / Trade-off (when_not_to_use): "{creator_angle['when_not_to_use']}"
 - Personal Sign-in for Beat 2 (sign_in_line): "{creator_angle['sign_in_line'] or '(omitted — do not add generic sign-in)'}"
 
 STRICT BEAT RULES & PROSE QUALITY:
 - Tag EVERY scene with "beat_role": one of "hook" | "sign_in" | "my_take" | "failure_mode" | "boundary" | "body" | "close".
-- Beat 1 (0-10s, beat_role="hook"): Open IMMEDIATELY with the concrete real_failure_mode or my_take. STRICTLY BAN greetings ("Hello guys", "Hey guys", "Welcome back", "In this video").
+- Beat 1 (0-10s, beat_role="hook"): Open IMMEDIATELY with concrete tension, data contrast, or real trade-off. STRICTLY BAN greetings ("Hello guys", "Hey guys", "Welcome back", "In this video").
 - Beat 2 (10-20s): {f'Set beat_role="sign_in" and weave "{creator_angle["sign_in_line"]}" naturally before stating the video promise.' if creator_angle["sign_in_line"] else 'Skip personal greeting and sharpen the creator take + video promise immediately.'}
-- Body Beats: Weave real_failure_mode (beat_role="failure_mode") and when_not_to_use (beat_role="boundary") into AT LEAST 2 distinct beats as natural spoken prose.
-- Final Beat (beat_role="close"): Contrast when to use vs. when not to use the approach, ending ONCE with the Subscribe CTA.
+- Body Beats: Weave the provided insights naturally into spoken prose across body beats without emitting raw field labels.
+- Final Beat (beat_role="close"): Contrast when to pursue/use vs. when not to, ending ONCE with "Subscribe to Distributed Craft".
 - NEVER emit raw field labels ("My take:", "Real failure mode:", "When not to use:", "Sign-in line:"), prompt instructions, repeated adjacent words ("when when"), duplicate beats, or mid-video Subscribe CTAs.
 """
     bible_hint = f"\nCharacter Bible Seed: {json.dumps(req.character_bible)}\n" if req.character_bible else ""
@@ -1240,13 +1419,48 @@ Follow the Whiteboard / Paper-Drawn Ink Sketch Explainer format across ALL {est_
 - Pick fitting archetypes from: comparison_split | cluster_hub | concept_pill_flow | stacked_anatomy | roadmap | outro_summary.
 - Final slide MUST be "DISTRIBUTED CRAFT" with archetype "outro_summary".
 """
-    elif use_blueprint:
+    elif topic_category == "career_industry":
         blueprint_instructions = f"""
-Follow the Obsidian Glassdeck Tech Blueprint visual style across ALL {est_scenes} slides (scaled to {mins} minute(s) — NEVER cap at 8 slides):
-- Slide 1: "WHAT IS <TOPIC>?" | archetype "comparison_split" | 2 nodes comparing Legacy/Slow path vs <Topic>/Fast path.
-- Slide 2: "CORE ARCHITECTURE" | archetype "stacked_anatomy" | 4 key_points (3-5 words each) + 1 concrete "callout" example (e.g. a real SQL query, CLI command, or key lookup).
-- Slides 3 to {max(3, est_scenes - 1)}: Deep progressive architectural chapters tailored to {mins} minute(s) ({est_scenes} total slides) covering Real-World Use Cases ("roadmap"), Execution Flow ("concept_pill_flow"), Ecosystem ("cluster_hub"), Scalability/Sharding ("partition_grid"), Replication/Durability ("offset_timeline"), Write/Read Paths, Bottlenecks, Benchmarks, Failure Modes, and Trade-Offs — every slide MUST have a unique UPPERCASE scene_title.
-- Slide {est_scenes} (FINAL SLIDE): "DISTRIBUTED CRAFT" | archetype "outro_summary" | narration ends with "Subscribe to Distributed Craft for more backend deep dives."
+TOPIC CATEGORY: CAREER & INDUSTRY ANALYSIS (strictly NO infrastructure outage, SQL, queue overflow, or sharding boilerplate).
+Follow this exact progressive narrative structure across ONE unified {est_scenes}-scene script:
+1. Hook (Scene 1): Concrete data tension + salary contrast directly relevant to "{req.topic}".
+2. Role Definition & Origin: What the role actually is, where it originated, and why it exists inside real enterprises.
+3. Role Comparison ("comparison_split"): Side-by-side responsibilities, stakeholders, and success metrics vs traditional SWE.
+4. Market Surge Data & Root Cause: Exact hiring metrics, dates/periods, enterprise AI adoption bottlenecks, and survey caveats.
+5. Salary Breakdown ("partition_grid" / "roadmap" / "comparison_split"): Verified pay ranges in ₹ LPA / USD with exact sources and sample caveats (e.g. Glassdoor vs Levels.fyi vs experience bands).
+6. Skills & Positioning: Concrete system design, production deployment, cloud/security, and customer communication skills needed.
+7. Outro (Scene {est_scenes} ONLY): "DISTRIBUTED CRAFT" | archetype "outro_summary" | grounded closing takeaway ending ONCE with "Subscribe to Distributed Craft for more deep dives."
+"""
+    elif topic_category == "comparison":
+        blueprint_instructions = f"""
+TOPIC CATEGORY: TECHNICAL / TOOL COMPARISON (no unrelated outage/queue terminology unless explicitly requested in the brief).
+Follow ONE unified {est_scenes}-scene comparison structure:
+- Hook (Scene 1) -> Problem Context -> Option A Deep Dive -> Option B Deep Dive -> Side-by-Side Trade-offs ("comparison_split") -> Practical Decision Rubric -> Final Outro (Scene {est_scenes}: "DISTRIBUTED CRAFT", ending ONCE with Subscribe CTA).
+"""
+    elif topic_category == "tool_explainer":
+        blueprint_instructions = f"""
+TOPIC CATEGORY: TOOL / WORKFLOW EXPLAINER (no unrelated outage, queue overflow, or staging-check terminology unless explicitly requested).
+Follow ONE unified {est_scenes}-scene workflow structure:
+- Hook (Scene 1, concrete workflow friction) -> Core Concept -> Step-by-Step Architecture/Workflow -> Real Limitations & Edge Cases -> When To Use vs Skip -> Final Outro (Scene {est_scenes}: "DISTRIBUTED CRAFT", ending ONCE with Subscribe CTA).
+"""
+    else:
+        visual_note = " (styled in Obsidian Glassdeck dark #07080c visual cards)" if use_blueprint else ""
+        blueprint_instructions = f"""
+TOPIC CATEGORY: SYSTEM DESIGN & INFRASTRUCTURE{visual_note} across ONE unified {est_scenes}-scene script:
+- Slide 1: "WHAT IS <TOPIC>?" | archetype "comparison_split" | Hook (concrete failure mode or latency/scale tension).
+- Slide 2: "CORE ARCHITECTURE" | archetype "stacked_anatomy" | How it works under the hood + 1 concrete callout where relevant.
+- Slides 3 to {max(3, est_scenes - 1)}: Deep progressive chapters covering execution flow ("concept_pill_flow"), ecosystem ("cluster_hub"), scaling/partitioning ("partition_grid"), durability/trade-offs ("offset_timeline"), and clear boundary conditions (when not to use) — every slide MUST have a unique UPPERCASE scene_title.
+- Final Scene ({est_scenes}): "DISTRIBUTED CRAFT" | archetype "outro_summary" | narration ends ONCE with "Subscribe to Distributed Craft for more backend deep dives."
+"""
+
+    grounding_rules = """
+DATA GROUNDING, SINGLE-PASS & NO-HYPE RULES (MANDATORY):
+- Output ONE cohesive, sequential script from id 1 to final scene — NEVER concatenate two drafts, restart, or include intermediate CLOSE/OUTRO scenes before the final scene.
+- NEVER invent, round, or alter stats or timeframes not present in the topic brief or provided notes. If a stat says "year-on-year in June 2026", keep "year-on-year in June 2026" — NEVER rewrite it as "last 24 months".
+- NEVER substitute vague hype ("historical ceilings", "doubling their net worth overnight", "completely useless", "overnight wealth") where concrete numbers or nuanced facts belong. State exact sources and sample caveats (e.g. "Glassdoor India, 28 submissions as of Jan 2026").
+- Write in a grounded, peer-to-peer, analytical tone — like a senior software engineer explaining reality rather than a clickbait hype reel.
+- FORBIDDEN CROSS-TOPIC LEAK PHRASES (unless explicitly in the topic brief): "queues overflowed", "queues overflowing", "replay safety", "staging checks", "observability alerting".
+- Scene 1 is the ONLY opening hook; the final scene is the ONLY outro/CTA containing "Subscribe to Distributed Craft" at most once.
 """
 
     lang_instructions = (
@@ -1258,11 +1472,18 @@ Follow the Obsidian Glassdeck Tech Blueprint visual style across ALL {est_scenes
         else "SCRIPT LANGUAGE REQUIREMENT — ENGLISH:\n- Write every scene's 'narration', 'visual_prompt', 'youtube_title', 'youtube_description', and 'instagram_caption' in clear, crisp English."
     )
 
-    prompt = f"""Create a production-grade {'animated character reel' if is_animated_reel else ('paper-drawn sketch explainer' if is_paper_sketch else 'visual explainer')} script for "{req.topic}" (context: "{req.context}", focus angle: "{req.gap_angle}").{source_block}{creator_angle_block}
-Target length: {mins} minute(s) = EXACTLY {est_scenes} scenes (beats).
+    target_word_hint = (
+        f"Target ~{max(160, mins * 145)}–{max(220, mins * 175)} total spoken words across the script (~600–1,000 spoken words for 4–7 minute explainers)."
+        if mins >= 4
+        else f"Each scene narration should average 18–28 crisp spoken words tailored to a {mins}-minute video."
+    )
+
+    prompt = f"""Create ONE unified, production-grade {'animated character reel' if is_animated_reel else ('paper-drawn sketch explainer' if is_paper_sketch else 'visual explainer')} script for "{req.topic}" (context: "{req.context}", focus angle: "{req.gap_angle}").{source_block}{creator_angle_block}
+Target length: {mins} minute(s) = EXACTLY {est_scenes} scenes (sequential beats, ids 1..{est_scenes}). {target_word_hint}
 {lang_instructions}
+{grounding_rules}
 {blueprint_instructions}
-{"Each scene MUST specify duration_sec: 5.0 and a rich 5s motion prompt locked to character_bible." if is_animated_reel else "Each scene narration MUST be 18-28 spoken words at natural +0% pace with concrete depth. Pick a fitting archetype from: intro_hero | cluster_hub | roadmap | concept_pill_flow | stacked_anatomy | partition_grid | offset_timeline | comparison_split | outro_summary. Every scene_title MUST be unique and UPPERCASE, keeping card/node labels strictly 3-5 words."}
+{"Each scene MUST specify duration_sec: 5.0 and a rich 5s motion prompt locked to character_bible." if is_animated_reel else "Pick a fitting archetype from: intro_hero | cluster_hub | roadmap | concept_pill_flow | stacked_anatomy | partition_grid | offset_timeline | comparison_split | outro_summary. Every scene_title MUST be unique and UPPERCASE, keeping card/node labels strictly 3-5 words."}
 
 Return strict JSON:
 {{
@@ -1280,17 +1501,17 @@ Return strict JSON:
       "scene_title": "OPENING HOOK",
       "beat_role": "hook",
       "duration_sec": {5.0 if is_animated_reel else 10.0},
-      "key_points": ["Character", "Shot 1"],
+      "key_points": ["Point 1", "Point 2"],
       "narration": "Crisp narration or beat caption.",
       "visual_prompt": "Detailed visual motion/diagram prompt."
     }}
   ]
 }}"""
     from core.db import emit_step_log
-    set_task_progress(pct=18, done=1, total=4, unit="steps", stage=f"Building {est_scenes}-scene prompt", remaining_label="3 steps left")
-    emit_step_log(f"Prepared {est_scenes}-scene prompt structure for '{req.topic}' (mode: {active_story_mode}, template: {active_tpl_id}) — searching/generating content...")
+    set_task_progress(pct=18, done=1, total=4, unit="steps", stage=f"Building unified {topic_category} prompt", remaining_label="3 steps left")
+    emit_step_log(f"Prepared unified {topic_category} script prompt ({est_scenes} target beats) for '{req.topic}' — generating single coherent draft...")
     plan = None
-    set_task_progress(pct=35, done=2, total=4, unit="steps", stage="Generating script & scene prompts", remaining_label="2 steps left")
+    set_task_progress(pct=35, done=2, total=4, unit="steps", stage="Generating unified script & scene prompts", remaining_label="2 steps left")
     raw = call_llm(prompt, json_mode=True, token=x_user_token)
     if raw:
         try:
@@ -1299,38 +1520,71 @@ Return strict JSON:
         except Exception:
             plan = None
 
-    if plan and isinstance(plan.get("scenes"), list):
-        unique_scenes = _dedupe_unique_scenes(plan["scenes"])
-        if (not is_animated_reel) and (not is_kids_mode) and 0 < len(unique_scenes) < est_scenes - 2:
-            missing_n = est_scenes - len(unique_scenes)
-            covered_titles = [str(s.get("scene_title") or "").strip() for s in unique_scenes]
-            cont_prompt = f"""Generate ONLY the remaining {missing_n} NEW unique visual explainer scenes for "{req.topic}" (context: "{req.context}").
-Already covered scenes (DO NOT repeat, rephrase, or tile any of these): {json.dumps(covered_titles)}
-Rules:
-- Every scene must cover a fresh topic-specific concept for "{req.topic}".
-- NEVER repeat earlier beats, emit raw labels ("Real failure mode:", "My take:"), duplicate words ("when when"), or include "Subscribe to Distributed Craft" in non-final scenes.
-- Only include "Subscribe to Distributed Craft" ONCE at the end of the very last scene.
-Return strict JSON: {{"scenes": [{{"scene_title": "...", "beat_role": "body", "duration_sec": 10.0, "key_points": ["..."], "narration": "...", "visual_prompt": "..."}}]}}"""
-            cont_raw = call_llm(cont_prompt, json_mode=True, token=x_user_token)
-            if cont_raw:
+    # Lightweight Pre-Save Validation Gate: reject & regenerate ONCE cleanly (never concatenate drafts)
+    if plan and isinstance(plan.get("scenes"), list) and plan["scenes"] and (not is_animated_reel) and (not is_kids_mode):
+        crit_errs, soft_warns = validate_generated_script(
+            plan,
+            req.topic,
+            req.context,
+            mins,
+            topic_category,
+            source_notes=grounded_notes,
+            expected_scenes=est_scenes,
+            has_raw_scenes=True,
+        )
+        if crit_errs or soft_warns:
+            reasons_txt = "; ".join(crit_errs + soft_warns)
+            bullet_reasons = "\n".join(f"- {r}" for r in (crit_errs + soft_warns))
+            emit_step_log(f"Validation flagged issues ({reasons_txt}) — regenerating one clean replacement script...")
+            regen_prompt = f"""{prompt}
+
+VALIDATION REJECTION REASONS FROM PREVIOUS DRAFT (FIX EVERY ONE COMPLETELY IN THIS REPLACEMENT SCRIPT):
+{bullet_reasons}
+Return one completely new, cohesive JSON script from Scene 1 to final scene."""
+            regen_raw = call_llm(regen_prompt, json_mode=True, token=x_user_token)
+            if regen_raw:
                 try:
-                    cont_parsed = json.loads(cont_raw)
-                    cont_scenes = cont_parsed.get("scenes") if isinstance(cont_parsed, dict) else None
-                    if isinstance(cont_scenes, list) and cont_scenes:
-                        has_outro = str(unique_scenes[-1].get("archetype") or "").lower() == "outro_summary" or "DISTRIBUTED CRAFT" in str(unique_scenes[-1].get("scene_title") or "").upper()
-                        outro_sc = unique_scenes.pop() if has_outro and len(unique_scenes) > 1 else None
-                        merged = _dedupe_unique_scenes(unique_scenes + cont_scenes)[: (est_scenes - (1 if outro_sc else 0))]
-                        if outro_sc:
-                            merged.append(outro_sc)
-                        unique_scenes = merged
-                        emit_step_log(f"Fetched missing beats cleanly in one pass -> {len(unique_scenes)} unique scenes")
+                    regen_plan = json.loads(regen_raw)
+                    if isinstance(regen_plan, dict) and isinstance(regen_plan.get("scenes"), list) and regen_plan["scenes"]:
+                        plan = regen_plan
+                        crit_errs, soft_warns = validate_generated_script(
+                            plan,
+                            req.topic,
+                            req.context,
+                            mins,
+                            topic_category,
+                            source_notes=grounded_notes,
+                            expected_scenes=est_scenes,
+                            has_raw_scenes=True,
+                        )
                 except Exception:
                     pass
-            if len(unique_scenes) < est_scenes:
-                warn_msg = f"LLM generated {len(unique_scenes)} unique scenes (requested {est_scenes}); returned unique script without duplicating beats."
-                plan["script_warning"] = warn_msg
-                emit_step_log(warn_msg)
-        plan["scenes"] = unique_scenes
+
+            # Re-evaluate non-CTA critical checks if LLM retry was unavailable or kept failing
+            non_cta_crit = [e for e in crit_errs if "Subscribe/CTA" not in e and "Intermediate closing" not in e]
+            if non_cta_crit:
+                err_msg = f"Generated script failed validation checks: {'; '.join(non_cta_crit)}"
+                emit_step_log(err_msg)
+                upsert_project_state(
+                    x_user_token,
+                    slug=slug,
+                    title=req.topic,
+                    status="needs_review",
+                    last_module="module3_script",
+                    last_action="validation_failed",
+                    meta={"errors": non_cta_crit, "topic": req.topic},
+                    creator_angle=creator_angle if has_creator_angle else None,
+                )
+                raise HTTPException(status_code=422, detail=err_msg)
+
+        cleaned_scenes = _dedupe_unique_scenes(_strip_early_outros(plan["scenes"]))
+        plan["scenes"] = cleaned_scenes
+        if len(cleaned_scenes) < est_scenes:
+            warn_msg = f"LLM generated {len(cleaned_scenes)} unique scenes (requested {est_scenes}); returned unique script without duplicating beats."
+            plan["script_warning"] = warn_msg
+            emit_step_log(warn_msg)
+    elif plan and isinstance(plan.get("scenes"), list):
+        plan["scenes"] = _dedupe_unique_scenes(plan["scenes"])
 
     if not plan or not isinstance(plan.get("scenes"), list) or not plan.get("scenes"):
         if grounded_notes and len(grounded_notes) >= 25:
@@ -1524,34 +1778,85 @@ Return strict JSON: {{"scenes": [{{"scene_title": "...", "beat_role": "body", "d
 
 
 def _build_creator_angle_fallbacks(topic: str, context: str = "", notes: str = "") -> list[dict[str, str]]:
-    """Return 3 deterministic, topic-grounded Creator Angle options (>= 8 words per core field)."""
-    clean_topic = (topic or "").strip() or "this architecture"
+    """Return 3 deterministic, topic-aware Creator Angle options (>= 8 words per core field) without outage leaks."""
+    clean_topic = (topic or "").strip() or "this topic"
     ctx = (context or "").strip()
     note_hint = re.sub(r"\s+", " ", (notes or "").strip())[:80].rstrip(".,;:")
-    note_clause = f" especially when dealing with {note_hint}" if note_hint else ""
-    domain_clause = f" in {ctx} workloads" if ctx and ctx.lower() not in clean_topic.lower() else ""
+    note_clause = f" especially when evaluating {note_hint}" if note_hint else ""
+    cat = classify_topic_category(clean_topic, ctx, notes)
 
+    if cat == "career_industry":
+        return [
+            {
+                "label": "Compensation Spread Reality",
+                "my_take": f"Do not trust a single headline average for {clean_topic} without separating consulting titles from product-engineering total compensation.",
+                "real_failure_mode": f"Small crowd-sourced samples mix entry implementation roles with global AI lab packages, hiding huge variance behind {clean_topic}{note_clause}.",
+                "when_not_to_use": f"Skip postings tied to {clean_topic} if the role is disguised pre-sales support with zero ownership of production code.",
+                "sign_in_line": f"After breaking down verified market filings and real salary bands behind {clean_topic}, here is what stands out.",
+            },
+            {
+                "label": "Customer Reality Gap",
+                "my_take": f"Hiring demand around {clean_topic} spikes because demos look easy while enterprise data silos and workflows stall live rollouts.",
+                "real_failure_mode": f"Most teams overestimate model benchmarks while underestimating client security reviews, legacy schemas, and stakeholder friction{note_clause}.",
+                "when_not_to_use": f"Avoid pivoting purely for hype if you strongly prefer isolated sprint tickets over live customer debugging.",
+                "sign_in_line": f"Before judging the surge in {clean_topic}, look closely at what enterprises actually struggle to ship.",
+            },
+            {
+                "label": "Long-Term Leverage Check",
+                "my_take": f"Strong engineers win inside {clean_topic} by combining integration design with crisp executive communication rather than raw algorithmic speed.",
+                "real_failure_mode": f"Engineers who only polish toy demos hit a wall once client production constraints require real architectural judgment{note_clause}.",
+                "when_not_to_use": f"Hold off on roles lacking clear engineering career ladders or transparent equity and base pay breakdowns.",
+                "sign_in_line": f"Here is what hiring managers actually filter for beyond surface job titles in {clean_topic}.",
+            },
+        ]
+
+    if cat in ("tool_explainer", "comparison"):
+        return [
+            {
+                "label": "Workflow Trade-Off",
+                "my_take": f"Adopt {clean_topic} only after measuring whether it removes real team friction rather than just shifting complexity around.",
+                "real_failure_mode": f"Teams underestimate day-two maintenance and integration drift when forcing {clean_topic} onto mismatched workflows{note_clause}.",
+                "when_not_to_use": f"Skip {clean_topic} when built-in standard tooling already solves your team's problem with lower onboarding overhead.",
+                "sign_in_line": f"After comparing how {clean_topic} holds up across real projects, here is the practical dividing line.",
+            },
+            {
+                "label": "Adoption Boundary",
+                "my_take": f"Judge {clean_topic} by team velocity six months after launch rather than first-hour demo convenience.",
+                "real_failure_mode": f"Early excitement around {clean_topic} often breaks down once custom edge cases outgrow default abstractions{note_clause}.",
+                "when_not_to_use": f"Avoid {clean_topic} on short-lived prototypes or small teams where maintenance cost outweighs productivity gains.",
+                "sign_in_line": f"Look beyond showcase demos to see where {clean_topic} genuinely earns its complexity budget.",
+            },
+            {
+                "label": "Decision Rubric",
+                "my_take": f"Clear ownership matters more than feature checklists when deciding if {clean_topic} fits your engineering workflow.",
+                "real_failure_mode": f"Unclear boundaries inside {clean_topic} lead teams to build brittle workarounds instead of using cleaner native patterns{note_clause}.",
+                "when_not_to_use": f"Do not migrate to {clean_topic} without proving measurable gains over your current baseline workflow.",
+                "sign_in_line": f"Here is the pragmatic checklist to evaluate {clean_topic} without falling for marketing claims.",
+            },
+        ]
+
+    domain_clause = f" in {ctx} workloads" if ctx and ctx.lower() not in clean_topic.lower() else ""
     return [
         {
-            "label": "Production Outage",
-            "my_take": f"Never deploy {clean_topic}{domain_clause} with default settings before load-testing failover behavior under peak traffic spikes.",
-            "real_failure_mode": f"During a peak traffic surge on {clean_topic}, silent retry storms tripled tail latency and froze downstream writes for 9 minutes{note_clause}.",
-            "when_not_to_use": f"Skip {clean_topic} when a single small dataset or simple synchronous service keeps p99 latency under 20 ms without extra moving parts.",
-            "sign_in_line": f"After troubleshooting how {clean_topic} actually behaves under production stress, here is the rule we follow.",
+            "label": "Architecture Failure Mode",
+            "my_take": f"Never deploy {clean_topic}{domain_clause} with default settings before stress-testing failover behavior under realistic traffic.",
+            "real_failure_mode": f"Unbounded client retries on {clean_topic} amplified tail latency and stalled downstream requests for minutes under burst traffic{note_clause}.",
+            "when_not_to_use": f"Skip {clean_topic} when a single small dataset or simple synchronous service keeps latency under 20 ms without extra moving parts.",
+            "sign_in_line": f"After troubleshooting how {clean_topic} behaves under real production load, here is the boundary rule we follow.",
         },
         {
             "label": "Cost & Boundary Rule",
             "my_take": f"Treat {clean_topic} as an operational commitment you only add after exhausting simpler caching, indexing, and batching wins.",
-            "real_failure_mode": f"Teams adopting {clean_topic} too early hit subtle state drift and cold-start timeouts that doubled cloud spend during routine deploys.",
-            "when_not_to_use": f"Avoid {clean_topic} for low-throughput internal tools or prototypes where operational simplicity outweighs distributed scale benefits.",
+            "real_failure_mode": f"Teams adopting {clean_topic} too early hit subtle state drift and cold-start timeouts that doubled infrastructure spend.",
+            "when_not_to_use": f"Avoid {clean_topic} for low-throughput internal tools where operational simplicity outweighs distributed scale benefits.",
             "sign_in_line": f"Before adding {clean_topic} to your stack, look closely at where simple setups break and where they win.",
         },
         {
-            "label": "Contrarian Reality Check",
-            "my_take": f"Most tutorials gloss over how {clean_topic} shifts failure recovery onto your on-call team instead of eliminating complexity.",
-            "real_failure_mode": f"A subtle misconfiguration inside {clean_topic} bypassed staging checks and dropped 14% of critical background events until queues overflowed.",
-            "when_not_to_use": f"Do not reach for {clean_topic} unless you have observability alerting, replay safety, and clear team ownership already in place.",
-            "sign_in_line": f"Here is what benchmarks never show about running {clean_topic} day to day in real production systems.",
+            "label": "Operational Trade-Off",
+            "my_take": f"Most tutorials gloss over how {clean_topic} shifts failure recovery onto your on-call engineers instead of eliminating complexity.",
+            "real_failure_mode": f"Misconfigured timeouts inside {clean_topic} masked silent partial failures until latency SLAs broke across downstream callers{note_clause}.",
+            "when_not_to_use": f"Do not adopt {clean_topic} unless clear error budgets, health checks, and team ownership are already established.",
+            "sign_in_line": f"Here is what benchmarks never show about operating {clean_topic} day to day in real production systems.",
         },
     ]
 

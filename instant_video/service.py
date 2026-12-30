@@ -227,7 +227,7 @@ def _run_craft_engine_simple(
         if log_cb:
             log_cb(f"Generating script & storyboard ({eff_lang.upper()}) via {eng}...", 15)
         is_paper_theme = (req.theme or "").strip().lower() == "paper"
-        tpl_id = "paper_drawn_sketch" if is_paper_theme else ("obsidian_technical_blueprint" if eng == "hyperframes" else "")
+        tpl_id = "paper_drawn_sketch" if is_paper_theme else ("remotion_data_story_studio" if eng == "remotion" else ("obsidian_technical_blueprint" if eng == "hyperframes" else ""))
         s_mode = "paper_sketch" if is_paper_theme else ""
         plan = _run_module3_script(
             ScriptReq(
@@ -266,7 +266,7 @@ def _run_craft_engine_simple(
         )
 
     _step(3, "Scene Visuals")
-    if eng != "hyperframes":
+    if eng not in ("hyperframes", "remotion"):
         clips_ready = all(
             os.path.exists(os.path.join(actual_pdir, "clips", sc.get("clip", f"{i+1}.mp4")))
             for i, sc in enumerate(scenes)
@@ -332,7 +332,7 @@ def _run_craft_engine_simple(
 def get_simple_video_options():
     return {
         "ready": os.path.exists(EXPLAINROO_BIN),
-        "engines": ["explainroo", "hyperframes", "revideo", "inhouse_animated"],
+        "engines": ["explainroo", "remotion", "hyperframes", "revideo", "inhouse_animated"],
         "formats": list(EXPLAINROO_FORMATS),
         "looks": list(EXPLAINROO_LOOKS),
         "languages": list(EXPLAINROO_LANGUAGES),

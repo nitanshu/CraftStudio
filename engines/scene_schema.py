@@ -13,7 +13,7 @@ from core.config import LOGO_CIRC
 
 logger = logging.getLogger(__name__)
 
-CANONICAL_RENDER_ENGINES = ("hyperframes", "revideo")
+CANONICAL_RENDER_ENGINES = ("hyperframes", "revideo", "remotion")
 
 BYTEBYTEGO_ARCHETYPES = (
     "intro_hero",
@@ -103,6 +103,8 @@ def normalize_render_engine(engine: Optional[str]) -> str:
         return "hyperframes"
     if raw in ("revideo", "revideo_2d"):
         return "revideo"
+    if raw in ("remotion", "remotion_ts", "remotion_2d", "remotion_data"):
+        return "remotion"
     return raw
 
 
@@ -111,18 +113,21 @@ def _content_words(text: str) -> list[str]:
 
 
 def cap_label_words(text: Any, max_words: int = 5) -> str:
-    """Trim diagram/card text to a crisp 3-5 content-word label with zero truncation ellipses."""
+    """Trim diagram/card text to a crisp label while preserving currency/metric phrases intact."""
     cleaned = re.sub(r"[…\.]{2,}", "", str(text or "")).strip(" -•:.,;")
     cleaned = re.sub(r"\s+", " ", cleaned)
     if not cleaned:
         return ""
+    # Do not truncate phrases containing currency symbols, percentages, or units mid-stat.
+    has_metric = bool(re.search(r"[₹$€£%]|\bLPA\b|\bYoY\b", cleaned, re.IGNORECASE))
+    limit = max(max_words, 9) if has_metric else max_words
     tokens = cleaned.split()
     kept: list[str] = []
     content_count = 0
     for tok in tokens:
         is_conn = tok in ("->", "→", "&", "/", "•", "-")
         if not is_conn:
-            if content_count >= max_words:
+            if content_count >= limit:
                 break
             content_count += 1
         kept.append(tok)
@@ -478,6 +483,10 @@ def build_scene_payload(
                 sc_obj["math"] = sc["math"]
             if isinstance(sc.get("cards"), list):
                 sc_obj["cards"] = sc["cards"]
+            if sc.get("visualType"):
+                sc_obj["visualType"] = str(sc["visualType"]).strip()
+            if isinstance(sc.get("chartData"), dict):
+                sc_obj["chartData"] = sc["chartData"]
             norm_scenes.append(sc_obj)
             t_cur = end_sec
         total_dur = max(1.5, round(float(raw_scene.get("durationSec") or t_cur), 3))
@@ -594,6 +603,10 @@ def plan_to_engine_scene(
             sc_single["math"] = sc["math"]
         if isinstance(sc.get("cards"), list):
             sc_single["cards"] = sc["cards"]
+        if sc.get("visualType"):
+            sc_single["visualType"] = str(sc["visualType"]).strip()
+        if isinstance(sc.get("chartData"), dict):
+            sc_single["chartData"] = sc["chartData"]
         if sc.get("beat_role"):
             sc_single["beat_role"] = str(sc["beat_role"]).strip()
         return build_scene_payload(
@@ -657,6 +670,10 @@ def plan_to_engine_scene(
             entry["math"] = sc["math"]
         if isinstance(sc.get("cards"), list):
             entry["cards"] = sc["cards"]
+        if sc.get("visualType"):
+            entry["visualType"] = str(sc["visualType"]).strip()
+        if isinstance(sc.get("chartData"), dict):
+            entry["chartData"] = sc["chartData"]
         if sc.get("beat_role"):
             entry["beat_role"] = str(sc["beat_role"]).strip()
         compiled_scenes.append(entry)

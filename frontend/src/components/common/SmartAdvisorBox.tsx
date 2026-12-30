@@ -87,7 +87,7 @@ export const SmartAdvisorBox: React.FC<SmartAdvisorBoxProps> = ({
 
       {!result && !loading && (
         <p className="mt-1.5 text-[11px] text-slate-600 dark:text-slate-300">
-          Unsure whether to use <b>HyperFrames</b>, <b>Explainroo</b>, <b>Revideo</b>, <b>2.5D Isometric</b>, or <b>AI Characters</b>? Click <b>Recommend Best Engine</b> based on your prompt.
+          Unsure whether to use <b>Remotion Data Charts</b>, <b>HyperFrames</b>, <b>Explainroo</b>, <b>Revideo</b>, or <b>AI Characters</b>? Click <b>Recommend Best Engine</b> based on your prompt.
         </p>
       )}
 
@@ -150,7 +150,7 @@ export const SmartAdvisorBox: React.FC<SmartAdvisorBoxProps> = ({
                   >
                     Use This Style
                   </button>
-                  {(rec.engine === "hyperframes" || rec.engine === "explainroo") && !onSelectRecommendation && (
+                  {(rec.engine === "remotion" || rec.engine === "hyperframes" || rec.engine === "explainroo") && !onSelectRecommendation && (
                     <button
                       type="button"
                       onClick={() => handleApply(rec, "instant")}

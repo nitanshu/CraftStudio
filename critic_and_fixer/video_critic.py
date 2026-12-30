@@ -894,11 +894,19 @@ def evaluate_ypp_readiness(
 
     angle_completely_missing = len(empty_fields) == 3
     if angle_completely_missing:
-        det_reasons.append("Creator Angle is completely missing (My Take, Real Failure Mode, and When Not to Use are empty).")
-        det_fixes.append("Fill all 3 required Creator Angle fields (at least 8 words each) before synthesizing script.")
+        det_reasons.append(
+            "Optional Creator Angle not provided (My Take, Real Failure Mode, When Not to Use) — adding your own take helps reduce YPP originality risk."
+        )
+        det_fixes.append(
+            "Optionally add a Creator Angle (My Take, Real Failure Mode, When Not to Use, 8+ words each) to boost YPP originality."
+        )
     elif short_or_empty:
-        det_reasons.append(f"Creator Angle needs depth: {', '.join(short_or_empty)} (minimum 8 words per field).")
-        det_fixes.append(f"Expand {', '.join(short_or_empty)} to concrete >= 8-word insights.")
+        det_reasons.append(
+            f"Optional Creator Angle could be stronger: {', '.join(short_or_empty)} (8+ words recommended per field)."
+        )
+        det_fixes.append(
+            f"Optionally expand {', '.join(short_or_empty)} to concrete >= 8-word insights."
+        )
     if ignored_fields:
         det_reasons.append(f"Script ignored Creator Angle fields: {', '.join(ignored_fields)} were not woven into narration.")
         det_fixes.append(f"Rewrite Beat 1 and body beats to explicitly incorporate {', '.join(ignored_fields)}.")
@@ -1110,14 +1118,17 @@ Return strict JSON:
     readiness_score = max(0, min(100, sum(int(breakdown[k]) for k in YPP_CATEGORY_MAX)))
     weak_cats = [k for k, max_v in YPP_CATEGORY_MAX.items() if breakdown[k] < (max_v * 0.5)]
     high_policy_risk = breakdown["policy_risk"] < (YPP_CATEGORY_MAX["policy_risk"] * 0.5)
-    missing_or_ignored_angle = (
-        angle_completely_missing
-        or len(ignored_fields) >= 2
-        or breakdown["creator_angle_presence"] <= 8
-    )
+    ignored_provided_angle = (not angle_completely_missing) and (len(ignored_fields) >= 2)
+    non_angle_score = readiness_score - int(breakdown["creator_angle_presence"])
 
     immediate_block = intra_duplicate_block or narration_artifact_block or multi_cta_block
-    if immediate_block or readiness_score < 60 or missing_or_ignored_angle or high_policy_risk:
+    if (
+        immediate_block
+        or high_policy_risk
+        or ignored_provided_angle
+        or (not angle_completely_missing and readiness_score < 60)
+        or (angle_completely_missing and non_angle_score < 45)
+    ):
         verdict = "BLOCK"
     elif readiness_score >= 80 and not weak_cats and not short_or_empty:
         verdict = "PASS"

@@ -9,6 +9,7 @@ import type { TemplateItem } from "../types/studio";
 import { detectTemplateEngine, extractYouTubeId, fmtNum, fmtShortDate } from "../utils/format";
 
 const ENGINE_LABELS: Record<string, string> = {
+  remotion: "Remotion Data Studio",
   hyperframes: "HyperFrames 2D",
   explainroo: "Instant Video",
   inhouse_animated: "2.5D Isometric",
@@ -433,6 +434,7 @@ export const DashboardPage: React.FC = () => {
                     className="px-2 py-1 rounded-md bg-[#05070b] border border-white/10 text-zinc-200 text-[11px]"
                     title="Select Render Engine"
                   >
+                    <option value="remotion">Remotion Data Charts</option>
                     <option value="hyperframes">HyperFrames 2D</option>
                     <option value="explainroo">Instant Video ($0 2D Studio)</option>
                     <option value="fal_ai">fal.ai (Veo3 / Kling / Hailuo)</option>
@@ -866,9 +868,9 @@ export const DashboardPage: React.FC = () => {
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-bold text-amber-300">
-              ⚠ YPP-Safety Gate Paused Runs ({dashboard!.ypp_alerts!.length} awaiting Creator review)
+              ⚠ YPP Originality Warnings ({dashboard!.ypp_alerts!.length} advisory — did not block video generation)
             </span>
-            <span className="text-[11px] text-zinc-400">Open project in Critic QA to resolve &amp; resume</span>
+            <span className="text-[11px] text-zinc-400">Review originality tips in Critic QA if desired</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
             {dashboard!.ypp_alerts!.slice(0, 4).map((al) => (
@@ -878,7 +880,7 @@ export const DashboardPage: React.FC = () => {
               >
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-semibold text-white truncate">{al.title}</span>
+                    <span className="font-semibold text-white truncate">{al.title || al.topic}</span>
                     {al.verdict && (
                       <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300">
                         {al.verdict} {al.readiness_score ?? 0}/100

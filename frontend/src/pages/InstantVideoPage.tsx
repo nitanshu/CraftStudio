@@ -436,7 +436,7 @@ export const InstantVideoPage: React.FC = () => {
               compact
               onSelectRecommendation={(rec) => {
                 const eng =
-                  rec.engine === "explainroo" || rec.engine === "hyperframes"
+                  rec.engine === "remotion" || rec.engine === "explainroo" || rec.engine === "hyperframes"
                     ? rec.engine
                     : "explainroo";
                 setEngine(eng);
@@ -464,6 +464,7 @@ export const InstantVideoPage: React.FC = () => {
                   onChange={(e) => setEngine(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-teal-200 font-semibold"
                 >
+                  <option value="remotion">Remotion Data Charts ($0)</option>
                   <option value="explainroo">Instant Video 2D Sketch ($0)</option>
                   <option value="hyperframes">HyperFrames 2D Vector ($0)</option>
                   <option value="revideo">Revideo Scene2D ($0)</option>

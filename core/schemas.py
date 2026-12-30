@@ -124,6 +124,7 @@ class VoiceReq(BaseModel):
     voice: str = "en-US-AndrewNeural"
     scenes: list
     lexicon_text: Optional[str] = None
+    preserve_recorded: bool = True
 
 
 class RenderReq(BaseModel):

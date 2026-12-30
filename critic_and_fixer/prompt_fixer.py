@@ -12,7 +12,7 @@ from core.config import LOGO_CIRC, PROJECTS_DIR, ffprobe_duration
 from core.db import get_ypp_gate_result, log_activity, upsert_project_state
 from core.llm import call_llm
 from core.qa_fixer_fx import apply_mp4_fixer_pipeline, plan_fixer_actions
-from core.schemas import FixerReq, VoiceReq
+from core.schemas import FixerReq, RenderReq, VoiceReq
 from critic_and_fixer.video_critic import _build_timestamped_context, _find_project_video, _measure_loudness, _probe_video
 from visual_engines.video_renderer import module6_render
 from voiceover.tts_sync import module5_voiceover
@@ -36,7 +36,14 @@ def _apply_studio_scene_fixes(
     prompt_parts = []
     if issues:
         prompt_parts.append(f"Critic Issues:\n{json.dumps(issues)}")
-    clean_ypp_fixes = [str(f).strip() for f in (suggested_fixes or []) if str(f).strip()]
+    clean_ypp_fixes = [
+        str(f).strip()
+        for f in (suggested_fixes or [])
+        if str(f).strip()
+        and "fill all 3" not in str(f).lower()
+        and "optionally add a creator angle" not in str(f).lower()
+        and "optionally expand" not in str(f).lower()
+    ]
     if clean_ypp_fixes:
         prompt_parts.append("YPP-Safety Gate Suggested Fixes:\n- " + "\n- ".join(clean_ypp_fixes))
     if custom_prompt and custom_prompt.strip():
@@ -239,10 +246,6 @@ def _run_module7_fixer(req: FixerReq, x_user_token: Optional[str] = None):
     ypp_fixes = list(getattr(req, "suggested_fixes", None) or [])
     if not ypp_fixes and req.ypp_gate_result and isinstance(req.ypp_gate_result, dict):
         ypp_fixes = list(req.ypp_gate_result.get("suggested_fixes") or [])
-    if not ypp_fixes:
-        saved_ypp = get_ypp_gate_result(x_user_token or "default", req.slug)
-        if isinstance(saved_ypp, dict):
-            ypp_fixes = list(saved_ypp.get("suggested_fixes") or [])
 
     if os.path.exists(plan_path):
         with open(plan_path) as f:
@@ -373,10 +376,6 @@ def _run_module7_fixer_step(req: FixerStepReq, x_user_token: Optional[str] = Non
     topic_label = req.slug.replace("_", " ").title()
     verify = None
     step_ypp_fixes = list(getattr(req, "suggested_fixes", None) or [])
-    if not step_ypp_fixes:
-        saved_ypp = get_ypp_gate_result(x_user_token or "default", req.slug)
-        if isinstance(saved_ypp, dict):
-            step_ypp_fixes = list(saved_ypp.get("suggested_fixes") or [])
 
     if os.path.exists(plan_path):
         with open(plan_path) as f:

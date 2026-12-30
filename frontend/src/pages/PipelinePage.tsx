@@ -466,6 +466,23 @@ export const PipelinePage: React.FC = () => {
 
                   {drawerTab === "qa" && (
                     <div className="space-y-2">
+                      {res.ypp_gate && (
+                        <div className="p-2.5 rounded-lg bg-violet-950/25 border border-violet-400/30 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-violet-200">
+                              YPP Originality Check (Optional • Non-Blocking)
+                            </span>
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-black/40 text-amber-300">
+                              {res.ypp_gate.verdict} · {res.ypp_gate.readiness_score}/100
+                            </span>
+                          </div>
+                          {(res.ypp_gate.reasons || []).map((r: string, ri: number) => (
+                            <div key={ri} className="text-[11px] text-zinc-300">
+                              • {r}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       {critIssues.length ? (
                         critIssues.map((ci, i) => (
                           <div key={i} className="p-2 rounded bg-amber-950/30 border border-amber-500/35 text-amber-100">

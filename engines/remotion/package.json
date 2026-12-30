@@ -1,0 +1,20 @@
+{
+  "name": "craftstudio-remotion-engine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CraftStudio data-driven Remotion React/TypeScript motion graphics engine",
+  "dependencies": {
+    "@remotion/cli": "4.0.552",
+    "@remotion/google-fonts": "4.0.552",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "remotion": "4.0.552"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "typescript": "^5.8.3"
+  }
+}
+

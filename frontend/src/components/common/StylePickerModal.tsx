@@ -10,6 +10,7 @@ interface StylePickerModalProps {
 
 const ENGINE_FILTER_OPTIONS = [
   { id: "all", label: "All Engines" },
+  { id: "remotion", label: "Remotion Data Charts" },
   { id: "hyperframes", label: "HyperFrames 2D" },
   { id: "explainroo", label: "Explainroo Sketch" },
   { id: "revideo", label: "Revideo TS" },

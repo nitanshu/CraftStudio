@@ -193,17 +193,17 @@ class TestCreatorAngleAndYppGate(unittest.TestCase):
                 },
             ]
 
-            # Missing creator_angle -> BLOCK
+            # Missing optional creator_angle on clean fresh script -> NEEDS_REVIEW (advisory, not BLOCK)
             with patch("critic_and_fixer.video_critic.call_llm", return_value=None):
                 res_missing = evaluate_ypp_readiness(slug, good_beats, None, [], token=tok)
-            self.assertEqual(res_missing["verdict"], "BLOCK")
-            self.assertTrue(any("missing" in r.lower() for r in res_missing["reasons"]))
+            self.assertEqual(res_missing["verdict"], "NEEDS_REVIEW")
+            self.assertTrue(any("optional" in r.lower() and "creator angle" in r.lower() for r in res_missing["reasons"]))
 
             # Short < 8 words field -> flagged
             short_angle = {**STRONG_ANGLE, "my_take": "Keep it simple."}
             with patch("critic_and_fixer.video_critic.call_llm", return_value=None):
                 res_short = evaluate_ypp_readiness(slug, good_beats, short_angle, [], token=tok)
-            self.assertTrue(any("8 words" in r.lower() for r in res_short["reasons"]))
+            self.assertTrue(any("8+ words" in r.lower() or "8 words" in r.lower() for r in res_short["reasons"]))
             self.assertIn(res_short["verdict"], ("NEEDS_REVIEW", "BLOCK"))
 
             # High self-similarity against recent script -> penalized & flagged
@@ -253,7 +253,7 @@ class TestCreatorAngleAndYppGate(unittest.TestCase):
             self.assertGreaterEqual(gate["readiness_score"], 80)
             self.assertEqual(get_ypp_gate_result(tok, slug)["verdict"], "PASS")
 
-            # Fixer accepts YPP suggested_fixes
+            # Fixer accepts explicit YPP suggested_fixes, and filters UI-only form instructions
             captured_fix_prompt: list[str] = []
 
             def fake_fix_llm(prompt: str, *a, **kw):
@@ -268,14 +268,61 @@ class TestCreatorAngleAndYppGate(unittest.TestCase):
                     True,
                     False,
                     tok,
-                    suggested_fixes=["Add concrete timeout metric in Beat 1."],
+                    suggested_fixes=[
+                        "Add concrete timeout metric in Beat 1.",
+                        "Optionally add a Creator Angle (My Take, Real Failure Mode, When Not to Use, 8+ words each) to boost YPP originality.",
+                    ],
                 )
             self.assertIn("Add concrete timeout metric in Beat 1.", captured_fix_prompt[0])
+            self.assertNotIn("Optionally add a Creator Angle", captured_fix_prompt[0])
             self.assertTrue(any("ypp-safety gate" in a.lower() for a in acts))
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
 
-    def test_autopilot_soft_fails_when_ypp_gate_not_pass(self):
+    def test_fixer_does_not_auto_inject_saved_ypp_fixes(self):
+        from core.db import save_ypp_gate_result
+        from core.schemas import FixerReq
+        from critic_and_fixer.prompt_fixer import _run_module7_fixer
+
+        slug = unique_slug("fixer_no_ypp")
+        tok = f"tok_{slug}"
+        pdir = os.path.join(PROJECTS_DIR, slug)
+        os.makedirs(pdir, exist_ok=True)
+        try:
+            beats = [
+                {"id": 1, "clip": "1.mp4", "scene_title": "INTRO", "narration": "A clean intro scene with enough text to render."},
+            ]
+            with open(os.path.join(pdir, "plan.json"), "w") as f:
+                json.dump({"slug": slug, "topic": "Test Fixer", "scenes": beats}, f)
+
+            save_ypp_gate_result(tok, slug, {
+                "readiness_score": 45,
+                "verdict": "NEEDS_REVIEW",
+                "breakdown": {"creator_angle_presence": 0, "self_similarity": 15, "hook_originality": 10, "external_overlap": 10, "format_rotation": 5, "policy_risk": 5},
+                "reasons": ["Optional Creator Angle not provided"],
+                "suggested_fixes": ["STALE_YPP_FIX_SHOULD_NOT_AUTO_INJECT"],
+            })
+
+            captured: list[str] = []
+
+            def fake_llm(prompt: str, *a, **kw):
+                captured.append(prompt)
+                return json.dumps({"scenes": beats})
+
+            with patch("critic_and_fixer.prompt_fixer.call_llm", side_effect=fake_llm), \
+                 patch("critic_and_fixer.prompt_fixer.module5_voiceover", return_value={"segments": []}), \
+                 patch("critic_and_fixer.prompt_fixer.module6_render", return_value={"video_16x9": f"/projects/{slug}/{slug}_youtube_16x9.mp4"}), \
+                 patch("critic_and_fixer.prompt_fixer._verify_fixed_output", return_value={"passed": True, "duration": 5.0, "remaining_issues": []}):
+                res = _run_module7_fixer(FixerReq(slug=slug, custom_prompt="Tighten pacing."), x_user_token=tok)
+
+            self.assertTrue(res["fixed"])
+            self.assertTrue(captured)
+            self.assertNotIn("STALE_YPP_FIX_SHOULD_NOT_AUTO_INJECT", captured[0])
+            self.assertIn("Tighten pacing.", captured[0])
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
+    def test_autopilot_completes_with_ypp_advisory_warning(self):
         tok = unique_slug("tok_ypp_auto")
         h = {"X-User-Token": tok}
         seo_called = [0]
@@ -318,16 +365,16 @@ class TestCreatorAngleAndYppGate(unittest.TestCase):
                     break
                 time.sleep(0.1)
 
-        self.assertEqual(job["status"], "paused")
-        self.assertEqual(job["failed_step"], "ypp_gate")
-        self.assertEqual(seo_called[0], 0, "Packaging/SEO must not run after YPP soft-fail")
-        self.assertEqual(thumb_called[0], 0, "Thumbnails must not run after YPP soft-fail")
+        self.assertEqual(job["status"], "completed", f"YPP advisory must not block autopilot: {job}")
+        self.assertEqual(seo_called[0], 1, "Packaging/SEO must still run when YPP check warns")
+        self.assertEqual(thumb_called[0], 1, "Thumbnails must still run when YPP check warns")
         steps = {s["key"]: s["status"] for s in job["steps"]}
-        self.assertEqual(steps["seo"], "skipped")
-        self.assertEqual(steps["thumbnails"], "skipped")
+        self.assertEqual(steps["seo"], "done")
+        self.assertEqual(steps["thumbnails"], "done")
         self.assertIn(job["result"]["ypp_gate"]["verdict"], ("BLOCK", "NEEDS_REVIEW"))
+        self.assertTrue(job["result"]["ypp_gate"].get("reasons"))
 
-        # Home Dashboard surfaces the YPP soft-fail alert from activities
+        # Home Dashboard still surfaces the advisory YPP warning
         r_dash = client.get("/api/dashboard", headers=h)
         self.assertEqual(r_dash.status_code, 200)
         alerts = r_dash.json().get("ypp_alerts") or []

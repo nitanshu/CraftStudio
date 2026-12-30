@@ -39,13 +39,16 @@ function capWords(str, maxWords = 5) {
     .replace(/\s+/g, " ")
     .trim();
   if (!cleaned) return "";
+  // Preserve full phrases containing currency/units/percentages so figures never clip mid-phrase.
+  const hasMetricOrCurrency = /[₹$€£%]|\bLPA\b|\bYoY\b/i.test(cleaned);
+  const limit = hasMetricOrCurrency ? Math.max(maxWords, 9) : maxWords;
   const tokens = cleaned.split(" ");
   const kept = [];
   let count = 0;
   for (const tok of tokens) {
     const isConn = ["->", "→", "&", "/", "•", "-"].includes(tok);
     if (!isConn) {
-      if (count >= maxWords) break;
+      if (count >= limit) break;
       count += 1;
     }
     kept.push(tok);
@@ -270,8 +273,8 @@ function techBadgeSvg(label, color = "#66fcf1") {
       <polyline points="11,7 14,15 18,30 22,15 25,7" stroke="#10b981" stroke-width="1.8" stroke-linejoin="round"/>
     </svg>`);
   }
-  const mono = low.includes("redis") ? "RD" : label.slice(0, 2).toUpperCase();
-  return box(`<span style="font-size:22px;font-weight:900;color:${color};letter-spacing:0.04em;">${esc(mono)}</span>`);
+  // Replace generic 2-letter monogram pills ("PE", "HI", etc.) with crisp topic-matched SVG icons.
+  return box(useCaseIconSvg(label, color));
 }
 
 /* ── Kids Study Studio SVGs & Storybook Background ── */
@@ -616,7 +619,7 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
       </div>` : ""}`;
   }
 
-  // 2. COMPARISON SPLIT (e.g. App -> Disk DB Slow vs App -> Redis in RAM Fast)
+  // 2. COMPARISON / PARALLEL PILLARS SPLIT
   if (arch === "comparison_split") {
     const leftNode = nodes[0] || { label: kps[0] || title, sublabel: "" };
     const rightNode = nodes[1] || { label: kps[1] || "", sublabel: "" };
@@ -624,43 +627,61 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
       return `
         ${heading(title, 90, "#66fcf1")}
         <div id="${pfx}_single" class="abs anim-el glass-card" style="left:${cx - 340}px;top:310px;width:680px;height:460px;border-color:#66fcf1;gap:24px;">
-          ${ramChipSvg(130, "#66fcf1")}
+          ${useCaseIconSvg(leftNode.label, "#66fcf1")}
           <div style="font-size:36px;font-weight:800;color:var(--ink);text-align:center;">${esc(leftNode.label)}</div>
         </div>`;
     }
+    const splitText = `${title} ${leftNode.label} ${rightNode.label}`.toLowerCase();
+    const isExplicitVs = sc.comparisonMode === "opposing" || /\b(vs|versus|before|after|legacy|slow|fast|swe|glassdoor|levels|disk|ram)\b/i.test(splitText);
+    const badgeSymbol = isExplicitVs ? "VS" : "+";
+    const leftBorder = isExplicitVs ? "#f59e0b" : "#38bdf8";
+    const leftBg = isExplicitVs ? "rgba(26,20,16,0.78)" : "rgba(12,22,36,0.82)";
     if (isVertical) {
       return `
         ${heading(title, stageTop + 65, "#66fcf1")}
-        <div id="${pfx}_left" ${revealAttr(0)} class="abs anim-el glass-card" style="left:110px;right:110px;top:${stageTop + 230}px;height:380px;border-color:#f59e0b;gap:18px;">
-          ${leftNode.sublabel ? `<div class="pill" style="background:rgba(245,158,11,0.16);border:2px solid #f59e0b;color:#fcd34d;padding:8px 24px;font-size:22px;">${esc(leftNode.sublabel)}</div>` : ""}
-          ${diskDriveSvg(96, 108, "#f59e0b")}
+        <div id="${pfx}_left" ${revealAttr(0)} class="abs anim-el glass-card" style="left:110px;right:110px;top:${stageTop + 230}px;height:380px;border-color:${leftBorder};gap:18px;">
+          ${leftNode.sublabel ? `<div class="pill" style="background:rgba(56,189,248,0.16);border:2px solid ${leftBorder};color:#e0f2fe;padding:8px 24px;font-size:22px;">${esc(leftNode.sublabel)}</div>` : ""}
+          ${useCaseIconSvg(leftNode.label, leftBorder)}
           <div style="font-size:30px;font-weight:800;color:var(--ink);text-align:center;padding:0 24px;">${esc(leftNode.label)}</div>
         </div>
         <div id="${pfx}_right" ${revealAttr(1)} class="abs anim-el glass-card" style="left:110px;right:110px;top:${stageTop + 680}px;height:380px;border-color:#10b981;gap:18px;">
           ${rightNode.sublabel ? `<div class="pill" style="background:rgba(16,185,129,0.18);border:2px solid #10b981;color:#6ee7b7;padding:8px 24px;font-size:22px;">${esc(rightNode.sublabel)}</div>` : ""}
-          ${ramChipSvg(108, "#66fcf1")}
+          ${useCaseIconSvg(rightNode.label, "#10b981")}
           <div style="font-size:30px;font-weight:800;color:var(--ink);text-align:center;padding:0 24px;">${esc(rightNode.label)}</div>
         </div>`;
     }
     return `
       ${heading(title, 88, "#66fcf1")}
-      <div id="${pfx}_left" ${revealAttr(0)} class="abs anim-el glass-card" style="left:165px;top:250px;width:710px;height:610px;border-width:3px;border-color:#f59e0b;background:rgba(26,20,16,0.78);gap:28px;padding:40px;">
-        ${leftNode.sublabel ? `<div class="pill" style="background:rgba(245,158,11,0.16);border:2px solid #f59e0b;color:#fcd34d;padding:12px 30px;font-size:24px;">${esc(leftNode.sublabel)}</div>` : ""}
-        ${diskDriveSvg(148, 164, "#f59e0b")}
+      <div id="${pfx}_left" ${revealAttr(0)} class="abs anim-el glass-card" style="left:165px;top:250px;width:710px;height:610px;border-width:3px;border-color:${leftBorder};background:${leftBg};gap:28px;padding:40px;">
+        ${leftNode.sublabel ? `<div class="pill" style="background:rgba(56,189,248,0.16);border:2px solid ${leftBorder};color:#e0f2fe;padding:12px 30px;font-size:24px;">${esc(leftNode.sublabel)}</div>` : ""}
+        ${useCaseIconSvg(leftNode.label, leftBorder)}
         <div style="font-size:34px;font-weight:800;color:var(--ink);text-align:center;line-height:1.3;">${esc(leftNode.label)}</div>
       </div>
-      <div id="${pfx}_vs" ${revealAttr(1)} class="abs anim-el" style="left:${cx - 46}px;top:508px;width:92px;height:92px;border-radius:50%;background:#0d141d;border:3px solid #66fcf1;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:900;color:#66fcf1;box-shadow:0 0 24px rgba(102,252,241,0.22);">VS</div>
+      <div id="${pfx}_vs" ${revealAttr(1)} class="abs anim-el" style="left:${cx - 46}px;top:508px;width:92px;height:92px;border-radius:50%;background:#0d141d;border:3px solid ${isExplicitVs ? "#66fcf1" : "#10b981"};display:flex;align-items:center;justify-content:center;font-size:${isExplicitVs ? 28 : 42}px;font-weight:900;color:${isExplicitVs ? "#66fcf1" : "#34d399"};box-shadow:0 0 24px rgba(102,252,241,0.22);">${badgeSymbol}</div>
       <div id="${pfx}_right" ${revealAttr(1)} class="abs anim-el glass-card" style="left:1045px;top:250px;width:710px;height:610px;border-width:3px;border-color:#10b981;background:rgba(12,26,24,0.82);gap:28px;padding:40px;box-shadow:0 0 36px rgba(16,185,129,0.16);">
         ${rightNode.sublabel ? `<div class="pill" style="background:rgba(16,185,129,0.18);border:2px solid #10b981;color:#6ee7b7;padding:12px 30px;font-size:24px;">${esc(rightNode.sublabel)}</div>` : ""}
-        ${ramChipSvg(156, "#66fcf1")}
+        ${useCaseIconSvg(rightNode.label, "#10b981")}
         <div style="font-size:34px;font-weight:800;color:var(--ink);text-align:center;line-height:1.3;">${esc(rightNode.label)}</div>
       </div>`;
   }
 
-  // 3. KEY-TO-VALUE STRUCTURE SLOTS (replaces legacy stacked_anatomy — zero HEADER/KEY/PAYLOAD/META placeholders)
+  // 3. TOPIC-DRIVEN ARCHITECTURE ANATOMY SLOTS
   if (arch === "stacked_anatomy") {
     const slots = kps.slice(0, 6);
     if (!slots.length) return heading(title, 90, "#66fcf1");
+    const ctxText = `${spec.title || ""} ${spec.topic || ""} ${sc.title || ""} ${slots.join(" ")}`.toLowerCase();
+    const isCacheTopic = /\b(redis|memcache|in-ram|eviction|ttl)\b/.test(ctxText);
+    const isFdeOrCareer = /\b(fde|forward deployed|client|security|salary|lpa|governance|production ai|system design)\b/.test(ctxText);
+    const hubLabel = sc.hubLabel || (isCacheTopic ? "Key Lookup" : (isFdeOrCareer ? "Client Environment" : "System Design"));
+    const slotTag = (lbl, i) => {
+      if (sc.slotBadge) return sc.slotBadge;
+      if (isCacheTopic) return "IN-RAM";
+      const low = String(lbl || "").toLowerCase();
+      if (low.includes("security") || low.includes("governance") || low.includes("compliance")) return "SECURITY";
+      if (low.includes("ai") || low.includes("llm") || low.includes("genai")) return "PRODUCTION AI";
+      if (low.includes("cloud") || low.includes("api") || low.includes("deploy")) return "PRODUCTION";
+      return `PILLAR 0${i + 1}`;
+    };
     if (isVertical) {
       const boxW = 840;
       const boxH = 140;
@@ -668,8 +689,8 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
       return `
         ${heading(title, stageTop + 65, "#66fcf1")}
         <div id="${pfx}_kbox" class="abs anim-el glass-card" style="left:${cx - 190}px;top:${stageTop + 190}px;width:380px;height:110px;border-color:#66fcf1;flex-direction:row;gap:16px;">
-          ${ramChipSvg(60, "#66fcf1")}
-          <div style="font-size:28px;font-weight:800;color:#66fcf1;">Key Lookup</div>
+          ${useCaseIconSvg(hubLabel, "#66fcf1")}
+          <div style="font-size:28px;font-weight:800;color:#66fcf1;">${esc(hubLabel)}</div>
         </div>
         ${slots.map((lbl, i) => `
           <div id="${pfx}_l${i}" ${revealAttr(i)} class="abs anim-el glass-card" style="left:${leftX}px;top:${stageTop + 345 + i * 165}px;width:${boxW}px;height:${boxH}px;border-color:${i % 2 === 0 ? "#66fcf1" : "#10b981"};flex-direction:row;justify-content:flex-start;padding:0 36px;gap:24px;">
@@ -698,20 +719,20 @@ function renderSceneMarkup(sc, sIdx, spec, W, H, isVertical) {
           return `<path class="flow-line" ${revealAttr(i)} d="M ${keyX + keyW} ${keyY + Math.round(keyH / 2)} C ${keyX + keyW + 140} ${keyY + Math.round(keyH / 2)}, ${slotX - 140} ${sy}, ${slotX} ${sy}" stroke="${stroke}" stroke-width="3.5" fill="none" stroke-dasharray="10 7"/>`;
         }).join("")}
       </svg>
-      <div id="${pfx}_kbox" ${revealAttr(0)} class="abs anim-el glass-card" style="left:${keyX}px;top:${keyY}px;width:${keyW}px;height:${keyH}px;border-width:3px;border-color:#66fcf1;gap:14px;">
-        ${ramChipSvg(76, "#66fcf1")}
-        <div style="font-size:30px;font-weight:800;color:#66fcf1;">Key Lookup</div>
+      <div id="${pfx}_kbox" ${revealAttr(0)} class="abs anim-el glass-card" style="left:${keyX}px;top:${keyY}px;width:${keyW}px;height:${keyH}px;border-width:3px;border-color:#66fcf1;gap:14px;padding:18px;text-align:center;">
+        ${useCaseIconSvg(hubLabel, "#66fcf1")}
+        <div style="font-size:28px;font-weight:800;color:#66fcf1;line-height:1.2;">${esc(hubLabel)}</div>
       </div>
       ${slots.map((lbl, i) => {
         const y = startY + i * (slotH + gap);
         const col = i % 2 === 0 ? "#66fcf1" : "#10b981";
         return `
           <div id="${pfx}_l${i}" ${revealAttr(i)} class="abs anim-el glass-card" style="left:${slotX}px;top:${y}px;width:${slotW}px;height:${slotH}px;border-width:3px;border-color:${col};flex-direction:row;justify-content:space-between;padding:0 38px;">
-            <div style="display:flex;align-items:center;gap:22px;">
-              <div style="width:46px;height:46px;border-radius:12px;background:rgba(102,252,241,0.12);border:2px solid ${col};color:${col};font-size:22px;font-weight:900;display:flex;align-items:center;justify-content:center;">${i + 1}</div>
-              <div style="font-size:34px;font-weight:800;color:var(--ink);">${esc(lbl)}</div>
+            <div style="display:flex;align-items:center;gap:22px;max-width:540px;">
+              <div style="width:46px;height:46px;border-radius:12px;background:rgba(102,252,241,0.12);border:2px solid ${col};color:${col};font-size:22px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${i + 1}</div>
+              <div style="font-size:32px;font-weight:800;color:var(--ink);line-height:1.2;">${esc(lbl)}</div>
             </div>
-            <div style="font-size:18px;font-weight:700;color:${col};letter-spacing:0.06em;text-transform:uppercase;">IN-RAM</div>
+            <div style="font-size:17px;font-weight:700;color:${col};letter-spacing:0.06em;text-transform:uppercase;flex-shrink:0;">${esc(slotTag(lbl, i))}</div>
           </div>`;
       }).join("")}
       ${sc.callout ? `
@@ -1223,7 +1244,9 @@ function buildHtml(spec, hasAudio, hasLogo) {
         font-size: ${isVertical ? 32 : 36}px;
         font-weight: 800;
         letter-spacing: 0.05em;
-        white-space: nowrap;
+        text-align: center;
+        line-height: 1.25;
+        white-space: normal;
       }
       .kids-pill-title {
         display: inline-flex;

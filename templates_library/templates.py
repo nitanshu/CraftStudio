@@ -529,6 +529,34 @@ BUILTIN_TEMPLATES: list[dict] = [
         "is_builtin": True,
     },
     {
+        "id": "remotion_data_story_studio",
+        "name": "Distributed Craft: Remotion Data & Chart Studio ($0)",
+        "category": "Studio Preset",
+        "source_label": "Remotion React/TS • Animated Bar Charts, Donut Grids & Percentile Range Bars",
+        "youtube_url": "",
+        "engine": "remotion",
+        "voice": "en-US-AndrewNeural",
+        "aspect_ratio": "16:9",
+        "story_mode": "tech",
+        "audio_mode": "narration",
+        "dimension": "2D Data Charts & React Motion Graphics (TS)",
+        "camera_angle": "Frame-Synced React Sub-Beats + Spring Transitions",
+        "diagrams": "Animated counters, vertical bar charts, donut survey grids, shared-axis horizontal percentile range bars, side-by-side comparison tables & decision filters",
+        "background": "#0B0F19 Obsidian Dev Grid + #38BDF8 Cyan & #34D399 Emerald",
+        "audio_profile": "en-US-AndrewNeural • Frame-synced data reveals (-16 LUFS) + bottom-right Distributed Craft logo",
+        "visual_prompt_style": (
+            "Data-driven Remotion React/TypeScript explainer (#0B0F19) featuring vertical bar charts, "
+            "animated SVG donut progress rings, shared-axis horizontal salary/metric range bars, interactive workflow bridges, and exact source citations."
+        ),
+        "description": (
+            "Built for salary breakdowns, market surge explainers, benchmarks, surveys, and data journalism — renders interactive bar charts, donut grids, horizontal percentile range bars, and decision matrices via Remotion."
+        ),
+        "demo_url": "/static/templates/remotion_data_charts_demo.mp4",
+        "default_topic": "Why FDE Jobs Exploded 1,807% in India (And What They Actually Pay)",
+        "blueprint_slides": 8,
+        "is_builtin": True,
+    },
+    {
         "id": "revideo_code_timeline",
         "name": "Revideo Code & Request Timeline: Developer Walkthrough",
         "category": "Studio Preset",
@@ -641,6 +669,7 @@ class SaveTemplateReq(BaseModel):
 
 _TECH_LABELS = {
     "hyperframes": "HyperFrames 2D",
+    "remotion": "Remotion Data Studio",
     "explainroo": "Instant Video",
     "inhouse_animated": "2.5D Isometric",
     "revideo": "Revideo TS",
@@ -682,7 +711,9 @@ def detect_template_tech(tpl: dict) -> dict:
         )
     ).lower()
 
-    if raw_eng in ("explainroo", "instant_video") or any(k in blob for k in ("explainroo", "instant video", "rough.js", "kokoro 82m", "hand-drawn", "chalkboard")):
+    if raw_eng in ("remotion", "remotion_ts", "remotion_2d", "remotion_data") or "remotion" in blob or "donut grid" in blob or "range bar" in blob:
+        detected_eng = "remotion"
+    elif raw_eng in ("explainroo", "instant_video") or any(k in blob for k in ("explainroo", "instant video", "rough.js", "kokoro 82m", "hand-drawn", "chalkboard")):
         detected_eng = "explainroo"
     elif raw_eng in ("fal_ai", "fal") or any(k in blob for k in ("fal.ai", "fal_ai", "veo3", "kling", "hailuo")):
         detected_eng = "fal_ai"

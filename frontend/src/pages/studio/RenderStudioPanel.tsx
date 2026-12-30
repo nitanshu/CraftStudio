@@ -179,7 +179,7 @@ export const RenderStudioPanel: React.FC = () => {
             slug: plan.slug,
             scene_index: 0,
             aspectRatio: selectedAspect,
-            engines: ["hyperframes", "revideo", "inhouse_animated"],
+            engines: ["remotion", "hyperframes", "revideo", "inhouse_animated"],
           },
           { taskId, signal }
         );
@@ -424,6 +424,7 @@ export const RenderStudioPanel: React.FC = () => {
               onChange={(e) => setSelectedEngine(e.target.value)}
               className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100"
             >
+              <option value="remotion">remotion — Remotion Data Charts, Bar &amp; Range Bars ($0 Free)</option>
               <option value="hyperframes">hyperframes — HyperFrames HTML/CSS + GSAP ($0 Free)</option>
               <option value="explainroo">explainroo — Explainroo Studio ($0)</option>
               <option value="revideo">revideo — Revideo TypeScript Scene2D ($0 Free)</option>

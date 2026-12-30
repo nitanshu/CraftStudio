@@ -23,6 +23,7 @@ export type ViewId =
 export type StudioNavOrigin = "create" | "tools";
 
 export type RenderEngine =
+  | "remotion"
   | "hyperframes"
   | "explainroo"
   | "revideo"
@@ -109,11 +110,16 @@ export interface ScriptPlan {
 }
 
 export interface VoiceSegment {
+  id?: number;
+  scene_index?: number;
   clip: string;
   audio_url: string;
   audio_duration: number;
   clip_duration: number;
   fits_window?: boolean;
+  source?: "recorded" | "tts" | string;
+  language?: string;
+  recorded_at?: string;
 }
 
 export interface ClipItem {
@@ -502,6 +508,7 @@ export interface DashboardResponse {
   ypp_alerts?: Array<{
     slug: string;
     title: string;
+    topic?: string;
     readiness_score?: number;
     verdict?: string;
     reasons?: string[];

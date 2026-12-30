@@ -102,11 +102,11 @@ export const CreatorAngleCard: React.FC = () => {
     }
   };
 
-  if (!effectiveAngleTopic && !hasAnyAngleField && !manualOpen) {
+  if (!hasAnyAngleField && !manualOpen) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50/70 dark:bg-[#0b0e15] px-3.5 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-50/70 dark:bg-[#0b0e15] px-3.5 py-2.5 text-xs">
         <span className="text-slate-600 dark:text-zinc-400">
-          Enter a Topic &amp; pick Render Engine above, or open the optional YPP Originality Shield:
+          Creator Angle &amp; YPP Originality Shield (Optional) — leave blank to generate directly; YPP check will still flag any originality issues.
         </span>
         <button
           id="btnOpenCreatorAngle"
@@ -114,7 +114,7 @@ export const CreatorAngleCard: React.FC = () => {
           onClick={() => setManualOpen(true)}
           className="px-3 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 dark:bg-white/10 dark:hover:bg-white/15 dark:border-white/15 dark:text-zinc-100 font-semibold text-[11px] shrink-0"
         >
-          + Add Creator Angle &amp; YPP Shield
+          + Add Creator Angle (Optional)
         </button>
       </div>
     );
@@ -129,15 +129,30 @@ export const CreatorAngleCard: React.FC = () => {
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-blue-600 dark:text-teal-300 shrink-0" />
           <div>
-            <h4 className="text-xs font-bold text-slate-900 dark:text-white tracking-tight">
-              Creator Angle &amp; YPP Originality Shield
-            </h4>
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="text-xs font-bold text-slate-900 dark:text-white tracking-tight">
+                Creator Angle &amp; YPP Originality Shield
+              </h4>
+              <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider bg-slate-200/80 text-slate-700 dark:bg-white/10 dark:text-zinc-300 border border-slate-300/70 dark:border-white/10">
+                Optional
+              </span>
+            </div>
             <p className="text-[11px] text-slate-600 dark:text-zinc-400">
-              Injected into Beat 1, body beats &amp; closing contrast before script synthesis (8+ words recommended per core field).
+              Optional — if added, woven into Beat 1, body beats &amp; closing contrast. Leaving it blank never blocks generation or QA Fixer.
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {!hasAnyAngleField && (
+            <button
+              id="btnHideCreatorAngle"
+              type="button"
+              onClick={() => setManualOpen(false)}
+              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/10 dark:text-zinc-300 font-semibold text-[11px] transition shrink-0"
+            >
+              Hide
+            </button>
+          )}
           <button
             id="btnSuggestCreatorAngle"
             type="button"

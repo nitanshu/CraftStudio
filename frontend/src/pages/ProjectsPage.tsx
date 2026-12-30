@@ -287,6 +287,7 @@ export const ProjectsPage: React.FC = () => {
                       onChange={(e) => setDefEngine(e.target.value)}
                       className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10 text-zinc-100"
                     >
+                      <option value="remotion">Remotion Data Charts ($0)</option>
                       <option value="hyperframes">HyperFrames 2D ($0)</option>
                       <option value="explainroo">Instant Video 2D Sketch ($0)</option>
                       <option value="inhouse_animated">2.5D Isometric CPU ($0)</option>

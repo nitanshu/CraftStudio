@@ -100,8 +100,8 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
     {
       id: "5",
       num: "03",
-      label: "Voiceover & Lexicon",
-      sub: voCount ? `${voCount} tracks · Play & re-record any clip` : "Choose narrator & pronunciation",
+      label: "Record Voice / Voiceover",
+      sub: voCount ? `${voCount} tracks · Record or play any scene` : "Record your own voice (EN/HI) or AI TTS",
       done: Boolean(voCount),
     },
     {

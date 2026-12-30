@@ -188,7 +188,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
             or (not clips_engine and not missing_clips and render_engine != "hyperframes")
         )
     )
-    if (missing_clips or engine_mismatch) and render_engine not in ("hyperframes", "revideo", "explainroo"):
+    if (missing_clips or engine_mismatch) and render_engine not in ("hyperframes", "revideo", "remotion", "explainroo"):
         from core.schemas import GenerateVisualsReq
         from visual_engines.scene_visuals import module4_generate
 
@@ -225,8 +225,8 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
     raw_audio_mode = (req.audio_mode or plan.get("audio_mode") or "narration").strip().lower()
     audio_mode = raw_audio_mode if raw_audio_mode in ("narration", "music_only", "native_audio") else "narration"
 
-    # For HyperFrames (unless custom uploaded clips exist), ALWAYS render ONE unified audio-first ByteByteGo composition.
-    if render_engine == "hyperframes" and clips_engine != "uploaded":
+    # For HyperFrames & Remotion (unless custom uploaded clips exist), ALWAYS render ONE unified audio-first composition.
+    if render_engine in ("hyperframes", "remotion") and clips_engine != "uploaded":
         use_clip_stitch = False
     elif render_engine == "revideo":
         use_clip_stitch = bool(
@@ -332,7 +332,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
             shutil.copy2(out_16, os.path.join(pdir, f"{req.slug}_engine_explainroo_16x9.mp4"))
         if rendered_9 and os.path.exists(out_9):
             shutil.copy2(out_9, os.path.join(pdir, f"{req.slug}_engine_explainroo_9x16.mp4"))
-        for eng in ("hyperframes", "revideo", "explainroo", "inhouse_animated"):
+        for eng in ("hyperframes", "revideo", "remotion", "explainroo", "inhouse_animated"):
             for ar_lbl, tag in (("16:9", "16x9"), ("9:16", "9x16")):
                 ef = f"{req.slug}_engine_{eng}_{tag}.mp4"
                 if os.path.exists(os.path.join(pdir, ef)):
@@ -519,7 +519,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         bd.text((385, 1350), "@distributedcraft", font=ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 30), fill=(102, 252, 241, 240))
         bg.convert("RGB").save(bg_png, "PNG")
 
-    if render_engine in ("hyperframes", "revideo") and not use_clip_stitch:
+    if render_engine in ("hyperframes", "revideo", "remotion") and not use_clip_stitch:
         set_task_progress(pct=45, done=2, total=4, unit="steps", stage=f"Rendering {target_ar} timeline via {render_engine}", remaining_label="2 steps left")
         emit_step_log(f"Dispatching unified {target_ar} composition to {render_engine}...")
         try:
@@ -675,7 +675,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
     if rendered_9 and os.path.exists(out_9):
         engine_renders.append({"engine": render_engine, "aspectRatio": "9:16", "kind": "full", "url": rendered_9})
 
-    for eng in ("hyperframes", "revideo", "explainroo", "comfyui_wan22", "inhouse_animated"):
+    for eng in ("hyperframes", "revideo", "remotion", "explainroo", "comfyui_wan22", "inhouse_animated"):
         for ar_lbl, tag in (("16:9", "16x9"), ("9:16", "9x16")):
             ef = f"{req.slug}_engine_{eng}_{tag}.mp4"
             if os.path.exists(os.path.join(pdir, ef)) and eng != render_engine:
@@ -707,7 +707,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         "video_16x9": rendered_16,
         "video_9x16": rendered_9,
         "engine_renders": engine_renders,
-        "encoder": render_engine if (render_engine in ("hyperframes", "revideo") and not use_clip_stitch) else enc["encoder"],
+        "encoder": render_engine if (render_engine in ("hyperframes", "revideo", "remotion") and not use_clip_stitch) else enc["encoder"],
         "hardware_accel": enc["hardware"],
         "magic_shorts": magic_shorts,
         "video_review": video_review,
@@ -761,7 +761,7 @@ def _run_preview_across_engines(req: PreviewEnginesReq, x_user_token: Optional[s
     audio_src = audio_mp3 if os.path.exists(audio_mp3) else ""
     dur = max(4.0, round(ffprobe_duration(audio_src) + 0.8, 1)) if audio_src else 6.0
 
-    req_engines = [normalize_render_engine(e) for e in (req.engines or ["hyperframes", "revideo", "inhouse_animated"])]
+    req_engines = [normalize_render_engine(e) for e in (req.engines or ["remotion", "hyperframes", "revideo", "inhouse_animated"])]
     durs = [dur] * len(scenes)
     previews = []
 
@@ -770,7 +770,7 @@ def _run_preview_across_engines(req: PreviewEnginesReq, x_user_token: Optional[s
         out_path = os.path.join(pdir, out_name)
         emit_step_log(f"Comparison preview ({eng} • {ar} • Scene {sidx + 1})...")
         try:
-            if eng in ("hyperframes", "revideo"):
+            if eng in ("hyperframes", "revideo", "remotion"):
                 spec = plan_to_engine_scene(plan, aspect_ratio=ar, scene_index=sidx, durations=durs, audio_path=audio_src, fps=30)
                 render_with_engine(eng, spec, out_path, aspect_ratio=ar, fps=30, audio_path=audio_src)
             else:

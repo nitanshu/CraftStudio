@@ -30,6 +30,8 @@ export const CriticFixerPanel: React.FC = () => {
     loadDashboard,
     loadJobs,
     setSelectedJobId,
+    setBusyTask,
+    runWithBusyLock,
     showView,
     showConfirmModal,
     showToast,
@@ -43,6 +45,7 @@ export const CriticFixerPanel: React.FC = () => {
   const [optBranding, setOptBranding] = useState(false);
   const [optBlankFix, setOptBlankFix] = useState(true);
   const [optRebuild, setOptRebuild] = useState(false);
+  const [optIncludeYppFixes, setOptIncludeYppFixes] = useState(false);
 
   const [qaBusy, setQaBusy] = useState(false);
   const [qaHistory, setQaHistory] = useState<any[]>([]);
@@ -87,8 +90,9 @@ export const CriticFixerPanel: React.FC = () => {
 
   const targetSlug = qaSlug || plan?.slug || "";
   const yppFixes = yppGateResult?.suggested_fixes || [];
+  const activeYppFixes = optIncludeYppFixes ? yppFixes : [];
   const canRunFixer = Boolean(
-    targetSlug && (plannedFixes.length || yppFixes.length || issues.length || customPrompt.trim() || optBgmSfx || optBranding || optRebuild)
+    targetSlug && (plannedFixes.length || activeYppFixes.length || issues.length || customPrompt.trim() || optBgmSfx || optBranding || optRebuild)
   );
 
   const stopQaAction = async () => {
@@ -179,7 +183,7 @@ export const CriticFixerPanel: React.FC = () => {
 
   const runFixerAgent = async () => {
     if (!targetSlug) return showToast("Upload a video or render a project first.", "warning");
-    const previewSteps = [...plannedFixes, ...yppFixes.filter((fx) => !plannedFixes.includes(fx))];
+    const previewSteps = [...plannedFixes, ...activeYppFixes.filter((fx) => !plannedFixes.includes(fx))];
     if (optRebuild) previewSteps.push("Transcribe & rebuild into Obsidian Glassdeck HyperFrames blueprint");
     if (optBlankFix) previewSteps.push("Preserve native HD quality & bridge blank transition gaps");
     if (optBranding) previewSteps.push("Add Distributed Craft circular bottom logo & Subscribe CTA");
@@ -202,54 +206,67 @@ export const CriticFixerPanel: React.FC = () => {
     const finalPrompt = String(modalRes.prompt || "").trim();
     setCustomPrompt(finalPrompt);
 
-    const steps = [...plannedFixes, ...yppFixes.filter((fx) => !plannedFixes.includes(fx))];
+    const steps = [...plannedFixes, ...activeYppFixes.filter((fx) => !plannedFixes.includes(fx))];
     if (finalPrompt && !steps.some((s) => s.toLowerCase().includes("custom prompt"))) {
       steps.push("Apply custom Fixer prompt & voiceover/branding instructions");
     }
     if (!steps.length) steps.push("Apply embedded polish & broadcast normalization");
 
     setFixStatuses(steps.map((label) => ({ label, status: "pending" })));
-    const ctrl = new AbortController();
-    const tid = `qa_fixer_${Date.now()}`;
-    qaAbortRef.current = ctrl;
-    qaTaskIdRef.current = tid;
     setQaBusy(true);
-
     try {
-      let fixed = "";
-      let verify = null;
-      for (let i = 0; i < steps.length; i++) {
-        setFixStatuses((prev) => prev.map((it, idx) => (idx === i ? { ...it, status: "running" } : it)));
-        const res = await apiPost<any>(
-          "/api/module7/fixer_step",
-          {
-            slug: targetSlug,
-            action: steps[i],
-            issues,
-            planned_fixes: i === steps.length - 1 ? previewSteps : [],
-            suggested_fixes: yppFixes,
-            custom_prompt: finalPrompt,
-            add_bgm_sfx: optBgmSfx,
-            add_branding: optBranding,
-            remove_blank_frames: optBlankFix,
-            rebuild_blueprint: optRebuild,
-            is_last: i === steps.length - 1,
-          },
-          { signal: ctrl.signal, taskId: tid }
-        );
-        if (res.video_url) fixed = res.video_url;
-        if (res.post_fix_verification) verify = res.post_fix_verification;
-        setFixStatuses((prev) => prev.map((it, idx) => (idx === i ? { ...it, status: "done" } : it)));
-      }
-      if (fixed) setQaFixedUrl(fixed);
-      setPostVerify(verify);
-      await loadDashboard();
-      showToast("Fixed video ready & published to Dashboard!", "success");
-    } catch (e: any) {
-      if (!isCancelError(e)) {
-        recordStudioStepError("7", "Fixer Agent", e?.message || "Fixer failed", () => void runFixerAgent());
-        showToast(`Fixer failed: ${e?.message || "Error"}`, "error");
-      }
+      await runWithBusyLock(
+        "Running Fixer Agent...",
+        `Running Fixer Agent (${steps.length} step(s))...`,
+        async ({ taskId, signal }) => {
+          qaAbortRef.current = null;
+          qaTaskIdRef.current = taskId;
+          let fixed = "";
+          let verify = null;
+          for (let i = 0; i < steps.length; i++) {
+            const startPct = Math.max(8, Math.round(((i + 0.15) / steps.length) * 100));
+            setBusyTask({
+              active: true,
+              label: `Fixer Step ${i + 1}/${steps.length}: ${steps[i]}`,
+              pct: startPct,
+              remainingLabel: `${steps.length - i} step(s) left`,
+            });
+            setFixStatuses((prev) => prev.map((it, idx) => (idx === i ? { ...it, status: "running" } : it)));
+            const res = await apiPost<any>(
+              "/api/module7/fixer_step",
+              {
+                slug: targetSlug,
+                action: steps[i],
+                issues,
+                planned_fixes: i === steps.length - 1 ? previewSteps : [],
+                suggested_fixes: activeYppFixes,
+                custom_prompt: finalPrompt,
+                add_bgm_sfx: optBgmSfx,
+                add_branding: optBranding,
+                remove_blank_frames: optBlankFix,
+                rebuild_blueprint: optRebuild,
+                is_last: i === steps.length - 1,
+              },
+              { signal, taskId }
+            );
+            if (res.video_url) fixed = res.video_url;
+            if (res.post_fix_verification) verify = res.post_fix_verification;
+            const donePct = Math.min(99, Math.round(((i + 1) / steps.length) * 100));
+            setBusyTask({
+              active: true,
+              label: `Completed Step ${i + 1}/${steps.length}: ${steps[i]}`,
+              pct: donePct,
+              remainingLabel: i + 1 === steps.length ? "Finalizing..." : `${steps.length - (i + 1)} step(s) left`,
+            });
+            setFixStatuses((prev) => prev.map((it, idx) => (idx === i ? { ...it, status: "done" } : it)));
+          }
+          if (fixed) setQaFixedUrl(fixed);
+          setPostVerify(verify);
+          await loadDashboard();
+          showToast("Fixed video ready & published to Dashboard!", "success");
+        },
+        { stepViewId: "7", actionName: "Fixer Agent", retryFn: () => void runFixerAgent(), manualProgress: true }
+      );
     } finally {
       qaAbortRef.current = null;
       qaTaskIdRef.current = "";
@@ -342,7 +359,7 @@ export const CriticFixerPanel: React.FC = () => {
       </div>
 
       {qaHistory.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <div id="qaRecentHistoryCard" className="flex flex-wrap items-center gap-1.5 text-[11px]">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400 mr-1">
             Last {qaHistory.length} QA Audits:
           </span>
@@ -535,7 +552,10 @@ export const CriticFixerPanel: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-teal-300 shrink-0" />
-                <span className="font-bold text-white">YPP-Safety Gate Readiness</span>
+                <span className="font-bold text-white">YPP Originality Check</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white/10 border border-white/15 text-zinc-300">
+                  Optional • Non-Blocking
+                </span>
                 <span
                   className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${
                     yppGateResult.verdict === "PASS"
@@ -569,8 +589,19 @@ export const CriticFixerPanel: React.FC = () => {
               </div>
             )}
             {(yppGateResult.suggested_fixes || []).length > 0 && (
-              <div className="pt-1 border-t border-white/10 text-[11px] text-sky-300 space-y-0.5">
-                <div className="font-semibold">Auto-Repair Fixes (fed into Fixer):</div>
+              <div className="pt-1.5 border-t border-white/10 text-[11px] text-sky-300 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold">Optional YPP Originality Tips:</div>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-[10.5px] text-zinc-200">
+                    <input
+                      id="chkIncludeYppFixes"
+                      type="checkbox"
+                      checked={optIncludeYppFixes}
+                      onChange={(e) => setOptIncludeYppFixes(e.target.checked)}
+                    />
+                    <span>Include these YPP suggestions in Fixer run (optional)</span>
+                  </label>
+                </div>
                 {yppGateResult.suggested_fixes.map((fx, idx) => (
                   <div key={idx}>→ {fx}</div>
                 ))}
@@ -614,26 +645,52 @@ export const CriticFixerPanel: React.FC = () => {
           </div>
         )}
 
-        {fixStatuses.length > 0 && (
-          <div className="glass-card-inner p-3 space-y-1.5 border border-teal-500/30">
-            <div className="font-bold text-sky-300">Fixer Execution ({fixStatuses.length} step(s)):</div>
-            {fixStatuses.map((fs, i) => (
-              <div key={i} className="flex items-center justify-between gap-2 p-2 rounded bg-[#09090b] border border-white/5">
-                <span>
-                  {i + 1}. {fs.label}
-                </span>
-                <span className="mono text-[11px] text-teal-300 uppercase">{fs.status}</span>
+        {fixStatuses.length > 0 && (() => {
+          const doneCount = fixStatuses.filter((f) => f.status === "done").length;
+          const runningCount = fixStatuses.filter((f) => f.status === "running").length;
+          const fixPct = Math.round(((doneCount + runningCount * 0.35) / fixStatuses.length) * 100);
+          return (
+            <div id="fixerExecutionBox" className="glass-card-inner p-3 space-y-2 border border-teal-500/30">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="font-bold text-blue-700 dark:text-sky-300">
+                  Fixer Execution ({doneCount}/{fixStatuses.length} step(s) done)
+                </div>
+                <span className="mono text-[11px] font-semibold text-blue-700 dark:text-teal-300">{fixPct}%</span>
               </div>
-            ))}
-            {postVerify && (
-              <div className="mt-2 p-2 rounded border border-emerald-500/35 bg-emerald-950/30 text-emerald-300">
-                {postVerify.passed
-                  ? `✅ Post-Fix Verification Passed (${postVerify.duration}s)`
-                  : `⚠ ${(postVerify.remaining_issues || []).join("; ")}`}
+              <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-black/50 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-blue-600 dark:bg-gradient-to-r dark:from-teal-400 dark:to-emerald-400 transition-all duration-300"
+                  style={{ width: `${fixPct}%` }}
+                />
               </div>
-            )}
-          </div>
-        )}
+              {fixStatuses.map((fs, i) => (
+                <div key={i} className="flex items-center justify-between gap-2 p-2 rounded bg-white border border-slate-200 text-slate-800 dark:bg-[#09090b] dark:border-white/5 dark:text-zinc-200">
+                  <span>
+                    {i + 1}. {fs.label}
+                  </span>
+                  <span
+                    className={`mono text-[11px] font-semibold uppercase ${
+                      fs.status === "done"
+                        ? "text-emerald-700 dark:text-emerald-300"
+                        : fs.status === "running"
+                        ? "text-blue-700 dark:text-teal-300 animate-pulse"
+                        : "text-slate-600 dark:text-zinc-400"
+                    }`}
+                  >
+                    {fs.status}
+                  </span>
+                </div>
+              ))}
+              {postVerify && (
+                <div className="mt-2 p-2 rounded border border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-950/30 dark:text-emerald-300">
+                  {postVerify.passed
+                    ? `✅ Post-Fix Verification Passed (${postVerify.duration}s)`
+                    : `⚠ ${(postVerify.remaining_issues || []).join("; ")}`}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

@@ -442,6 +442,7 @@ export const AnalyzerPage: React.FC = () => {
                   onChange={(e) => setRecEngine(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-slate-900 dark:text-zinc-100"
                 >
+                  <option value="remotion">remotion — Data Charts, Donuts &amp; Range Bars</option>
                   <option value="explainroo">explainroo — Instant Video 2D Canvas</option>
                   <option value="hyperframes">hyperframes — HTML + GSAP</option>
                   <option value="revideo">revideo — TS Scene2D</option>

@@ -106,6 +106,122 @@ class TestModule5Voiceover(unittest.TestCase):
         finally:
             shutil.rmtree(pdir, ignore_errors=True)
 
+    def test_record_scene_voiceover_en_hi_master_preserve_and_delete(self):
+        slug = unique_slug("m5_rec")
+        pdir = os.path.join(PROJECTS_DIR, slug)
+        os.makedirs(pdir, exist_ok=True)
+        h = {"X-User-Token": "test_m5_rec_tok"}
+        scenes = [
+            {"id": 1, "clip": "1.mp4", "scene_title": "INTRO", "narration": "Welcome to Distributed Craft."},
+            {"id": 2, "clip": "2.mp4", "scene_title": "HINDI BEAT", "narration": "आज हम Redis Cluster को सरल भाषा में समझेंगे।"},
+        ]
+        try:
+            with open(os.path.join(pdir, "plan.json"), "w", encoding="utf-8") as f:
+                json.dump({"slug": slug, "topic": "Redis Voice Test", "language": "en", "scenes": scenes}, f)
+
+            # Generate a tiny valid WAV upload via ffmpeg
+            wav_path = os.path.join(pdir, "sample.wav")
+            subprocess.run(
+                ["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=320:duration=1.2", wav_path],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            with open(wav_path, "rb") as wf:
+                wav_bytes = wf.read()
+
+            # 1. Record Scene 1 (English)
+            r1 = client.post(
+                f"/api/module5/voiceover/record/{slug}/0",
+                headers=h,
+                files={"file": ("scene_1.wav", wav_bytes, "audio/wav")},
+                data={"language": "en"},
+            )
+            self.assertEqual(r1.status_code, 200, r1.text)
+            b1 = r1.json()
+            self.assertTrue(b1["ok"])
+            self.assertEqual(b1["recorded_count"], 1)
+            self.assertFalse(b1["all_recorded"])
+            self.assertEqual(b1["segment"]["source"], "recorded")
+            self.assertEqual(b1["segment"]["language"], "en")
+            self.assertTrue(os.path.exists(os.path.join(pdir, "audio", "seg_0.mp3")))
+
+            # 2. Master without Scene 2 -> HTTP 400 naming missing scene 2
+            r_miss = client.post(
+                "/api/module5/voiceover/master",
+                headers=h,
+                json={"slug": slug, "fill_missing_with_tts": False},
+            )
+            self.assertEqual(r_miss.status_code, 400)
+            self.assertIn("2", r_miss.json()["detail"])
+
+            # 3. Record Scene 2 (Hindi + edited narration) -> auto-masters master_voiceover.wav & timing.json
+            r2 = client.post(
+                f"/api/module5/voiceover/record/{slug}/1",
+                headers=h,
+                files={"file": ("scene_2.wav", wav_bytes, "audio/wav")},
+                data={"language": "hi", "narration": "आज हम आसान भाषा में Redis समझेंगे।"},
+            )
+            self.assertEqual(r2.status_code, 200, r2.text)
+            b2 = r2.json()
+            self.assertTrue(b2["all_recorded"])
+            self.assertEqual(b2["recorded_count"], 2)
+            self.assertEqual(b2["segment"]["language"], "hi")
+            self.assertTrue(b2["master_audio_url"].startswith(f"/projects/{slug}/audio/master_voiceover.wav"))
+            self.assertTrue(os.path.exists(os.path.join(pdir, "audio", "master_voiceover.wav")))
+            self.assertTrue(os.path.exists(os.path.join(pdir, "audio", "timing.json")))
+
+            with open(os.path.join(pdir, "plan.json"), encoding="utf-8") as f:
+                saved = json.load(f)
+            self.assertEqual(saved["scenes"][1]["narration"], "आज हम आसान भाषा में Redis समझेंगे।")
+            self.assertEqual(saved["voice_source"], "recorded")
+
+            # 4. Delete Scene 2 recording
+            r_del = client.delete(f"/api/module5/voiceover/record/{slug}/1", headers=h)
+            self.assertEqual(r_del.status_code, 200, r_del.text)
+            self.assertEqual(r_del.json()["recorded_count"], 1)
+            self.assertFalse(os.path.exists(os.path.join(pdir, "audio", "seg_1.mp3")))
+
+            # 5. Batch Edge-TTS with preserve_recorded=True keeps Scene 1 untouched and only synthesizes Scene 2
+            tts_calls = []
+            real_run = subprocess.run
+
+            def fake_tts(cmd, check=True, **kwargs):
+                if "--write-media" in cmd:
+                    tts_calls.append(cmd[cmd.index("--write-media") + 1])
+                    target = cmd[cmd.index("--write-media") + 1]
+                    return real_run(
+                        ["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=520:duration=1.0", "-c:a", "libmp3lame", target],
+                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    )
+                return real_run(cmd, check=check, **kwargs)
+
+            with patch("voiceover.tts_sync.subprocess.run", side_effect=fake_tts):
+                r_tts = client.post(
+                    "/api/module5/voiceover",
+                    headers=h,
+                    json={"slug": slug, "voice": "hi-IN-MadhurNeural", "scenes": saved["scenes"], "preserve_recorded": True},
+                )
+            self.assertEqual(r_tts.status_code, 200, r_tts.text)
+            self.assertEqual(len(tts_calls), 1, f"Expected only missing Scene 2 to be synthesized, got {tts_calls}")
+            self.assertIn("seg_1.mp3", tts_calls[0])
+            self.assertTrue(os.path.exists(os.path.join(pdir, "audio", "seg_1.mp3")))
+            segs = r_tts.json()["segments"]
+            self.assertEqual(segs[0]["source"], "recorded")
+            self.assertEqual(segs[1]["source"], "tts")
+
+            # 6. Delete Scene 2 and verify /master with fill_missing_with_tts=True succeeds cleanly
+            client.delete(f"/api/module5/voiceover/record/{slug}/1", headers=h)
+            with patch("voiceover.tts_sync.subprocess.run", side_effect=fake_tts):
+                r_fill = client.post(
+                    "/api/module5/voiceover/master",
+                    headers=h,
+                    json={"slug": slug, "fill_missing_with_tts": True, "voice": "hi-IN-MadhurNeural"},
+                )
+            self.assertEqual(r_fill.status_code, 200, r_fill.text)
+            self.assertEqual(r_fill.json()["filled_with_tts"], [1])
+            self.assertTrue(os.path.exists(os.path.join(pdir, "audio", "master_voiceover.wav")))
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

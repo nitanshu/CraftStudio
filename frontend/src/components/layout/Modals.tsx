@@ -65,7 +65,7 @@ export const Modals: React.FC = () => {
   useEffect(() => {
     if (!quickLaunchOpen) return;
     if (selectedTemplate) {
-      if (["hyperframes", "explainroo", "revideo", "inhouse_animated"].includes(selectedTemplate.engine)) {
+      if (["remotion", "hyperframes", "explainroo", "revideo", "inhouse_animated"].includes(selectedTemplate.engine)) {
         setQlEngine(selectedTemplate.engine);
       }
       setQlPlatform(selectedTemplate.aspect_ratio === "9:16" ? "reel" : "youtube");
@@ -564,6 +564,7 @@ export const Modals: React.FC = () => {
                           onChange={(e) => setQlEngine(e.target.value)}
                           className="w-full px-3 py-2 rounded-lg bg-[#09090b] border border-white/10"
                         >
+                          <option value="remotion">Data Charts &amp; Range Bars (Remotion)</option>
                           <option value="hyperframes">Motion Graphics Web (HyperFrames)</option>
                           <option value="explainroo">Instant Video ($0 2D Studio)</option>
                           <option value="revideo">Animated Scene Canvas (Revideo)</option>

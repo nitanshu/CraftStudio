@@ -349,10 +349,10 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
 
         # STEP 2: 3D & Stock Visuals
         if start_idx <= 1:
-            vis_mode = "hyperframes_unified" if eng_mode == "hyperframes" else eng_mode
+            vis_mode = "hyperframes_unified" if eng_mode == "hyperframes" else ("remotion_unified" if eng_mode == "remotion" else eng_mode)
             _mark(1, "running", f"Preparing {result['scene_count']} beats ({eng_mode})...", f"Visual engine selected: {eng_mode} ({vis_ar})")
-            if eng_mode == "hyperframes":
-                _log(1, f"Preparing {result['scene_count']} ByteByteGo 2D vector HyperFrames (#212121) storyboard beats for audio-first unified render...")
+            if eng_mode in ("hyperframes", "remotion"):
+                _log(1, f"Preparing {result['scene_count']} {eng_mode} storyboard beats for audio-first unified render...")
             else:
                 _log(1, f"Rendering {result['scene_count']} scenes via {eng_mode}...")
             _sync("visuals", "running")
@@ -373,7 +373,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
                 "engine": vis.get("renderEngine", vis.get("mode", eng_mode)),
                 "clips": clips,
             }
-            _mark(1, "done", f"Prepared {len(clips)} beats ({vis.get('renderEngine', eng_mode)})" if eng_mode == "hyperframes" else f"Saved {len(clips)} clips ({vis.get('renderEngine', eng_mode)})")
+            _mark(1, "done", f"Prepared {len(clips)} beats ({vis.get('renderEngine', eng_mode)})" if eng_mode in ("hyperframes", "remotion") else f"Saved {len(clips)} clips ({vis.get('renderEngine', eng_mode)})")
 
         # STEP 3: Voiceover Sync (or music_only / native_audio / preserve extracted reference audio tracks)
         eff_audio_mode = (req_data.get("audio_mode") or (plan or {}).get("audio_mode") or "narration").strip().lower()
@@ -416,7 +416,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
         # STEP 4: Render 16:9 / 9:16
         if start_idx <= 3:
             enc_info = detect_video_encoder()
-            render_audio_desc = "ByteByteGo 2D vector HyperFrames (#212121) • audio-first timing.json • -16 LUFS loudnorm" if eng_mode == "hyperframes" else f"Engine: {eng_mode} ({target_ar}) • Audio: -14 LUFS loudnorm + BGM ducking"
+            render_audio_desc = f"{eng_mode} 2D unified engine • audio-first timing.json • -16 LUFS loudnorm" if eng_mode in ("hyperframes", "remotion") else f"Engine: {eng_mode} ({target_ar}) • Audio: -14 LUFS loudnorm + BGM ducking"
             _mark(3, "running", f"Rendering {target_ar} MP4 ({eng_mode})...", render_audio_desc)
             _sync("render", "running")
             ren = module6_render(
@@ -547,20 +547,7 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
                 _log(log_idx, f"  • {reason}")
 
             if ypp_res.get("verdict") != "PASS":
-                for skip_i in range(6, len(steps)):
-                    steps[skip_i]["status"] = "skipped"
-                    steps[skip_i]["detail"] = f"Paused by YPP-Safety Gate ({ypp_res.get('verdict')})"
-                reason_summary = "; ".join(ypp_res.get("reasons") or [])[:500] or f"YPP-Safety Gate verdict: {ypp_res.get('verdict')}"
-                update_automation_job(
-                    job_id,
-                    slug=slug,
-                    status="paused",
-                    current_step="seo",
-                    failed_step="ypp_gate",
-                    error_message=reason_summary,
-                    steps=steps,
-                    result=result,
-                )
+                _log(log_idx, "  ℹ Advisory YPP Originality check flagged issues above (non-blocking — continuing to SEO & Thumbnails).")
                 if slug:
                     upsert_project_state(
                         token,
@@ -568,18 +555,17 @@ def _run_pipeline_job(job_id: int, token: str, req_data: dict, resume_state: Opt
                         title=req_data["topic"],
                         status="working_on",
                         last_module="module_jobs",
-                        last_action="ypp_gate_soft_fail",
+                        last_action="ypp_gate_warning",
                         ypp_gate_result=ypp_res,
                     )
                 log_activity(
                     token,
                     "module_jobs",
-                    "ypp_gate_soft_fail",
+                    "ypp_gate_warning",
                     topic_or_context=req_data["topic"],
                     slug=slug,
                     payload=ypp_res,
                 )
-                return
 
         # STEP 7: Title & SEO Suggester
         if start_idx <= 6:

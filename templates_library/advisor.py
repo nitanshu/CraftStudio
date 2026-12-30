@@ -41,6 +41,13 @@ _DOCU_HISTORY_RE = re.compile(
     r"nation|government|economy|inflation|aviation|airline|flight)\b",
     re.IGNORECASE,
 )
+_DATA_CAREER_RE = re.compile(
+    r"\b(salary|salaries|pay|compensation|ctc|lpa|percentile|median|range bar|bar chart|donut|"
+    r"survey|benchmark|yoy|surge|exploded|job market|jobs|hiring|career|fde|forward deployed|"
+    r"roi|adoption|market share|valuation|revenue|funding|income|stats|statistics|growth rate|"
+    r"indias?\s+median|glassdoor|levels\.fyi|indeed)\b|[₹$]\s*\d+|\d+(?:,\d{3})*\s*%",
+    re.IGNORECASE,
+)
 _PRODUCT_CODE_RE = re.compile(
     r"\b(saas|startup|launch|product|app|iphone|macbook|dashboard|cli|terminal|github|open source|"
     r"code|algorithm|o\(n\)|react|typescript|python|tutorial|pricing|revenue|vs|comparison)\b",
@@ -101,13 +108,14 @@ def recommend_templates_for_prompt(
     is_kids = bool(_KIDS_MATH_RE.search(text))
     is_science = bool(_SCIENCE_RE.search(text))
     is_docu = bool(_DOCU_HISTORY_RE.search(text))
+    is_data_career = bool(_DATA_CAREER_RE.search(text))
     is_product = bool(_PRODUCT_CODE_RE.search(text))
 
     recs: list[dict[str, Any]] = []
     detected_category = "General Explainer"
     guidance = "Pick the engine matched to your visual format below — technical & educational videos use $0 code engines; human action/characters use cloud AI video."
 
-    if is_char_drama and not is_tech:
+    if is_char_drama and not is_tech and not is_data_career:
         detected_category = "Character Dialogue, Drama & Physical Action"
         guidance = (
             "Your prompt describes human characters talking or acting. Diagram engines (HyperFrames / Explainroo) "
@@ -152,6 +160,38 @@ def recommend_templates_for_prompt(
                 by_id["explainroo_paper_math"], 90, "$0 Sketch Alternative",
                 "Hand-drawn Rough.js drawings on warm cream paper paired with MathJax equations & friendly Kokoro voices.",
                 "Step-by-step arithmetic & visual proofs",
+            ))
+
+    elif is_data_career:
+        detected_category = "Data Story, Salary Breakdown, Benchmarks & Surveys"
+        guidance = (
+            "Data-heavy topics with percentages, salary ranges, hiring surges, and comparisons look dramatically better "
+            "in Remotion Data Studio — it renders animated vertical bar charts, donut progress grids, shared-axis horizontal "
+            "range bars, live counters, and decision tables at $0 cost instead of plain HyperFrames boxes."
+        )
+        if "remotion_data_story_studio" in by_id:
+            recs.append(_rec_from_template(
+                by_id["remotion_data_story_studio"],
+                98,
+                "Best Match • Interactive Data Charts (Remotion)",
+                "Renders animated bar charts, donut progress grids, shared-axis horizontal range bars, counters & comparison tables synced frame-by-frame to your voiceover.",
+                "Salaries, job market surges, surveys, benchmarks & data stories",
+            ))
+        if "revideo_motion_cards" in by_id:
+            recs.append(_rec_from_template(
+                by_id["revideo_motion_cards"],
+                87,
+                "Kinetic Alternative • Revideo TS",
+                "Programmatic Scene2D cards with clean typographic motion for quick highlights.",
+                "Fast metric cards & compact comparisons",
+            ))
+        if "obsidian_technical_blueprint" in by_id:
+            recs.append(_rec_from_template(
+                by_id["obsidian_technical_blueprint"],
+                80,
+                "Structured Diagram Alternative • HyperFrames",
+                "Dark Obsidian diagram layout if you primarily need architecture node flows.",
+                "Workflow & system architecture sections",
             ))
 
     elif is_tech:
@@ -216,27 +256,39 @@ def recommend_templates_for_prompt(
 
     elif is_product:
         detected_category = "Product Launches, Code & Comparisons"
-        guidance = "Showcase UI cards, code blocks, or side-by-side comparisons with crisp kinetic type in Revideo or HyperFrames."
+        guidance = "Showcase data charts, benchmarks, or side-by-side comparisons with React motion graphics in Remotion, Revideo, or HyperFrames."
+        if "remotion_data_story_studio" in by_id:
+            recs.append(_rec_from_template(
+                by_id["remotion_data_story_studio"], 96, "Best Match • Remotion Charts & Comparisons",
+                "Animated counters, bar charts, comparison tables, and clean developer UI built with Remotion React/TypeScript.",
+                "Product benchmarks, pricing/revenue breakdowns & comparisons",
+            ))
         if "revideo_split_showdown" in by_id:
             recs.append(_rec_from_template(
-                by_id["revideo_split_showdown"], 95, "Best Match • Revideo TS Split Comparison",
+                by_id["revideo_split_showdown"], 91, "Revideo TS Split Comparison",
                 "Programmatic TypeScript Scene2D split cards built for tool-vs-tool comparisons.",
                 "Before/after comparisons & code release breakdowns",
             ))
         if "obsidian_technical_blueprint" in by_id:
             recs.append(_rec_from_template(
-                by_id["obsidian_technical_blueprint"], 90, "HyperFrames Slide Breakdown",
+                by_id["obsidian_technical_blueprint"], 88, "HyperFrames Slide Breakdown",
                 "Clean structured walkthrough for engineering & developer tools.",
                 "Architecture & developer explainers",
             ))
 
     else:
         detected_category = "All-Purpose Explainer & Visual Story"
-        guidance = "Compare top 3 distinct looks below — HyperFrames Obsidian, 2.5D Isometric, or Fast Whiteboard Sketch."
+        guidance = "Compare top distinct looks below — Remotion Data Studio, HyperFrames Obsidian, or Fast Whiteboard Sketch."
+        if "remotion_data_story_studio" in by_id:
+            recs.append(_rec_from_template(
+                by_id["remotion_data_story_studio"], 95, "Flagship • Remotion Charts & Motion Graphics",
+                "Interactive bar charts, donut grids, range bars, counters & structured visual cards at $0 cost.",
+                "Modern data explainers, benchmarks & rich motion graphics",
+            ))
         if "obsidian_technical_blueprint" in by_id:
             recs.append(_rec_from_template(
-                by_id["obsidian_technical_blueprint"], 94, "Flagship • HyperFrames Obsidian",
-                "Verified Obsidian Glass layout with clean cards and audio tail.",
+                by_id["obsidian_technical_blueprint"], 91, "HyperFrames Obsidian Diagrams",
+                "Verified Obsidian Glass layout with clean architecture cards and audio tail.",
                 "Deep dives & structured concept explainers",
             ))
         if "isometric_3d_failover_pro" in by_id:
@@ -256,6 +308,6 @@ def recommend_templates_for_prompt(
         "prompt": prompt,
         "detected_category": detected_category,
         "guidance": guidance,
-        "needs_ai_characters": is_char_drama and not is_tech,
+        "needs_ai_characters": is_char_drama and not is_tech and not is_data_career,
         "recommendations": recs[:4],
     }

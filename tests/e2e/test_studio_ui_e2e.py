@@ -12,7 +12,7 @@ def test_dashboard_navigation_and_live_panels(browser_page):
 
     nav_labels = page.evaluate(
         "() => Array.from(document.querySelectorAll('#sidebarNav button'))"
-        ".map(b => b.innerText.replace(/\\s+/g, ' ').trim()).filter(Boolean)"
+        ".map(b => b.innerText.replace(/\\s+/g, ' ').replace(/\\s+\\d+$/, '').trim()).filter(Boolean)"
     )
     assert nav_labels == ["Home", "Create Video", "Templates", "Pipeline", "Tools", "Library", "My Activities", "Settings"], nav_labels
     assert page.locator("#dashTemplatesGrid > *").count() == 4
@@ -477,4 +477,56 @@ def test_research_trends_videos_and_gaps_actions(browser_page):
 
     assert page._craft_errors == []
     assert page._craft_failed_requests == []
+
+
+@pytest.mark.e2e
+def test_fixer_agent_shows_top_global_progress_bar(browser_page):
+    """Verify running Fixer Agent surfaces progress in the top #globalTaskBanner as well as #fixerExecutionBox."""
+    import json
+    import time
+
+    page = browser_page
+    page.route(
+        "**/api/module7/history",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps({
+                "items": [{
+                    "slug": "fixer_prog_demo",
+                    "topic": "Fixer Progress Demo",
+                    "issues": [{"type": "content", "severity": "medium", "detail": "Sample QA issue"}],
+                    "planned_fixes": ["Normalize audio loudness", "Bridge blank transition gaps"],
+                }]
+            }),
+        ),
+    )
+
+    def delayed_fixer_step(route):
+        time.sleep(0.35)
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps({"ok": True, "video_url": "/projects/fixer_prog_demo/fixed.mp4"}),
+        )
+
+    page.route("**/api/module7/fixer_step", delayed_fixer_step)
+
+    page.goto(f"{page._craft_base_url}/?view=7", wait_until="networkidle")
+    page.wait_for_selector("#qaRecentHistoryCard", timeout=5000)
+    page.click("#qaRecentHistoryCard button")
+    page.click("#btnRunFixer")
+    page.wait_for_selector("#appModal", timeout=3000)
+    page.click('#appModal button:has-text("Apply Fixes")')
+
+    page.wait_for_selector("#globalTaskBanner", timeout=4000)
+    banner_msg = page.inner_text("#globalTaskMsg")
+    assert "Step" in banner_msg or "Fixer" in banner_msg, banner_msg
+    assert page.locator("#globalTaskProgressBar").is_visible()
+    page.wait_for_selector("#fixerExecutionBox", timeout=5000)
+    page.wait_for_selector("#globalTaskBanner", state="detached", timeout=10000)
+
+    assert page._craft_errors == []
+    assert page._craft_failed_requests == []
+
 

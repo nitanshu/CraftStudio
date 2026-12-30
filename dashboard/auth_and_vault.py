@@ -859,12 +859,20 @@ def get_dashboard(x_user_token: Optional[str] = Header(default="default")):
 
     job_acts = get_activities(tok, limit=30, module="module_jobs")
     ypp_alerts = []
+    seen_ypp_slugs: set[str] = set()
     for ja in job_acts:
-        if ja.get("action") == "ypp_gate_soft_fail":
+        if ja.get("action") in ("ypp_gate_warning", "ypp_gate_soft_fail"):
+            al_slug = str(ja.get("slug") or "").strip()
+            dedup_key = al_slug or str(ja.get("id") or "")
+            if dedup_key in seen_ypp_slugs:
+                continue
+            seen_ypp_slugs.add(dedup_key)
             pl = ja.get("payload") or {}
+            topic_str = ja.get("topic_or_context") or al_slug
             ypp_alerts.append({
-                "slug": ja.get("slug") or "",
-                "topic": ja.get("topic_or_context") or "",
+                "slug": al_slug,
+                "title": topic_str,
+                "topic": topic_str,
                 "verdict": pl.get("verdict") or "NEEDS_REVIEW",
                 "readiness_score": pl.get("readiness_score", 0),
                 "reasons": pl.get("reasons") or [],

@@ -11,7 +11,7 @@ from tests.helpers import client, make_test_mp3, make_test_mp4, unique_slug
 
 class TestParallelRenderEnginesAndModule6(unittest.TestCase):
     def test_parallel_render_engines_contract(self):
-        self.assertEqual(set(CANONICAL_RENDER_ENGINES), {"hyperframes", "revideo"})
+        self.assertEqual(set(CANONICAL_RENDER_ENGINES), {"hyperframes", "revideo", "remotion"})
         self.assertEqual(normalize_render_engine(None), "hyperframes")
         self.assertEqual(normalize_render_engine("three_webgl"), "hyperframes")
         self.assertEqual(normalize_render_engine("threejs_3d"), "hyperframes")

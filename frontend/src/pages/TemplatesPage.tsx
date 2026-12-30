@@ -5,6 +5,7 @@ import type { TemplateItem } from "../types/studio";
 import { detectTemplateEngine, extractTemplateTopic, extractYouTubeId } from "../utils/format";
 
 const ENGINE_LABELS: Record<string, string> = {
+  remotion: "Remotion Data Studio",
   hyperframes: "HyperFrames",
   explainroo: "Instant Video",
   inhouse_animated: "2.5D Isometric",
@@ -263,6 +264,7 @@ export const TemplatesPage: React.FC = () => {
           <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 mr-1">By Engine:</span>
           {[
             { id: "all", label: "All Engines" },
+            { id: "remotion", label: "Remotion Data Charts" },
             { id: "hyperframes", label: "HyperFrames 2D" },
             { id: "explainroo", label: "Explainroo Sketch" },
             { id: "revideo", label: "Revideo TS" },

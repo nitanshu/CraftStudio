@@ -278,6 +278,118 @@ class TestModule3ScriptAndPrompts(unittest.TestCase):
             shutil.rmtree(os.path.join(PROJECTS_DIR, "write_through_vs_write_back"), ignore_errors=True)
             shutil.rmtree(os.path.join(PROJECTS_DIR, "custom_llm_cache_video"), ignore_errors=True)
 
+    def test_topic_routing_no_outage_leaks_and_pre_save_validation_regeneration(self):
+        from scripts_and_prompts.script_generator import classify_topic_category, validate_generated_script
+
+        fde_topic = "Why FDE Jobs Exploded 1,807% in India (And What They Actually Pay)"
+        self.assertEqual(classify_topic_category(fde_topic, "Forward Deployed Engineer"), "career_industry")
+        self.assertEqual(classify_topic_category("Kafka Consumer Rebalancing", "Streaming"), "system_design")
+        self.assertEqual(classify_topic_category("FastAPI vs Django REST", "Backend"), "comparison")
+        self.assertEqual(classify_topic_category("Playwright Selector Architecture", "Testing"), "tool_explainer")
+
+        tok = unique_slug("fde_clean_gate")
+        h = {"X-User-Token": tok}
+        slug = "why_fde_jobs_exploded_1_807_in_india_and_what_they_actually_pay"
+        pdir = os.path.join(PROJECTS_DIR, slug)
+
+        # 1. Creator Angle suggestions for career_industry must NEVER leak outage/queue terms
+        with patch("scripts_and_prompts.script_generator.call_llm", return_value=None):
+            r_ca = client.post("/api/module3/suggest-creator-angle", headers=h, json={"topic": fde_topic, "context": "Career Market"})
+        self.assertEqual(r_ca.status_code, 200)
+        ca_blob = r_ca.text.lower()
+        for bad_term in ("staging checks", "queues overflowed", "replay safety", "observability alerting"):
+            self.assertNotIn(bad_term, ca_blob)
+
+        # 2. Pre-save validator catches off-topic leaks, multi-CTA, numbering gaps, and missing currency, then regenerates cleanly
+        poisoned_draft = {
+            "header_title": "FDE JOBS INDIA",
+            "scenes": [
+                {"id": 1, "scene_title": "HOOK", "narration": "A misconfiguration bypassed staging checks until queues overflowed. Subscribe to Distributed Craft!"},
+                {"id": 3, "scene_title": "SURGE", "narration": "Forward deployed hiring jumped without any numbers mentioned at all."},
+                {"id": 4, "scene_title": "CLOSE", "narration": "That wraps up the breakdown. Subscribe to Distributed Craft for more!"},
+            ],
+        }
+        crit, _ = validate_generated_script(poisoned_draft, fde_topic, "Career Market", 5, "career_industry")
+        self.assertTrue(any("Subscribe/CTA" in c for c in crit))
+        self.assertTrue(any("staging checks" in c.lower() or "queues overflowed" in c.lower() for c in crit))
+        self.assertTrue(any("currency" in c.lower() for c in crit))
+        self.assertTrue(any("numbering" in c.lower() for c in crit))
+
+        chapter_topics = [
+            "FDE job postings in India jumped 1,807 percent year-on-year in June 2026 on Indeed India, while Glassdoor averages ₹12 LPA vs ₹73.6 LPA at the 90th percentile on Levels.fyi.",
+            "Originating inside Palantir in 2011, the Forward Deployed Engineer role spread rapidly to OpenAI, Anthropic, and Google Cloud teams deploying complex enterprise AI.",
+            "Traditional software engineers build core product modules inside sprint backlogs while customer integration complexity gets pushed onto downstream support queues.",
+            "By contrast, an FDE embeds directly with client engineering, security, and operations teams until integrations run reliably in live customer production.",
+            "Indeed India tracked nearly 19x growth year-on-year in June 2026, remaining roughly 16x higher in July and over 6x higher through August across major corridors.",
+            "Hub demand concentrates heavily across Bengaluru, Hyderabad, Mumbai, Chennai, and Delhi-NCR where global capability centers and funded AI labs cluster.",
+            "A widely cited MIT NANDA report found 95 percent of enterprise generative AI pilots failed to produce measurable financial return due to broken last-mile integration.",
+            "The 2026 Scaler and CMR survey showed 60 percent of Indian enterprises expect to hire FDE talent within 12 months while 88 percent project rising demand by 2030.",
+            "Only around 1 percent of Indian software engineers currently hold FDE titles, explaining why qualified builders command steep scarcity premiums today.",
+            "Glassdoor India reports roughly ₹9 to ₹16 LPA with an average near ₹12 LPA base across 28 submissions as of January 2026, skewing toward junior delivery roles.",
+            "Levels.fyi India total compensation data tells a starkly different story: ₹16.1 LPA at the 25th percentile and ₹25.3 LPA at the median across verified offers.",
+            "At the upper quartile on Levels.fyi India total compensation reaches ₹46.5 LPA at the 75th percentile and ₹73.6 LPA at the 90th percentile including equity.",
+            "Notice Levels.fyi lists an overall December 2026 India median near $33,607 USD because global AI product labs pay very differently from legacy consulting shops.",
+            "Across funded AI startups and global capability centers, early-career engineers with zero to two years of experience typically earn ₹18 to ₹28 LPA, though true freshers are rare.",
+            "Mid-level engineers with three to six years experience occupy the most active hiring band between ₹28 and ₹55 LPA when owning production integration end to end.",
+            "Senior and lead FDEs with seven or more years command ₹55 to ₹90+ LPA at frontier AI companies shaping enterprise architecture directly with executives.",
+            "First technical pillar: rock-solid system design across brittle legacy ERPs, dirty customer schemas, rate-limited APIs, and strict security perimeters.",
+            "Second pillar: hands-on production cloud, VPC networking, IAM permissions, and practical LLM guardrails rather than isolated Jupyter notebook demos.",
+            "Third pillar: direct customer communication, translating ambiguous business metrics into clear engineering milestones inside client architecture reviews.",
+            "Separate real engineering leverage from pre-sales title inflation, and subscribe to Distributed Craft for more grounded technical deep dives.",
+        ]
+        clean_20_scenes = [
+            {
+                "id": i,
+                "scene_title": f"FDE MARKET INSIGHT {i}",
+                "beat_role": "hook" if i == 1 else ("close" if i == 20 else "body"),
+                "duration_sec": 15,
+                "key_points": ["1,807% YoY Surge", "₹12–73.6 LPA"] if i == 1 else [f"Point {i}"],
+                "narration": chapter_topics[i - 1],
+                "visual_prompt": f"Clean typographic card comparing market data for FDE scene {i}.",
+            }
+            for i in range(1, 21)
+        ]
+        good_draft = {"header_title": "FDE JOBS INDIA 1807%", "scenes": clean_20_scenes}
+        calls = [0]
+
+        def reject_bad_then_accept_good(prompt_txt: str, *args, **kwargs):
+            calls[0] += 1
+            if calls[0] == 1:
+                self.assertIn("year-on-year in June 2026", prompt_txt)
+                self.assertIn("CAREER & INDUSTRY ANALYSIS", prompt_txt)
+                return json.dumps(poisoned_draft)
+            self.assertIn("VALIDATION REJECTION REASONS", prompt_txt)
+            return json.dumps(good_draft)
+
+        try:
+            with patch("scripts_and_prompts.script_generator.call_llm", side_effect=reject_bad_then_accept_good):
+                r_ok = client.post(
+                    "/api/module3/script",
+                    headers=h,
+                    json={
+                        "context": "India Tech Hiring",
+                        "topic": fde_topic,
+                        "target_minutes": 5,
+                        "creator_angle": {
+                            "my_take": "Glassdoor base averages hide global lab pay bands.",
+                            "real_failure_mode": "A misconfiguration bypassed staging checks until queues overflowed.",
+                            "when_not_to_use": "Skip this role unless observability alerting and replay safety exist.",
+                        },
+                    },
+                )
+            self.assertEqual(r_ok.status_code, 200, r_ok.text)
+            self.assertEqual(calls[0], 2, "Should trigger 1 clean replacement regeneration pass")
+            out = r_ok.json()
+            full_text = " ".join(s["narration"] for s in out["scenes"]) + " " + " ".join(s["visual_prompt"] for s in out["scenes"])
+            for bad_term in ("staging checks", "queues overflowed", "replay safety", "observability alerting"):
+                self.assertNotIn(bad_term, full_text.lower())
+            cta_count = sum(1 for s in out["scenes"] if "subscribe" in s["narration"].lower())
+            self.assertEqual(cta_count, 1)
+            self.assertEqual(out["scenes"][-1]["beat_role"], "close")
+            self.assertIn("₹12 LPA", full_text)
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

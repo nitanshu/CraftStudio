@@ -385,6 +385,7 @@ export const ScriptPromptsPanel: React.FC = () => {
             onChange={(e) => setSelectedEngine(e.target.value)}
             className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#09090b] border border-slate-300 dark:border-white/10 text-xs text-slate-900 dark:text-zinc-100"
           >
+            <option value="remotion">Remotion — Interactive Data Charts, Range Bars &amp; Donuts ($0 Free)</option>
             <option value="hyperframes">HyperFrames — 2D Diagrams &amp; Paper Sketch ($0 Free)</option>
             <option value="explainroo">Explainroo — Kokoro 82M + Rough.js Sketch Studio ($0 Free)</option>
             <option value="revideo">Revideo — TypeScript Scene2D ($0 Free)</option>
