@@ -6,6 +6,8 @@ import re
 import shutil
 import subprocess
 import time
+import urllib.parse
+import urllib.request
 from typing import Optional
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
@@ -163,6 +165,149 @@ class MasterVoiceReq(BaseModel):
     fill_missing_with_tts: bool = False
     voice: str = "en-US-AndrewNeural"
     lexicon_text: Optional[str] = None
+
+
+class TranslateTeleprompterReq(BaseModel):
+    slug: str
+    target_language: str = "hi"  # hi | hinglish | en
+    force: bool = False
+
+
+def _gtx_translate(text: str, tl: str = "hi") -> Optional[str]:
+    clean = str(text or "").strip()
+    if not clean:
+        return ""
+    try:
+        q = urllib.parse.quote(clean)
+        url = f"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={tl}&dt=t&q={q}"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        out = "".join(seg[0] for seg in (data[0] or []) if seg and seg[0]).strip()
+        return out or None
+    except Exception:
+        return None
+
+
+@router.post("/api/module5/translate-teleprompter")
+def translate_teleprompter(
+    req: TranslateTeleprompterReq,
+    x_user_token: Optional[str] = Header(default="default"),
+):
+    """Translate scene narrations into Hindi/Hinglish/English for the teleprompter without mutating original script."""
+    clean_slug = _safe_slug(req.slug)
+    pdir = os.path.join(PROJECTS_DIR, clean_slug)
+    plan_path = os.path.join(pdir, "plan.json")
+    if not os.path.exists(plan_path):
+        raise HTTPException(404, f"Project '{clean_slug}' plan.json not found.")
+
+    with open(plan_path, encoding="utf-8") as f:
+        plan = json.load(f)
+    scenes = plan.get("scenes") or []
+    if not scenes:
+        raise HTTPException(400, "Project has no scenes to translate.")
+
+    raw_lang = str(req.target_language or "hi").strip().lower()
+    if raw_lang in ("hinglish", "mixed", "hi-en", "hi_en"):
+        target_lang = "hinglish"
+    elif raw_lang.startswith("hi"):
+        target_lang = "hi"
+    else:
+        target_lang = "en"
+
+    cache_map = plan.get("teleprompter_translations") if isinstance(plan.get("teleprompter_translations"), dict) else {}
+    cached_lines = cache_map.get(target_lang)
+    if (
+        not req.force
+        and isinstance(cached_lines, list)
+        and len(cached_lines) == len(scenes)
+        and all(isinstance(x, str) and x.strip() for x in cached_lines)
+    ):
+        return {
+            "ok": True,
+            "slug": clean_slug,
+            "target_language": target_lang,
+            "lines": cached_lines,
+            "cached": True,
+            "provider": "cache",
+        }
+
+    originals = [str(sc.get("narration") or "").strip() for sc in scenes]
+    translated_lines: Optional[list[str]] = None
+    provider = ""
+
+    # 1. Primary: conversational translation via configured LLM (Ollama -> Gemini)
+    try:
+        from core.llm import call_llm
+
+        if target_lang == "hi":
+            style_desc = (
+                "natural, easy-to-speak conversational Hindi in Devanagari script (हिंदी), "
+                "like a friendly Indian YouTube educator. Keep technical acronyms/numbers/units (API, Kafka, Redis, AI, ₹, LPA, %, USD) readable."
+            )
+        elif target_lang == "hinglish":
+            style_desc = (
+                "natural, easy-to-speak conversational Indian Hinglish (Romanized Hindi blended cleanly with English tech terms), "
+                "like a friendly Indian YouTube educator."
+            )
+        else:
+            style_desc = "clear, natural conversational English suitable for speaking on YouTube."
+
+        prompt = (
+            f"Translate each narration line below into {style_desc}\n"
+            f"Preserve the exact count ({len(originals)} lines), order, facts, and numbers.\n"
+            f"Return STRICT JSON: {{\"lines\": [\"line 1\", \"line 2\", ...]}}\n\n"
+            f"Input lines:\n{json.dumps(originals, ensure_ascii=False)}"
+        )
+        raw = call_llm(prompt, json_mode=True, token=x_user_token)
+        if raw:
+            parsed = json.loads(raw)
+            cand = parsed.get("lines") if isinstance(parsed, dict) else (parsed if isinstance(parsed, list) else None)
+            if isinstance(cand, list) and len(cand) == len(originals):
+                cleaned = [str(x or "").strip() or originals[i] for i, x in enumerate(cand)]
+                if any(cleaned):
+                    translated_lines = cleaned
+                    provider = "llm"
+    except Exception:
+        translated_lines = None
+
+    # 2. Automatic fallback: free Google Translate endpoint (Hindi / English)
+    if not translated_lines and target_lang in ("hi", "en"):
+        gtx_out: list[str] = []
+        ok_count = 0
+        for line in originals:
+            if not line:
+                gtx_out.append("")
+                continue
+            tr = _gtx_translate(line, tl=target_lang)
+            if tr:
+                gtx_out.append(tr)
+                ok_count += 1
+            else:
+                gtx_out.append(line)
+        if ok_count > 0:
+            translated_lines = gtx_out
+            provider = "google_translate"
+
+    if not translated_lines:
+        raise HTTPException(
+            502,
+            "Could not translate teleprompter lines. Check Ollama/Gemini settings or internet connection.",
+        )
+
+    cache_map[target_lang] = translated_lines
+    plan["teleprompter_translations"] = cache_map
+    with open(plan_path, "w", encoding="utf-8") as f:
+        json.dump(plan, f, indent=2, ensure_ascii=False)
+
+    return {
+        "ok": True,
+        "slug": clean_slug,
+        "target_language": target_lang,
+        "lines": translated_lines,
+        "cached": False,
+        "provider": provider,
+    }
 
 LEXICON_FILE = os.path.join(DATA_DIR, "lexicon.json")
 DEFAULT_LEXICON_TEXT = (

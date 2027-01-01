@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Box, CheckCircle2, Circle, AlertCircle, RotateCcw } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Box, CheckCircle2, Circle, AlertCircle, RotateCcw, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { apiPost, getToken } from "../../api/client";
 import { useStudio } from "../../context/StudioContext";
 
@@ -31,8 +31,13 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
   } = useStudio();
 
   const [handoffBusy, setHandoffBusy] = useState(false);
+  const [spineHidden, setSpineHidden] = useState(false);
 
-  const inFlow = studioNavOrigin !== "tools" && ["1", "3", "5", "6", "7", "8"].includes(currentView);
+  useEffect(() => {
+    setSpineHidden(currentView === "dub");
+  }, [currentView]);
+
+  const inFlow = studioNavOrigin !== "tools" && ["1", "3", "5", "6", "dub", "7", "8"].includes(currentView);
   const scCount = plan?.scenes?.length || 0;
   const voCount = voiceSegments.length;
   const clipCount = clipItems.length;
@@ -112,6 +117,14 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
       done: Boolean(scenesGenerated || clipCount),
     },
     {
+      id: "dub",
+      num: "β",
+      label: "Live Video Dubbing (Beta)",
+      sub: "Optional · Record voice while video plays (skip if AI)",
+      done: Boolean((plan as any)?.dub_session?.dubbed_video_url),
+      beta: true,
+    },
+    {
       id: "7",
       num: "05",
       label: "Critic Audit & Prompt Fixer",
@@ -132,7 +145,9 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
   return (
     <div
       id="studioShellFrame"
-      className="w-full max-w-[1440px] mx-auto rounded-2xl border border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#0a0c11] overflow-hidden shadow-sm dark:shadow-2xl grid grid-cols-1 lg:grid-cols-12 gap-0"
+      className={`w-full ${
+        spineHidden ? "max-w-[1680px]" : "max-w-[1440px]"
+      } mx-auto rounded-2xl border border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#0a0c11] overflow-hidden shadow-sm dark:shadow-2xl grid grid-cols-1 lg:grid-cols-12 gap-0`}
     >
       {/* Top Bar */}
       <div
@@ -182,8 +197,34 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {plan && (
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {spineHidden && currentView === "dub" && (
+            <button
+              type="button"
+              onClick={() => showView("6", "create")}
+              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/10 dark:text-zinc-200 font-semibold text-xs transition"
+            >
+              ← Back to Render
+            </button>
+          )}
+          <button
+            id="btnToggleStudioSpine"
+            type="button"
+            onClick={() => setSpineHidden((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 dark:bg-white/5 dark:hover:bg-white/10 dark:border-white/10 dark:text-zinc-200 font-semibold text-xs transition"
+            title={spineHidden ? "Show Studio Pro process steps" : "Hide process steps for a bigger workspace"}
+          >
+            {spineHidden ? (
+              <>
+                <PanelLeftOpen className="w-3.5 h-3.5" /> Show Process Steps
+              </>
+            ) : (
+              <>
+                <PanelLeftClose className="w-3.5 h-3.5" /> Hide Steps
+              </>
+            )}
+          </button>
+          {plan && !spineHidden && (
             <span className="text-xs mono text-slate-500 dark:text-zinc-400">
               {scCount} scenes · {selectedEngine} · {selectedAspect}
             </span>
@@ -201,11 +242,12 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
         </div>
       </div>
 
-      {/* Left Vertical Spine */}
-      <aside
-        id="studioInteractiveSpine"
-        className="lg:col-span-4 p-4 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50/50 dark:border-white/[0.08] dark:bg-[#090b10]"
-      >
+      {/* Left Vertical Spine (collapsible / auto-hidden during Live Video Dubbing) */}
+      {!spineHidden && (
+        <aside
+          id="studioInteractiveSpine"
+          className="lg:col-span-4 p-4 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50/50 dark:border-white/[0.08] dark:bg-[#090b10]"
+        >
         {spineItems.map((st, idx) => {
           const isAct = st.id === currentView;
           const stepErr = studioStepErrors[st.id];
@@ -248,19 +290,21 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
                       {st.label}
                     </span>
                   </div>
-                  <span
-                    className={`px-2 py-0.5 rounded text-xs font-semibold shrink-0 ${
-                      stepErr
-                        ? "bg-rose-100 text-rose-700 border border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/40"
-                        : isAct
-                        ? "bg-blue-600 text-white border border-blue-700 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-400/40"
-                        : st.done
-                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/25"
-                        : "bg-slate-100 text-slate-600 dark:bg-white/[0.04] dark:text-zinc-500"
-                    }`}
-                  >
-                    {stepErr ? "Failed" : isAct ? "Editing" : st.done ? "Ready" : "Pending"}
-                  </span>
+                    <span
+                      className={`px-2 py-0.5 rounded text-xs font-semibold shrink-0 ${
+                        stepErr
+                          ? "bg-rose-100 text-rose-700 border border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/40"
+                          : isAct
+                          ? "bg-blue-600 text-white border border-blue-700 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-400/40"
+                          : st.done
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/25"
+                          : (st as any).beta
+                          ? "bg-violet-50 text-violet-700 border border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-400/35"
+                          : "bg-slate-100 text-slate-600 dark:bg-white/[0.04] dark:text-zinc-500"
+                      }`}
+                    >
+                      {stepErr ? "Failed" : isAct ? "Editing" : st.done ? "Ready" : (st as any).beta ? "BETA" : "Pending"}
+                    </span>
                 </div>
                 <div className={`mt-1 pl-6 text-xs truncate ${stepErr ? "text-rose-600 dark:text-rose-300" : "text-slate-500 dark:text-zinc-400"}`}>
                   {stepErr ? stepErr.message : st.sub}
@@ -285,10 +329,14 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
             </div>
           );
         })}
-      </aside>
+        </aside>
+      )}
 
       {/* Main Stage Column */}
-      <section id="mainSection" className="lg:col-span-8 p-4 bg-white dark:bg-[#08090d] min-w-0 w-full space-y-4">
+      <section
+        id="mainSection"
+        className={`${spineHidden ? "lg:col-span-12" : "lg:col-span-8"} p-4 bg-white dark:bg-[#08090d] min-w-0 w-full space-y-4`}
+      >
         {errObj && (
           <div
             id="studioStepRetryBanner"

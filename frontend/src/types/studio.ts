@@ -14,6 +14,7 @@ export type ViewId =
   | "3"
   | "5"
   | "6"
+  | "dub"
   | "7"
   | "8"
   | "retention"
@@ -107,6 +108,7 @@ export interface ScriptPlan {
   ypp_gate_result?: YppGateResult;
   retention?: RetentionReport;
   voiceover_segments?: VoiceSegment[];
+  teleprompter_translations?: Record<string, string[]>;
 }
 
 export interface VoiceSegment {

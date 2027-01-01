@@ -101,6 +101,10 @@ export const VoiceoverPanel: React.FC = () => {
   const [lexiconText, setLexiconText] = useState("");
   const [lexSaving, setLexSaving] = useState(false);
 
+  const [promptLang, setPromptLang] = useState<"orig" | "hi" | "hinglish">("orig");
+  const [translations, setTranslations] = useState<Record<string, string[]>>({});
+  const [translatingLang, setTranslatingLang] = useState<string | null>(null);
+
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -156,6 +160,43 @@ export const VoiceoverPanel: React.FC = () => {
     else if (raw === "hi" || raw.startsWith("hi")) setVoiceLang("hi");
     else setVoiceLang("en");
   }, [plan?.slug, plan?.language, selectedLanguage]);
+
+  // Load cached teleprompter translations from active plan
+  useEffect(() => {
+    setPromptLang("orig");
+    setTranslations((plan?.teleprompter_translations as Record<string, string[]>) || {});
+  }, [plan?.slug]);
+
+  const switchPromptLang = async (lang: "orig" | "hi" | "hinglish", force = false) => {
+    if (lang === "orig") {
+      setPromptLang("orig");
+      return;
+    }
+    if (!plan?.slug) return;
+    if (!force && translations[lang]?.length) {
+      setPromptLang(lang);
+      return;
+    }
+    setTranslatingLang(lang);
+    try {
+      const res = await apiPost<{ ok: boolean; lines: string[] }>(
+        "/api/module5/translate-teleprompter",
+        { slug: plan.slug, target_language: lang, force }
+      );
+      const nextMap = { ...translations, [lang]: res.lines || [] };
+      setTranslations(nextMap);
+      setPlan({ ...plan, teleprompter_translations: nextMap });
+      setPromptLang(lang);
+      showToast(
+        lang === "hi" ? "Teleprompter translated to Hindi!" : "Teleprompter translated to Hinglish!",
+        "success"
+      );
+    } catch (e: any) {
+      showToast(e?.message || "Translation failed", "error");
+    } finally {
+      setTranslatingLang(null);
+    }
+  };
 
   // Keep activeSceneIdx in range when switching projects
   useEffect(() => {
@@ -770,7 +811,40 @@ export const VoiceoverPanel: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        ["orig", "Original"],
+                        ["hi", "हिंदी"],
+                        ["hinglish", "Hinglish"],
+                      ] as const
+                    ).map(([code, lbl]) => (
+                      <button
+                        key={code}
+                        id={`btnVoicePromptLang_${code}`}
+                        type="button"
+                        disabled={translatingLang !== null}
+                        onClick={() => void switchPromptLang(code)}
+                        className={`px-2 py-1 rounded text-[11px] font-semibold border transition ${
+                          promptLang === code
+                            ? "bg-teal-400 border-teal-300 text-zinc-950"
+                            : "bg-white/[0.06] border-white/10 text-zinc-300 hover:bg-white/10"
+                        }`}
+                      >
+                        {translatingLang === code ? "Translating..." : lbl}
+                      </button>
+                    ))}
+                    {promptLang !== "orig" && (
+                      <button
+                        type="button"
+                        disabled={translatingLang !== null}
+                        onClick={() => void switchPromptLang(promptLang, true)}
+                        className="px-2 py-1 rounded bg-white/[0.06] hover:bg-white/10 border border-white/10 text-zinc-300 text-[11px]"
+                        title="Re-translate teleprompter"
+                      >
+                        ↻
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setFontSizePx((s) => Math.max(16, s - 2))}
@@ -835,7 +909,9 @@ export const VoiceoverPanel: React.FC = () => {
                     style={{ fontSize: `${fontSizePx}px` }}
                     className="rounded-xl bg-black/45 border border-white/[0.07] px-5 py-4 text-white font-medium leading-relaxed select-text"
                   >
-                    {activeScene?.narration || "No narration text for this scene yet."}
+                    {(promptLang !== "orig" && translations[promptLang]?.[activeSceneIdx]) ||
+                      activeScene?.narration ||
+                      "No narration text for this scene yet."}
                   </div>
                 )}
 

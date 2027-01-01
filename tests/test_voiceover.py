@@ -230,6 +230,74 @@ class TestModule5Voiceover(unittest.TestCase):
         self.assertGreaterEqual(len(YT_DLP_CMD), 3)
         self.assertEqual(YT_DLP_CMD[-2:], ["-m", "yt_dlp"])
 
+    def test_translate_teleprompter_llm_cache_gtx_fallback_and_dub_state(self):
+        slug = unique_slug("m5_tr")
+        pdir = os.path.join(PROJECTS_DIR, slug)
+        os.makedirs(pdir, exist_ok=True)
+        h = {"X-User-Token": "test_m5_tr_tok"}
+        scenes = [
+            {"id": 1, "clip": "1.mp4", "scene_title": "INTRO", "narration": "AI is changing software engineering."},
+            {"id": 2, "clip": "2.mp4", "scene_title": "SCALE", "narration": "Focus on system design and APIs."},
+        ]
+        try:
+            with open(os.path.join(pdir, "plan.json"), "w", encoding="utf-8") as f:
+                json.dump({"slug": slug, "topic": "AI Roles", "language": "en", "scenes": scenes}, f)
+
+            # 1. Primary LLM translation -> cached without mutating original English narration
+            mock_resp = json.dumps({"lines": ["एआई सॉफ्टवेयर इंजीनियरिंग को बदल रहा है।", "सिस्टम डिज़ाइन और APIs पर ध्यान दें।"]})
+            with patch("core.llm.call_llm", return_value=mock_resp) as m_llm:
+                r1 = client.post(
+                    "/api/module5/translate-teleprompter",
+                    headers=h,
+                    json={"slug": slug, "target_language": "hi"},
+                )
+            self.assertEqual(r1.status_code, 200, r1.text)
+            b1 = r1.json()
+            self.assertEqual(b1["provider"], "llm")
+            self.assertFalse(b1["cached"])
+            self.assertEqual(len(b1["lines"]), 2)
+            self.assertIn("एआई", b1["lines"][0])
+            m_llm.assert_called_once()
+
+            # Original script inside plan.json must stay untouched
+            with open(os.path.join(pdir, "plan.json"), encoding="utf-8") as f:
+                saved = json.load(f)
+            self.assertEqual(saved["scenes"][0]["narration"], "AI is changing software engineering.")
+
+            # 2. Second call serves directly from cache
+            with patch("core.llm.call_llm") as m_llm2:
+                r2 = client.post(
+                    "/api/module5/translate-teleprompter",
+                    headers=h,
+                    json={"slug": slug, "target_language": "hi"},
+                )
+            self.assertEqual(r2.status_code, 200, r2.text)
+            self.assertTrue(r2.json()["cached"])
+            self.assertEqual(r2.json()["lines"], b1["lines"])
+            m_llm2.assert_not_called()
+
+            # 3. Live Dubbing state exposes cached teleprompter_translations
+            r_dub = client.get(f"/api/dubbing/{slug}/state", headers=h)
+            self.assertEqual(r_dub.status_code, 200, r_dub.text)
+            self.assertEqual(r_dub.json()["teleprompter_translations"]["hi"], b1["lines"])
+
+            # 4. Fallback to Google Translate helper when call_llm returns None
+            with patch("core.llm.call_llm", return_value=None), patch(
+                "voiceover.tts_sync._gtx_translate",
+                side_effect=["एआई सॉफ्टवेयर बदल रहा है।", "सिस्टम डिज़ाइन सीखें।"],
+            ) as m_gtx:
+                r3 = client.post(
+                    "/api/module5/translate-teleprompter",
+                    headers=h,
+                    json={"slug": slug, "target_language": "hi", "force": True},
+                )
+            self.assertEqual(r3.status_code, 200, r3.text)
+            self.assertEqual(r3.json()["provider"], "google_translate")
+            self.assertEqual(m_gtx.call_count, 2)
+            self.assertIn("सिस्टम डिज़ाइन", r3.json()["lines"][1])
+        finally:
+            shutil.rmtree(pdir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

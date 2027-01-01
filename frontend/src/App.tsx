@@ -14,6 +14,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { TemplatesPage } from "./pages/TemplatesPage";
 import { ToolsPage } from "./pages/ToolsPage";
 import { CriticFixerPanel } from "./pages/studio/CriticFixerPanel";
+import { LiveDubbingPanel } from "./pages/studio/LiveDubbingPanel";
 import { PublishPackPanel } from "./pages/studio/PublishPackPanel";
 import { RenderStudioPanel } from "./pages/studio/RenderStudioPanel";
 import { ResearchGapsPanel } from "./pages/studio/ResearchGapsPanel";
@@ -56,6 +57,8 @@ const StudioRouter: React.FC = () => {
         return <VoiceoverPanel />;
       case "6":
         return <RenderStudioPanel />;
+      case "dub":
+        return <LiveDubbingPanel />;
       case "7":
         return <CriticFixerPanel />;
       case "8":
