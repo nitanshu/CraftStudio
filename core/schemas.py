@@ -146,6 +146,7 @@ class RenderReq(BaseModel):
     explainroo_pace: Optional[float] = None
     include_facecam: bool = True
     facecam_shape: str = "circle"  # circle | rounded
+    facecam_position: str = "bottom_left"  # bottom_left | bottom_right
 
 
 class FixerReq(BaseModel):

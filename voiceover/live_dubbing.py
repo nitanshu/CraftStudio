@@ -37,6 +37,7 @@ class MuxDubReq(BaseModel):
     bgm_volume: float = 0.10
     include_facecam: bool = True
     facecam_shape: str = "circle"  # circle | rounded
+    facecam_position: str = "bottom_left"  # bottom_left | bottom_right
 
 
 def _load_plan(slug: str) -> tuple[str, str, dict]:
@@ -640,7 +641,7 @@ def mux_dubbed_video(
             check=True, capture_output=True, text=True, timeout=300,
         )
 
-        # 4. Final mux (with optional per-take bottom-right Facecam PiP overlay)
+        # 4. Final mux (with optional per-take bottom-left/bottom-right Facecam PiP overlay)
         cam_takes = [t for t in placed if t.get("cam_path") and os.path.exists(t["cam_path"])] if req.include_facecam else []
         facecam_applied = False
         if cam_takes:
@@ -649,6 +650,8 @@ def mux_dubbed_video(
             pip_sz = max(96, min(280, int(round(short_edge * (0.205 if bh > bw else 0.23)))))
             mx = max(12, min(36, int(bw * 0.04)))
             my = max(12, min(36, int(bh * 0.04)))
+            cam_pos = str(getattr(req, "facecam_position", "bottom_left") or "bottom_left").strip().lower()
+            ov_xy = f"W-w-{mx}:H-h-{my}" if cam_pos == "bottom_right" else f"{mx}:H-h-{my}"
             pip_tmp_dir = tempfile.mkdtemp(prefix="craft_dub_pip_")
             try:
                 mask_png = os.path.join(pip_tmp_dir, "mask.png")
@@ -672,7 +675,7 @@ def mux_dubbed_video(
                         f"[c_rgb{ci}][c_m{ci}]alphamerge[c_cut{ci}];"
                         f"[3:v]format=rgba,scale={pip_sz}:{pip_sz}[c_r{ci}];"
                         f"[c_cut{ci}][c_r{ci}]overlay=0:0:format=auto[pip{ci}];"
-                        f"[{cur_lbl}][pip{ci}]overlay=W-w-{mx}:H-h-{my}:eof_action=pass:enable='between(t,{st_t:.3f},{en_t:.3f})'[v_ov{ci}]"
+                        f"[{cur_lbl}][pip{ci}]overlay={ov_xy}:eof_action=pass:enable='between(t,{st_t:.3f},{en_t:.3f})'[v_ov{ci}]"
                     )
                     cur_lbl = f"v_ov{ci}"
 

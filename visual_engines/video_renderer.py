@@ -758,7 +758,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
             if os.path.exists(os.path.join(pdir, pf)):
                 engine_renders.append({"engine": eng, "aspectRatio": ar_lbl, "kind": "preview", "url": f"/projects/{req.slug}/{pf}"})
 
-    # Optional Bottom-Right Facecam PiP Overlay (only runs when user recorded/attached a facecam)
+    # Optional Bottom-Left / Bottom-Right Facecam PiP Overlay (only runs when user recorded/attached a facecam)
     facecam_applied = False
     if bool(getattr(req, "include_facecam", True)):
         from core.facecam_pip import build_synced_facecam_from_beats, overlay_facecam_pip
@@ -767,12 +767,19 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         try:
             cam_src = build_synced_facecam_from_beats(pdir, plan, cam_tmp_track)
             if cam_src and os.path.exists(cam_src):
-                emit_step_log(f"Compositing optional bottom-right facecam bubble ({req.facecam_shape})...")
+                cam_pos = str(getattr(req, "facecam_position", "bottom_left") or "bottom_left").strip().lower()
+                emit_step_log(f"Compositing optional {cam_pos.replace('_', '-')} facecam bubble ({req.facecam_shape})...")
                 for target_mp4 in (out_16 if rendered_16 and os.path.exists(out_16) else "", out_9 if rendered_9 and os.path.exists(out_9) else ""):
                     if not target_mp4:
                         continue
                     tmp_pip = target_mp4 + ".pip.tmp.mp4"
-                    overlay_facecam_pip(target_mp4, cam_src, tmp_pip, shape=getattr(req, "facecam_shape", "circle") or "circle")
+                    overlay_facecam_pip(
+                        target_mp4,
+                        cam_src,
+                        tmp_pip,
+                        shape=getattr(req, "facecam_shape", "circle") or "circle",
+                        position=cam_pos,
+                    )
                     os.replace(tmp_pip, target_mp4)
                 facecam_applied = True
         except Exception as cam_exc:

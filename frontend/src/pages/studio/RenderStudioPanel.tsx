@@ -48,6 +48,7 @@ export const RenderStudioPanel: React.FC = () => {
   const [hasFacecam, setHasFacecam] = useState(false);
   const [includeFacecam, setIncludeFacecam] = useState(true);
   const [facecamShape, setFacecamShape] = useState<"circle" | "rounded">("circle");
+  const [facecamPosition, setFacecamPosition] = useState<"bottom_left" | "bottom_right">("bottom_left");
   const [falModel, setFalModel] = useState("veo3/fast");
   const [refImageUrl, setRefImageUrl] = useState("");
   const [exLook, setExLook] = useState("studio");
@@ -247,6 +248,7 @@ export const RenderStudioPanel: React.FC = () => {
             magic_shorts: false,
             include_facecam: hasFacecam && includeFacecam,
             facecam_shape: facecamShape,
+            facecam_position: facecamPosition,
             ...erPayload,
           },
           { taskId, signal }
@@ -302,7 +304,7 @@ export const RenderStudioPanel: React.FC = () => {
       await apiUpload<any>(`/api/module6/facecam?slug=${encodeURIComponent(plan.slug)}`, fd, { taskId, signal });
       setHasFacecam(true);
       setIncludeFacecam(true);
-      showToast("Bottom-right facecam attached! It will overlay on top when you export.", "success");
+      showToast("Bottom-left facecam attached! It will overlay on top when you export.", "success");
     });
     if (facecamInputRef.current) facecamInputRef.current.value = "";
   };
@@ -734,7 +736,7 @@ export const RenderStudioPanel: React.FC = () => {
                 type="button"
                 onClick={() => facecamInputRef.current?.click()}
                 className="px-3 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 dark:bg-sky-500/15 dark:hover:bg-sky-500/25 dark:border-sky-400/40 dark:text-sky-200 font-semibold text-xs"
-                title="Optional: overlay a webcam talking-head bubble in the bottom-right corner"
+                title="Optional: overlay a webcam talking-head bubble in the bottom-left corner"
               >
                 {hasFacecam ? "📹 Replace Facecam" : "📹 Attach Facecam (Optional)"}
               </button>
@@ -743,8 +745,16 @@ export const RenderStudioPanel: React.FC = () => {
               <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-400/30 text-[11px]">
                 <label className="inline-flex items-center gap-1 text-sky-800 dark:text-sky-200 font-semibold cursor-pointer">
                   <input type="checkbox" checked={includeFacecam} onChange={(e) => setIncludeFacecam(e.target.checked)} />
-                  <span>Bottom-Right PiP</span>
+                  <span>Facecam PiP</span>
                 </label>
+                <select
+                  value={facecamPosition}
+                  onChange={(e) => setFacecamPosition(e.target.value === "bottom_right" ? "bottom_right" : "bottom_left")}
+                  className="px-1.5 py-0.5 rounded bg-white dark:bg-[#05070b] border border-sky-200 dark:border-white/15 text-[10.5px]"
+                >
+                  <option value="bottom_left">Bottom-Left</option>
+                  <option value="bottom_right">Bottom-Right</option>
+                </select>
                 <select
                   value={facecamShape}
                   onChange={(e) => setFacecamShape(e.target.value === "rounded" ? "rounded" : "circle")}

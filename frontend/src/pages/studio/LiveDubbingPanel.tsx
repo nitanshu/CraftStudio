@@ -3,6 +3,7 @@ import {
   Film,
   Hand,
   Headphones,
+  Maximize2,
   Mic,
   PanelRightClose,
   PanelRightOpen,
@@ -16,7 +17,18 @@ import {
   VideoOff,
 } from "lucide-react";
 import { apiDelete, apiGet, apiPost, apiUpload } from "../../api/client";
+import {
+  FacecamControlsBar,
+  FacecamEnlargeModal,
+  FacecamStreamVideo,
+} from "../../components/common/FacecamStudioControls";
 import { useStudio } from "../../context/StudioContext";
+import {
+  type FacecamBgMode,
+  type FacecamPosition,
+  type FacecamShape,
+  useFacecamProcessor,
+} from "../../hooks/useFacecamProcessor";
 
 interface DubTimelineItem {
   scene_index: number;
@@ -122,8 +134,29 @@ export const LiveDubbingPanel: React.FC = () => {
   const [useBgm, setUseBgm] = useState(false);
   const [recordFace, setRecordFace] = useState(false);
   const [includeFacecam, setIncludeFacecam] = useState(true);
-  const [facecamShape, setFacecamShape] = useState<"circle" | "rounded">("circle");
+  const [facecamShape, setFacecamShape] = useState<FacecamShape>("circle");
+  const [facecamPosition, setFacecamPosition] = useState<FacecamPosition>("bottom_left");
+  const [facecamPreviewSize, setFacecamPreviewSize] = useState<"large" | "xl">("large");
+  const [bgMode, setBgMode] = useState<FacecamBgMode>("none");
+  const [customBgUrl, setCustomBgUrl] = useState<string | null>(null);
+  const [enlargeOpen, setEnlargeOpen] = useState(false);
   const [showScript, setShowScript] = useState(true);
+
+  const facecam = useFacecamProcessor({ enabled: recordFace, bgMode, customBgUrl });
+
+  const handleCustomBgSelect = useCallback((file: File) => {
+    const url = URL.createObjectURL(file);
+    setCustomBgUrl((prev) => {
+      if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return url;
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (customBgUrl && customBgUrl.startsWith("blob:")) URL.revokeObjectURL(customBgUrl);
+    };
+  }, [customBgUrl]);
   const [fontSizePx, setFontSizePx] = useState(18);
   const [promptLang, setPromptLang] = useState<"orig" | "hi" | "hinglish">("orig");
   const [translations, setTranslations] = useState<Record<string, string[]>>({});
@@ -142,7 +175,6 @@ export const LiveDubbingPanel: React.FC = () => {
 
   // Refs to avoid stale closures inside MediaRecorder / keyboard handlers
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const liveFaceRef = useRef<HTMLVideoElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -244,9 +276,6 @@ export const LiveDubbingPanel: React.FC = () => {
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getTracks().forEach((t) => t.stop());
         mediaStreamRef.current = null;
-      }
-      if (liveFaceRef.current) {
-        liveFaceRef.current.srcObject = null;
       }
       if (audioCtxRef.current) {
         audioCtxRef.current.close().catch(() => {});
@@ -369,43 +398,39 @@ export const LiveDubbingPanel: React.FC = () => {
     const targetSlug = plan.slug;
 
     try {
-      // Reuse warm mic/cam stream across Pause → Resume so resuming is instant with zero word clipping
-      let stream = mediaStreamRef.current;
-      const hasLiveAudio = Boolean(stream && stream.getAudioTracks().some((t) => t.readyState === "live"));
-      const hasLiveVideo = Boolean(stream && stream.getVideoTracks().some((t) => t.readyState === "live"));
-      const needsNew = !hasLiveAudio || (recordFace && !hasLiveVideo) || (!recordFace && hasLiveVideo);
-      if (needsNew || !stream) {
-        if (stream) {
-          stream.getTracks().forEach((t) => t.stop());
+      // Keep warm audio-only mic stream across Pause → Resume so resuming is instant with zero word clipping
+      let micStream = mediaStreamRef.current;
+      const hasLiveAudio = Boolean(micStream && micStream.getAudioTracks().some((t) => t.readyState === "live"));
+      if (!hasLiveAudio || !micStream) {
+        if (micStream) {
+          micStream.getTracks().forEach((t) => t.stop());
         }
-        stream = await navigator.mediaDevices.getUserMedia({
+        micStream = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: true,
             noiseSuppression: true,
             autoGainControl: true,
           },
-          ...(recordFace
-            ? {
-                video: {
-                  width: { ideal: 640 },
-                  height: { ideal: 640 },
-                  facingMode: "user",
-                },
-              }
-            : {}),
         });
-        mediaStreamRef.current = stream;
-      }
-      if (recordFace && liveFaceRef.current) {
-        liveFaceRef.current.srcObject = stream;
-        void liveFaceRef.current.play().catch(() => {});
+        mediaStreamRef.current = micStream;
       }
 
-      startMeterLoop(stream);
+      startMeterLoop(micStream);
 
-      const hasCamTrack = stream.getVideoTracks().length > 0;
+      const camTracks =
+        recordFace && facecam.processedStream
+          ? facecam.processedStream.getVideoTracks().filter((t) => t.readyState === "live")
+          : [];
+      if (recordFace && camTracks.length === 0) {
+        showToast("Camera preview isn't ready yet — recording audio only.", "warning");
+      }
+      const hasCamTrack = camTracks.length > 0;
+      const recorderStream = hasCamTrack
+        ? new MediaStream([...camTracks, ...micStream.getAudioTracks()])
+        : micStream;
+
       const mime = hasCamTrack ? pickVideoMime() : pickAudioMime();
-      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      const recorder = mime ? new MediaRecorder(recorderStream, { mimeType: mime }) : new MediaRecorder(recorderStream);
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (ev) => {
@@ -448,7 +473,7 @@ export const LiveDubbingPanel: React.FC = () => {
       setMicError(msg);
       showToast(msg, "warning");
     }
-  }, [cleanupMedia, dubState?.video_url, plan?.slug, showToast, startMeterLoop, uploadRecordedTake]);
+  }, [cleanupMedia, dubState?.video_url, facecam.processedStream, plan?.slug, recordFace, showToast, startMeterLoop, uploadRecordedTake]);
 
   const startWithCountdown = useCallback(() => {
     blurActiveButton();
@@ -630,6 +655,7 @@ export const LiveDubbingPanel: React.FC = () => {
           bgm_volume: 0.1,
           include_facecam: includeFacecam,
           facecam_shape: facecamShape,
+          facecam_position: facecamPosition,
         }
       );
       setDubState((prev) => (prev ? { ...prev, dubbed_video_url: res.dubbed_video_url } : prev));
@@ -695,10 +721,10 @@ export const LiveDubbingPanel: React.FC = () => {
                 ? "bg-sky-600 border-sky-600 text-white"
                 : "bg-white hover:bg-slate-100 border-slate-300 text-slate-700 dark:bg-white/10 dark:border-white/15 dark:text-zinc-200"
             }`}
-            title="Optional: also record your webcam face in a bottom-right bubble"
+            title="Optional: also record your webcam face in a bottom-left bubble"
           >
             {recordFace ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
-            {recordFace ? "Facecam ON" : "Facecam Off"}
+            {recordFace ? "Facecam ON (Bottom-Left)" : "Facecam Off"}
           </button>
           {plan?.slug && (
             <button
@@ -737,6 +763,64 @@ export const LiveDubbingPanel: React.FC = () => {
         </div>
       </div>
 
+      {recordFace && (
+        <div className="rounded-xl border border-sky-200 dark:border-sky-400/35 bg-sky-50/60 dark:bg-sky-500/[0.06] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <FacecamControlsBar
+            compact
+            bgMode={bgMode}
+            onBgModeChange={setBgMode}
+            customBgUrl={customBgUrl}
+            onCustomBgSelect={handleCustomBgSelect}
+            shape={facecamShape}
+            onShapeChange={setFacecamShape}
+            position={facecamPosition}
+            onPositionChange={setFacecamPosition}
+            onEnlarge={() => setEnlargeOpen(true)}
+            segStatus={facecam.segStatus}
+          />
+          <div className="inline-flex items-center gap-1 text-[10.5px]">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+              Preview:
+            </span>
+            {(["large", "xl"] as const).map((sz) => (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => setFacecamPreviewSize(sz)}
+                className={`px-2 py-0.5 rounded-md border font-semibold ${
+                  facecamPreviewSize === sz
+                    ? "bg-sky-600 border-sky-600 text-white"
+                    : "bg-white dark:bg-black/30 border-slate-300 dark:border-white/15 text-slate-700 dark:text-zinc-300"
+                }`}
+              >
+                {sz === "large" ? "Large" : "XL"}
+              </button>
+            ))}
+          </div>
+          {facecam.cameraError && (
+            <div className="w-full rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-400/40 dark:bg-amber-950/30 px-3 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">
+              {facecam.cameraError}
+            </div>
+          )}
+        </div>
+      )}
+
+      <FacecamEnlargeModal
+        open={enlargeOpen}
+        onClose={() => setEnlargeOpen(false)}
+        stream={facecam.processedStream}
+        cameraError={facecam.cameraError}
+        bgMode={bgMode}
+        onBgModeChange={setBgMode}
+        customBgUrl={customBgUrl}
+        onCustomBgSelect={handleCustomBgSelect}
+        shape={facecamShape}
+        onShapeChange={setFacecamShape}
+        position={facecamPosition}
+        onPositionChange={setFacecamPosition}
+        segStatus={facecam.segStatus}
+      />
+
       {!plan?.slug ? (
         <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090b10] p-12 text-center text-slate-600 dark:text-zinc-400 space-y-2">
           <Film className="w-9 h-9 text-violet-500 mx-auto" />
@@ -745,6 +829,23 @@ export const LiveDubbingPanel: React.FC = () => {
         </div>
       ) : !dubState?.video_url ? (
         <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#090b10] p-10 text-center space-y-3">
+          {recordFace && (
+            <div className="flex justify-center pb-2">
+              <div
+                className={`w-60 h-60 overflow-hidden border-4 border-sky-400 shadow-xl bg-black ${
+                  facecamShape === "circle" ? "rounded-full" : "rounded-3xl"
+                }`}
+              >
+                {facecam.processedStream ? (
+                  <FacecamStreamVideo stream={facecam.processedStream} className="w-full h-full object-cover scale-x-[-1]" />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center p-4 text-[11px] text-zinc-300">
+                    {facecam.cameraError || "Starting camera preview..."}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
           <Film className="w-9 h-9 text-violet-500 mx-auto" />
           <div className="font-bold text-slate-900 dark:text-white text-sm">
             {loadingState ? "Checking project video..." : `Step 1 · Generate a Mute Video (${selectedEngine} · ${selectedAspect})`}
@@ -803,20 +904,33 @@ export const LiveDubbingPanel: React.FC = () => {
                 </div>
               )}
 
-              {/* Live Bottom-Right Facecam Bubble Preview */}
-              {recordFace && recStatus !== "idle" && (
+              {/* Live Facecam Bubble Preview (visible immediately when Facecam is ON, default bottom-left) */}
+              {recordFace && (
                 <div
-                  className={`absolute bottom-4 right-4 z-10 w-36 h-36 overflow-hidden border-[3px] border-sky-400 shadow-2xl bg-black pointer-events-none ${
-                    facecamShape === "circle" ? "rounded-full" : "rounded-2xl"
-                  }`}
+                  className={`absolute bottom-14 z-10 overflow-hidden border-[3px] border-sky-400 shadow-2xl bg-black group ${
+                    facecamPosition === "bottom_right" ? "right-4" : "left-4"
+                  } ${
+                    facecamPreviewSize === "xl" ? "w-64 h-64 sm:w-72 sm:h-72" : "w-48 h-48 sm:w-56 sm:h-56"
+                  } ${facecamShape === "circle" ? "rounded-full" : "rounded-2xl"}`}
                 >
-                  <video
-                    ref={liveFaceRef}
-                    muted
-                    playsInline
-                    autoPlay
-                    className="w-full h-full object-cover scale-x-[-1]"
-                  />
+                  {facecam.processedStream ? (
+                    <FacecamStreamVideo
+                      stream={facecam.processedStream}
+                      className="w-full h-full object-cover scale-x-[-1]"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center p-3 text-center text-[10.5px] text-zinc-300">
+                      {facecam.cameraError || "Starting camera..."}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setEnlargeOpen(true)}
+                    className="absolute top-2 right-2 p-1.5 rounded-full bg-black/70 hover:bg-black text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition shadow"
+                    title="Enlarge Facecam Studio Mirror"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               )}
 
@@ -1201,8 +1315,16 @@ export const LiveDubbingPanel: React.FC = () => {
                   <>
                     <label className="inline-flex items-center gap-1.5 cursor-pointer text-sky-700 dark:text-sky-300 font-semibold">
                       <input type="checkbox" checked={includeFacecam} onChange={(e) => setIncludeFacecam(e.target.checked)} />
-                      <span>Bottom-right facecam</span>
+                      <span>Facecam overlay</span>
                     </label>
+                    <select
+                      value={facecamPosition}
+                      onChange={(e) => setFacecamPosition(e.target.value === "bottom_right" ? "bottom_right" : "bottom_left")}
+                      className="px-2 py-0.5 rounded bg-white dark:bg-[#05070b] border border-slate-300 dark:border-white/15 text-[11px]"
+                    >
+                      <option value="bottom_left">Bottom-Left</option>
+                      <option value="bottom_right">Bottom-Right</option>
+                    </select>
                     <select
                       value={facecamShape}
                       onChange={(e) => setFacecamShape(e.target.value === "rounded" ? "rounded" : "circle")}

@@ -12,7 +12,18 @@ import {
   VideoOff,
 } from "lucide-react";
 import { apiPost, apiUpload } from "../../api/client";
+import {
+  FacecamControlsBar,
+  FacecamEnlargeModal,
+  FacecamStreamVideo,
+} from "../../components/common/FacecamStudioControls";
 import { useStudio } from "../../context/StudioContext";
+import {
+  type FacecamBgMode,
+  type FacecamPosition,
+  type FacecamShape,
+  useFacecamProcessor,
+} from "../../hooks/useFacecamProcessor";
 import type { ScriptPlan, VoiceSegment } from "../../types/studio";
 
 type SpokenLang = "auto" | "hi" | "en";
@@ -104,6 +115,11 @@ export const PodcastFirstPanel: React.FC = () => {
 
   // Podcast audio/facecam recorder state
   const [recordFace, setRecordFace] = useState(false);
+  const [bgMode, setBgMode] = useState<FacecamBgMode>("none");
+  const [customBgUrl, setCustomBgUrl] = useState<string | null>(null);
+  const [facecamShape, setFacecamShape] = useState<FacecamShape>("circle");
+  const [facecamPosition, setFacecamPosition] = useState<FacecamPosition>("bottom_left");
+  const [enlargeOpen, setEnlargeOpen] = useState(false);
   const [mediaIsVideo, setMediaIsVideo] = useState(false);
   const [recState, setRecState] = useState<"idle" | "recording" | "paused">("idle");
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -114,13 +130,28 @@ export const PodcastFirstPanel: React.FC = () => {
   const [audioPreviewUrl, setAudioPreviewUrl] = useState("");
   const [previewDuration, setPreviewDuration] = useState(0);
 
+  const facecam = useFacecamProcessor({ enabled: recordFace, bgMode, customBgUrl });
+
+  const handleCustomBgSelect = useCallback((file: File) => {
+    const url = URL.createObjectURL(file);
+    setCustomBgUrl((prev) => {
+      if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+      return url;
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (customBgUrl && customBgUrl.startsWith("blob:")) URL.revokeObjectURL(customBgUrl);
+    };
+  }, [customBgUrl]);
+
   // Processing state
   const [processing, setProcessing] = useState(false);
   const [result, setResult] = useState<PodcastResult | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
-  const liveCamVideoRef = useRef<HTMLVideoElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -156,9 +187,6 @@ export const PodcastFirstPanel: React.FC = () => {
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((t) => t.stop());
       mediaStreamRef.current = null;
-    }
-    if (liveCamVideoRef.current) {
-      liveCamVideoRef.current.srcObject = null;
     }
     if (audioCtxRef.current) {
       audioCtxRef.current.close().catch(() => {});
@@ -209,35 +237,28 @@ export const PodcastFirstPanel: React.FC = () => {
     chunksRef.current = [];
     setElapsedSec(0);
     try {
-      const constraints: MediaStreamConstraints = {
+      const micStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
         },
-        ...(recordFace
-          ? {
-              video: {
-                width: { ideal: 640 },
-                height: { ideal: 640 },
-                facingMode: "user",
-              },
-            }
-          : {}),
-      };
-      const stream = await navigator.mediaDevices.getUserMedia(constraints);
-      mediaStreamRef.current = stream;
-      if (recordFace && liveCamVideoRef.current) {
-        liveCamVideoRef.current.srcObject = stream;
-        void liveCamVideoRef.current.play().catch(() => {});
+      });
+      // Keep micStream in mediaStreamRef so finishing stops only the mic and keeps live facecam preview running
+      mediaStreamRef.current = micStream;
+
+      const camTracks = recordFace && facecam.processedStream ? facecam.processedStream.getVideoTracks().filter((t) => t.readyState === "live") : [];
+      if (recordFace && camTracks.length === 0) {
+        showToast("Camera preview isn't ready yet — recording audio only. Allow camera access to include facecam.", "warning");
       }
+      const recordStream = camTracks.length > 0 ? new MediaStream([...camTracks, ...micStream.getAudioTracks()]) : micStream;
 
       try {
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
         if (AudioCtx) {
           const ctx = new AudioCtx();
           audioCtxRef.current = ctx;
-          const src = ctx.createMediaStreamSource(stream);
+          const src = ctx.createMediaStreamSource(micStream);
           const analyser = ctx.createAnalyser();
           analyser.fftSize = 256;
           src.connect(analyser);
@@ -255,9 +276,9 @@ export const PodcastFirstPanel: React.FC = () => {
         // Optional meter
       }
 
-      const hasVideoTrack = stream.getVideoTracks().length > 0;
+      const hasVideoTrack = camTracks.length > 0;
       const mime = hasVideoTrack ? pickVideoMime() : pickAudioMime();
-      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      const recorder = mime ? new MediaRecorder(recordStream, { mimeType: mime }) : new MediaRecorder(recordStream);
       mediaRecorderRef.current = recorder;
 
       recorder.ondataavailable = (ev) => {
@@ -641,10 +662,10 @@ export const PodcastFirstPanel: React.FC = () => {
                     ? "bg-sky-600 border-sky-600 text-white"
                     : "bg-white hover:bg-slate-100 border-slate-300 text-slate-700 dark:bg-white/10 dark:border-white/15 dark:text-zinc-200"
                 }`}
-                title="Optional: also record your webcam face for a bottom-right bubble on the final video"
+                title="Optional: also record your webcam face for a bottom-left bubble on the final video"
               >
                 {recordFace ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
-                {recordFace ? "Facecam ON (Bottom-Right)" : "Also Record My Face (Optional)"}
+                {recordFace ? "Facecam ON (Bottom-Left)" : "Also Record My Face (Optional)"}
               </button>
               <button
                 id="btnPodcastStartRec"
@@ -729,23 +750,71 @@ export const PodcastFirstPanel: React.FC = () => {
           )}
         </div>
 
-        {recordFace && recState !== "idle" && (
-          <div className="flex items-center gap-4 pt-1">
-            <div className="w-36 h-36 rounded-full overflow-hidden border-4 border-sky-400 shadow-lg bg-black shrink-0">
-              <video
-                ref={liveCamVideoRef}
-                muted
-                playsInline
-                autoPlay
-                className="w-full h-full object-cover scale-x-[-1]"
-              />
+        {recordFace && (
+          <div className="rounded-xl border border-sky-200 dark:border-sky-400/35 bg-white dark:bg-[#05070b] p-4 flex flex-col md:flex-row items-center md:items-start gap-5">
+            <div
+              className={`w-60 h-60 sm:w-64 sm:h-64 overflow-hidden border-4 border-sky-400 shadow-xl bg-black shrink-0 relative ${
+                facecamShape === "circle" ? "rounded-full" : "rounded-3xl"
+              }`}
+            >
+              {facecam.processedStream ? (
+                <FacecamStreamVideo
+                  stream={facecam.processedStream}
+                  className="w-full h-full object-cover scale-x-[-1]"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center p-4 text-center text-[11px] text-zinc-300">
+                  {facecam.cameraError || "Starting camera preview..."}
+                </div>
+              )}
             </div>
-            <div className="text-[11px] text-slate-600 dark:text-zinc-300 space-y-1">
-              <div className="font-bold text-sky-700 dark:text-sky-300">Live Facecam Preview (Mirrored)</div>
-              <div>This circular bubble will appear in the <strong>bottom-right corner</strong> on top of your AI visuals. Silence auto-trim is automatically disabled to keep your lips synced.</div>
+            <div className="flex-1 min-w-0 space-y-3 w-full">
+              <div>
+                <div className="text-sm font-bold text-sky-700 dark:text-sky-300">
+                  Live Facecam Studio Preview (Mirrored)
+                </div>
+                <div className="text-[11px] text-slate-600 dark:text-zinc-300 mt-0.5 leading-relaxed">
+                  Check your framing, lighting, and background before recording. When rendered, this bubble overlays in the{" "}
+                  <strong>{facecamPosition === "bottom_right" ? "bottom-right" : "bottom-left"} corner</strong> on top of your AI visuals.
+                  Silence auto-trim is automatically disabled to keep your lips synced.
+                </div>
+              </div>
+              {facecam.cameraError && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-400/40 dark:bg-amber-950/30 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+                  {facecam.cameraError}
+                </div>
+              )}
+              <FacecamControlsBar
+                bgMode={bgMode}
+                onBgModeChange={setBgMode}
+                customBgUrl={customBgUrl}
+                onCustomBgSelect={handleCustomBgSelect}
+                shape={facecamShape}
+                onShapeChange={setFacecamShape}
+                position={facecamPosition}
+                onPositionChange={setFacecamPosition}
+                onEnlarge={() => setEnlargeOpen(true)}
+                segStatus={facecam.segStatus}
+              />
             </div>
           </div>
         )}
+
+        <FacecamEnlargeModal
+          open={enlargeOpen}
+          onClose={() => setEnlargeOpen(false)}
+          stream={facecam.processedStream}
+          cameraError={facecam.cameraError}
+          bgMode={bgMode}
+          onBgModeChange={setBgMode}
+          customBgUrl={customBgUrl}
+          onCustomBgSelect={handleCustomBgSelect}
+          shape={facecamShape}
+          onShapeChange={setFacecamShape}
+          position={facecamPosition}
+          onPositionChange={setFacecamPosition}
+          segStatus={facecam.segStatus}
+        />
 
         {micError && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-400/40 dark:bg-amber-950/30 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
@@ -791,7 +860,7 @@ export const PodcastFirstPanel: React.FC = () => {
                   const d = e.currentTarget.duration;
                   if (Number.isFinite(d) && d > 0) setPreviewDuration(d);
                 }}
-                className="w-full max-w-md max-h-60 rounded-xl bg-black border border-slate-200 dark:border-white/10"
+                className="w-full max-w-lg max-h-80 rounded-xl bg-black border border-slate-200 dark:border-white/10"
               />
             ) : (
               <audio

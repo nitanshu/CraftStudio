@@ -1,4 +1,4 @@
-"""Optional bottom-right Facecam Picture-in-Picture (PiP) compositor for CraftStudio.
+"""Optional bottom-left / bottom-right Facecam Picture-in-Picture (PiP) compositor for CraftStudio.
 
 Supports Circle and Rounded-Rectangle overlays on top of 16:9 or 9:16 videos,
 preserving base audio streams and exact frame timing.
@@ -163,8 +163,9 @@ def overlay_facecam_pip(
     size_px: Optional[int] = None,
     margin_x: int = 36,
     margin_y: int = 36,
+    position: str = "bottom_left",
 ) -> str:
-    """Composite a shaped facecam bubble onto the bottom-right corner of base_mp4."""
+    """Composite a shaped facecam bubble onto the bottom-left (default) or bottom-right corner of base_mp4."""
     if not os.path.exists(base_mp4) or not os.path.exists(facecam_mp4):
         raise FileNotFoundError("Base video or facecam video not found for PiP overlay.")
 
@@ -177,6 +178,8 @@ def overlay_facecam_pip(
         eff_size = max(64, int(size_px))
     eff_mx = max(12, min(margin_x, int(bw * 0.04)))
     eff_my = max(12, min(margin_y, int(bh * 0.04)))
+    pos = str(position or "bottom_left").strip().lower()
+    ov_xy = f"W-w-{eff_mx}:H-h-{eff_my}" if pos == "bottom_right" else f"{eff_mx}:H-h-{eff_my}"
 
     os.makedirs(os.path.dirname(os.path.abspath(out_mp4)), exist_ok=True)
     tmp_dir = tempfile.mkdtemp(prefix="craft_pip_")
@@ -192,7 +195,7 @@ def overlay_facecam_pip(
             f"[cam_rgb][cam_mask]alphamerge[cam_cut];"
             f"[3:v]format=rgba,scale={eff_size}:{eff_size}[cam_ring];"
             f"[cam_cut][cam_ring]overlay=0:0:format=auto[pip];"
-            f"[0:v][pip]overlay=W-w-{eff_mx}:H-h-{eff_my}:eof_action=pass:shortest=0[vout]"
+            f"[0:v][pip]overlay={ov_xy}:eof_action=pass:shortest=0[vout]"
         )
         cmd = [
             "ffmpeg", "-y",
