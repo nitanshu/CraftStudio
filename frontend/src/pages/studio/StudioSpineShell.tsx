@@ -37,7 +37,7 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
     setSpineHidden(currentView === "dub");
   }, [currentView]);
 
-  const inFlow = studioNavOrigin !== "tools" && ["1", "3", "5", "6", "dub", "7", "8"].includes(currentView);
+  const inFlow = studioNavOrigin !== "tools" && ["1", "podcast", "3", "5", "6", "dub", "7", "8"].includes(currentView);
   const scCount = plan?.scenes?.length || 0;
   const voCount = voiceSegments.length;
   const clipCount = clipItems.length;
@@ -94,6 +94,14 @@ export const StudioSpineShell: React.FC<{ children: React.ReactNode }> = ({ chil
       label: "Research & Content Gaps",
       sub: `${contextTopic || "Topic discovery"} · Manual scan`,
       done: Boolean(plan),
+    },
+    {
+      id: "podcast",
+      num: "🎙",
+      label: "Podcast-First (Record → Scenes)",
+      sub: "Optional · Record full audio first, auto-split scenes",
+      done: Boolean((plan as any)?.podcast_mode),
+      beta: true,
     },
     {
       id: "3",

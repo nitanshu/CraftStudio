@@ -11,6 +11,7 @@ export type ViewId =
   | "analyzer"
   | "settings"
   | "1"
+  | "podcast"
   | "3"
   | "5"
   | "6"
@@ -109,6 +110,7 @@ export interface ScriptPlan {
   retention?: RetentionReport;
   voiceover_segments?: VoiceSegment[];
   teleprompter_translations?: Record<string, string[]>;
+  podcast_audio_url?: string;
 }
 
 export interface VoiceSegment {

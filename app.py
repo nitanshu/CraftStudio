@@ -29,6 +29,7 @@ from video_analyzer.analyzer import router as video_analyzer_router
 from visual_engines.scene_visuals import router as scene_visuals_router
 from visual_engines.video_renderer import router as video_renderer_router
 from voiceover.live_dubbing import router as live_dubbing_router
+from voiceover.podcast_first import router as podcast_first_router
 from voiceover.tts_sync import router as tts_sync_router
 
 init_db()
@@ -52,6 +53,7 @@ for domain_router in (
     scene_visuals_router,
     tts_sync_router,
     live_dubbing_router,
+    podcast_first_router,
     video_renderer_router,
     critic_and_fixer_router,
     export_packager_router,

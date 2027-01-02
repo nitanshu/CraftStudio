@@ -15,6 +15,7 @@ import { TemplatesPage } from "./pages/TemplatesPage";
 import { ToolsPage } from "./pages/ToolsPage";
 import { CriticFixerPanel } from "./pages/studio/CriticFixerPanel";
 import { LiveDubbingPanel } from "./pages/studio/LiveDubbingPanel";
+import { PodcastFirstPanel } from "./pages/studio/PodcastFirstPanel";
 import { PublishPackPanel } from "./pages/studio/PublishPackPanel";
 import { RenderStudioPanel } from "./pages/studio/RenderStudioPanel";
 import { ResearchGapsPanel } from "./pages/studio/ResearchGapsPanel";
@@ -50,6 +51,8 @@ const StudioRouter: React.FC = () => {
         return <SettingsPage />;
       case "1":
         return <ResearchGapsPanel />;
+      case "podcast":
+        return <PodcastFirstPanel />;
       case "3":
       case "create":
         return <ScriptPromptsPanel />;
