@@ -8,6 +8,8 @@ import {
   Square,
   Trash2,
   Upload,
+  Video,
+  VideoOff,
 } from "lucide-react";
 import { apiPost, apiUpload } from "../../api/client";
 import { useStudio } from "../../context/StudioContext";
@@ -47,9 +49,17 @@ function pickAudioMime(): string {
   return "";
 }
 
+function pickVideoMime(): string {
+  if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return "";
+  for (const c of ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm", "video/mp4"]) {
+    if (MediaRecorder.isTypeSupported(c)) return c;
+  }
+  return "";
+}
+
 function extForMime(mime: string): string {
   const low = (mime || "").toLowerCase();
-  if (low.includes("mp4") || low.includes("m4a")) return ".m4a";
+  if (low.includes("mp4") || low.includes("m4a")) return low.startsWith("video/") ? ".mp4" : ".m4a";
   if (low.includes("ogg")) return ".ogg";
   if (low.includes("wav")) return ".wav";
   if (low.includes("mpeg") || low.includes("mp3")) return ".mp3";
@@ -92,7 +102,9 @@ export const PodcastFirstPanel: React.FC = () => {
   const [translatingNotes, setTranslatingNotes] = useState<string | null>(null);
   const [scratchpad, setScratchpad] = useState("");
 
-  // Podcast audio recorder state
+  // Podcast audio/facecam recorder state
+  const [recordFace, setRecordFace] = useState(false);
+  const [mediaIsVideo, setMediaIsVideo] = useState(false);
   const [recState, setRecState] = useState<"idle" | "recording" | "paused">("idle");
   const [elapsedSec, setElapsedSec] = useState(0);
   const [micLevel, setMicLevel] = useState(0);
@@ -108,6 +120,7 @@ export const PodcastFirstPanel: React.FC = () => {
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  const liveCamVideoRef = useRef<HTMLVideoElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -143,6 +156,9 @@ export const PodcastFirstPanel: React.FC = () => {
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((t) => t.stop());
       mediaStreamRef.current = null;
+    }
+    if (liveCamVideoRef.current) {
+      liveCamVideoRef.current.srcObject = null;
     }
     if (audioCtxRef.current) {
       audioCtxRef.current.close().catch(() => {});
@@ -193,14 +209,28 @@ export const PodcastFirstPanel: React.FC = () => {
     chunksRef.current = [];
     setElapsedSec(0);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const constraints: MediaStreamConstraints = {
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
         },
-      });
+        ...(recordFace
+          ? {
+              video: {
+                width: { ideal: 640 },
+                height: { ideal: 640 },
+                facingMode: "user",
+              },
+            }
+          : {}),
+      };
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
       mediaStreamRef.current = stream;
+      if (recordFace && liveCamVideoRef.current) {
+        liveCamVideoRef.current.srcObject = stream;
+        void liveCamVideoRef.current.play().catch(() => {});
+      }
 
       try {
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
@@ -225,7 +255,8 @@ export const PodcastFirstPanel: React.FC = () => {
         // Optional meter
       }
 
-      const mime = pickAudioMime();
+      const hasVideoTrack = stream.getVideoTracks().length > 0;
+      const mime = hasVideoTrack ? pickVideoMime() : pickAudioMime();
       const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
 
@@ -235,7 +266,7 @@ export const PodcastFirstPanel: React.FC = () => {
 
       recorder.onstop = () => {
         const discarded = cancelRef.current;
-        const usedMime = recorder.mimeType || mime || "audio/webm";
+        const usedMime = recorder.mimeType || mime || (hasVideoTrack ? "video/webm" : "audio/webm");
         const blob = new Blob(chunksRef.current, { type: usedMime });
         chunksRef.current = [];
         cleanupRecorder();
@@ -250,12 +281,18 @@ export const PodcastFirstPanel: React.FC = () => {
         const fname = `podcast_${Date.now()}${extForMime(usedMime)}`;
         setAudioBlob(blob);
         setAudioName(fname);
+        setMediaIsVideo(hasVideoTrack);
         setPreviewDuration(0);
         setAudioPreviewUrl((prev) => {
           cleanupAudioPreview(prev);
           return URL.createObjectURL(blob);
         });
-        showToast("Podcast recording ready! Listen below or click 'Break Into Scenes & Sync'.", "success");
+        showToast(
+          hasVideoTrack
+            ? "Voice + Facecam recording ready! Listen/watch below or click 'Break Into Scenes & Sync'."
+            : "Podcast recording ready! Listen below or click 'Break Into Scenes & Sync'.",
+          "success"
+        );
       };
 
       recorder.start(250);
@@ -309,6 +346,7 @@ export const PodcastFirstPanel: React.FC = () => {
       cleanupRecorder();
     }
     setAudioBlob(null);
+    setMediaIsVideo(false);
     setAudioPreviewUrl((prev) => {
       cleanupAudioPreview(prev);
       return "";
@@ -319,8 +357,10 @@ export const PodcastFirstPanel: React.FC = () => {
 
   const handleUploadFile = (file?: File | null) => {
     if (!file) return;
+    const isVid = file.type.startsWith("video/") || /\.(mp4|mov|mkv|m4v|webm)$/i.test(file.name);
     setAudioBlob(file);
     setAudioName(file.name);
+    setMediaIsVideo(isVid && file.type.startsWith("video/"));
     setPreviewDuration(0);
     setAudioPreviewUrl((prev) => {
       cleanupAudioPreview(prev);
@@ -592,6 +632,21 @@ export const PodcastFirstPanel: React.FC = () => {
           {recState === "idle" && (
             <>
               <button
+                id="btnPodcastToggleFace"
+                type="button"
+                disabled={processing}
+                onClick={() => setRecordFace((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border font-semibold text-xs transition ${
+                  recordFace
+                    ? "bg-sky-600 border-sky-600 text-white"
+                    : "bg-white hover:bg-slate-100 border-slate-300 text-slate-700 dark:bg-white/10 dark:border-white/15 dark:text-zinc-200"
+                }`}
+                title="Optional: also record your webcam face for a bottom-right bubble on the final video"
+              >
+                {recordFace ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
+                {recordFace ? "Facecam ON (Bottom-Right)" : "Also Record My Face (Optional)"}
+              </button>
+              <button
                 id="btnPodcastStartRec"
                 type="button"
                 disabled={processing}
@@ -599,7 +654,7 @@ export const PodcastFirstPanel: React.FC = () => {
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm disabled:opacity-50"
               >
                 <Mic className="w-4 h-4" />
-                {audioBlob ? "Record Again" : "Start Recording"}
+                {audioBlob ? "Record Again" : recordFace ? "Start Recording (Voice + Face)" : "Start Recording"}
               </button>
               <button
                 id="btnPodcastUpload"
@@ -608,12 +663,12 @@ export const PodcastFirstPanel: React.FC = () => {
                 onClick={() => uploadRef.current?.click()}
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 dark:bg-white/10 dark:hover:bg-white/15 dark:border-white/15 dark:text-zinc-100 font-semibold text-xs disabled:opacity-50"
               >
-                <Upload className="w-3.5 h-3.5" /> Upload Audio File
+                <Upload className="w-3.5 h-3.5" /> Upload Audio / Video
               </button>
               <input
                 ref={uploadRef}
                 type="file"
-                accept="audio/*,.mp3,.wav,.m4a,.webm,.ogg,.aac,.flac"
+                accept="audio/*,video/mp4,video/webm,video/quicktime,.mp3,.wav,.m4a,.webm,.ogg,.aac,.flac,.mp4,.mov"
                 className="hidden"
                 onChange={(e) => handleUploadFile(e.target.files?.[0])}
               />
@@ -674,6 +729,24 @@ export const PodcastFirstPanel: React.FC = () => {
           )}
         </div>
 
+        {recordFace && recState !== "idle" && (
+          <div className="flex items-center gap-4 pt-1">
+            <div className="w-36 h-36 rounded-full overflow-hidden border-4 border-sky-400 shadow-lg bg-black shrink-0">
+              <video
+                ref={liveCamVideoRef}
+                muted
+                playsInline
+                autoPlay
+                className="w-full h-full object-cover scale-x-[-1]"
+              />
+            </div>
+            <div className="text-[11px] text-slate-600 dark:text-zinc-300 space-y-1">
+              <div className="font-bold text-sky-700 dark:text-sky-300">Live Facecam Preview (Mirrored)</div>
+              <div>This circular bubble will appear in the <strong>bottom-right corner</strong> on top of your AI visuals. Silence auto-trim is automatically disabled to keep your lips synced.</div>
+            </div>
+          </div>
+        )}
+
         {micError && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 dark:border-amber-400/40 dark:bg-amber-950/30 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
             {micError}
@@ -708,17 +781,31 @@ export const PodcastFirstPanel: React.FC = () => {
                 </button>
               </div>
             </div>
-            <audio
-              key={audioPreviewUrl}
-              controls
-              preload="auto"
-              src={audioPreviewUrl}
-              onLoadedMetadata={(e) => {
-                const d = e.currentTarget.duration;
-                if (Number.isFinite(d) && d > 0) setPreviewDuration(d);
-              }}
-              className="w-full h-10"
-            />
+            {mediaIsVideo ? (
+              <video
+                key={audioPreviewUrl}
+                controls
+                preload="auto"
+                src={audioPreviewUrl}
+                onLoadedMetadata={(e) => {
+                  const d = e.currentTarget.duration;
+                  if (Number.isFinite(d) && d > 0) setPreviewDuration(d);
+                }}
+                className="w-full max-w-md max-h-60 rounded-xl bg-black border border-slate-200 dark:border-white/10"
+              />
+            ) : (
+              <audio
+                key={audioPreviewUrl}
+                controls
+                preload="auto"
+                src={audioPreviewUrl}
+                onLoadedMetadata={(e) => {
+                  const d = e.currentTarget.duration;
+                  if (Number.isFinite(d) && d > 0) setPreviewDuration(d);
+                }}
+                className="w-full h-10"
+              />
+            )}
           </div>
         )}
 

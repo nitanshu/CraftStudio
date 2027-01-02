@@ -45,6 +45,9 @@ export const RenderStudioPanel: React.FC = () => {
   const [masterAudio, setMasterAudio] = useState(true);
   const [useBgm, setUseBgm] = useState(true);
   const [bgmBadge, setBgmBadge] = useState("No BGM");
+  const [hasFacecam, setHasFacecam] = useState(false);
+  const [includeFacecam, setIncludeFacecam] = useState(true);
+  const [facecamShape, setFacecamShape] = useState<"circle" | "rounded">("circle");
   const [falModel, setFalModel] = useState("veo3/fast");
   const [refImageUrl, setRefImageUrl] = useState("");
   const [exLook, setExLook] = useState("studio");
@@ -60,6 +63,7 @@ export const RenderStudioPanel: React.FC = () => {
 
   const refImgInputRef = useRef<HTMLInputElement>(null);
   const bgmInputRef = useRef<HTMLInputElement>(null);
+  const facecamInputRef = useRef<HTMLInputElement>(null);
   const clipsInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -67,6 +71,13 @@ export const RenderStudioPanel: React.FC = () => {
     apiGet<{ has_bgm?: boolean; bgm_name?: string }>(`/api/module6/bgm?slug=${encodeURIComponent(slug)}`)
       .then((res) => setBgmBadge(res.has_bgm ? `BGM Ready: ${res.bgm_name}` : "No BGM"))
       .catch(() => {});
+    if (slug) {
+      apiGet<{ has_facecam?: boolean }>(`/api/module6/facecam?slug=${encodeURIComponent(slug)}`)
+        .then((res) => setHasFacecam(Boolean(res.has_facecam)))
+        .catch(() => setHasFacecam(false));
+    } else {
+      setHasFacecam(false);
+    }
   }, [plan?.slug]);
 
   useEffect(() => {
@@ -234,6 +245,8 @@ export const RenderStudioPanel: React.FC = () => {
             master_audio: masterAudio,
             use_bgm: useBgm,
             magic_shorts: false,
+            include_facecam: hasFacecam && includeFacecam,
+            facecam_shape: facecamShape,
             ...erPayload,
           },
           { taskId, signal }
@@ -279,6 +292,30 @@ export const RenderStudioPanel: React.FC = () => {
       setUseBgm(true);
       setBgmBadge(`BGM Ready: ${res.bgm_name}`);
     });
+  };
+
+  const handleUploadFacecam = async (file?: File | null) => {
+    if (!file || !plan?.slug) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    await runWithBusyLock("Uploading Facecam...", `Processing facecam bubble (${file.name})...`, async ({ taskId, signal }) => {
+      await apiUpload<any>(`/api/module6/facecam?slug=${encodeURIComponent(plan.slug)}`, fd, { taskId, signal });
+      setHasFacecam(true);
+      setIncludeFacecam(true);
+      showToast("Bottom-right facecam attached! It will overlay on top when you export.", "success");
+    });
+    if (facecamInputRef.current) facecamInputRef.current.value = "";
+  };
+
+  const handleRemoveFacecam = async () => {
+    if (!plan?.slug) return;
+    try {
+      const resp = await fetch(`/api/module6/facecam?slug=${encodeURIComponent(plan.slug)}`, { method: "DELETE" });
+      if (resp.ok) {
+        setHasFacecam(false);
+        showToast("Removed attached facecam.", "info");
+      }
+    } catch {}
   };
 
   const handleUploadRefImg = async (file?: File | null) => {
@@ -684,6 +721,47 @@ export const RenderStudioPanel: React.FC = () => {
             >
               Upload BGM
             </button>
+            <input
+              ref={facecamInputRef}
+              type="file"
+              accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v"
+              className="hidden"
+              onChange={(e) => void handleUploadFacecam(e.target.files?.[0])}
+            />
+            {plan?.slug && (
+              <button
+                id="btnAttachFacecam"
+                type="button"
+                onClick={() => facecamInputRef.current?.click()}
+                className="px-3 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 dark:bg-sky-500/15 dark:hover:bg-sky-500/25 dark:border-sky-400/40 dark:text-sky-200 font-semibold text-xs"
+                title="Optional: overlay a webcam talking-head bubble in the bottom-right corner"
+              >
+                {hasFacecam ? "📹 Replace Facecam" : "📹 Attach Facecam (Optional)"}
+              </button>
+            )}
+            {hasFacecam && (
+              <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-400/30 text-[11px]">
+                <label className="inline-flex items-center gap-1 text-sky-800 dark:text-sky-200 font-semibold cursor-pointer">
+                  <input type="checkbox" checked={includeFacecam} onChange={(e) => setIncludeFacecam(e.target.checked)} />
+                  <span>Bottom-Right PiP</span>
+                </label>
+                <select
+                  value={facecamShape}
+                  onChange={(e) => setFacecamShape(e.target.value === "rounded" ? "rounded" : "circle")}
+                  className="px-1.5 py-0.5 rounded bg-white dark:bg-[#05070b] border border-sky-200 dark:border-white/15 text-[10.5px]"
+                >
+                  <option value="circle">Circle</option>
+                  <option value="rounded">Rounded</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => void handleRemoveFacecam()}
+                  className="text-rose-600 dark:text-rose-300 font-bold hover:underline"
+                >
+                  Remove
+                </button>
+              </div>
+            )}
           </div>
         </div>
         <div className="text-xs font-medium text-blue-700 dark:text-teal-300">{statusText}</div>

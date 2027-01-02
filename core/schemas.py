@@ -144,6 +144,8 @@ class RenderReq(BaseModel):
     explainroo_voice: Optional[str] = None
     explainroo_quality: Optional[str] = None
     explainroo_pace: Optional[float] = None
+    include_facecam: bool = True
+    facecam_shape: str = "circle"  # circle | rounded
 
 
 class FixerReq(BaseModel):

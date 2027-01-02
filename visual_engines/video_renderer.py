@@ -47,6 +47,80 @@ async def upload_bgm(file: UploadFile = File(...), slug: str = ""):
     return {"ok": True, "bgm_name": file.filename, "scope": slug or "default"}
 
 
+def _resolve_facecam_info(slug: str) -> dict:
+    if not slug:
+        return {"has_facecam": False, "facecam_url": "", "source": ""}
+    pdir = os.path.join(PROJECTS_DIR, slug)
+    fdir = os.path.join(pdir, "facecam")
+    for source, fname in (("custom", "custom_facecam.mp4"), ("podcast", "podcast_facecam.mp4")):
+        fp = os.path.join(fdir, fname)
+        if os.path.exists(fp) and os.path.getsize(fp) > 1024:
+            return {
+                "has_facecam": True,
+                "facecam_url": f"/projects/{slug}/facecam/{fname}?v={int(os.path.getmtime(fp) * 1000)}",
+                "source": source,
+            }
+    return {"has_facecam": False, "facecam_url": "", "source": ""}
+
+
+@router.get("/api/module6/facecam")
+def get_facecam_status(slug: str = ""):
+    return _resolve_facecam_info(slug.strip())
+
+
+@router.post("/api/module6/facecam")
+async def upload_facecam(file: UploadFile = File(...), slug: str = ""):
+    from core.facecam_pip import extract_facecam_mp4, has_video_stream
+
+    clean_slug = slug.strip()
+    if not clean_slug or ".." in clean_slug or "/" in clean_slug:
+        raise HTTPException(400, "Valid project slug is required.")
+    pdir = os.path.join(PROJECTS_DIR, clean_slug)
+    fdir = os.path.join(pdir, "facecam")
+    os.makedirs(fdir, exist_ok=True)
+    ext = os.path.splitext(file.filename or "facecam.mp4")[1].lower()
+    if ext not in (".mp4", ".webm", ".mov", ".m4v", ".mkv"):
+        ext = ".mp4"
+    raw_tmp = os.path.join(fdir, f"_upload_cam{ext}")
+    out_mp4 = os.path.join(fdir, "custom_facecam.mp4")
+    try:
+        with open(raw_tmp, "wb") as f:
+            shutil.copyfileobj(file.file, f)
+        if not has_video_stream(raw_tmp):
+            raise HTTPException(400, "Uploaded file does not contain a readable video track.")
+        dur = extract_facecam_mp4(raw_tmp, out_mp4, max_size=512)
+    finally:
+        if os.path.exists(raw_tmp):
+            try:
+                os.remove(raw_tmp)
+            except OSError:
+                pass
+    info = _resolve_facecam_info(clean_slug)
+    return {"ok": True, "duration": dur, **info}
+
+
+@router.delete("/api/module6/facecam")
+def delete_facecam(slug: str = ""):
+    clean_slug = slug.strip()
+    if not clean_slug or ".." in clean_slug or "/" in clean_slug:
+        raise HTTPException(400, "Valid project slug is required.")
+    fdir = os.path.join(PROJECTS_DIR, clean_slug, "facecam")
+    if os.path.isdir(fdir):
+        shutil.rmtree(fdir, ignore_errors=True)
+    plan_p = os.path.join(PROJECTS_DIR, clean_slug, "plan.json")
+    if os.path.exists(plan_p):
+        try:
+            with open(plan_p, encoding="utf-8") as pf:
+                pl = json.load(pf)
+            pl["has_facecam"] = False
+            pl["facecam_url"] = ""
+            with open(plan_p, "w", encoding="utf-8") as pf:
+                json.dump(pl, pf, indent=2, ensure_ascii=False)
+        except Exception:
+            pass
+    return {"ok": True, "has_facecam": False, "facecam_url": "", "source": ""}
+
+
 def _master_audio(synced_wav: str, mastered_wav: str, total_dur: float, bgm_path: Optional[str], bgm_volume: float) -> dict:
     """Apply optional BGM sidechain auto-ducking and -14 LUFS broadcast loudnorm."""
     vol = max(0.02, min(0.45, float(bgm_volume)))
@@ -684,6 +758,32 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
             if os.path.exists(os.path.join(pdir, pf)):
                 engine_renders.append({"engine": eng, "aspectRatio": ar_lbl, "kind": "preview", "url": f"/projects/{req.slug}/{pf}"})
 
+    # Optional Bottom-Right Facecam PiP Overlay (only runs when user recorded/attached a facecam)
+    facecam_applied = False
+    if bool(getattr(req, "include_facecam", True)):
+        from core.facecam_pip import build_synced_facecam_from_beats, overlay_facecam_pip
+
+        cam_tmp_track = os.path.join(pdir, "_tmp_facecam_track.mp4")
+        try:
+            cam_src = build_synced_facecam_from_beats(pdir, plan, cam_tmp_track)
+            if cam_src and os.path.exists(cam_src):
+                emit_step_log(f"Compositing optional bottom-right facecam bubble ({req.facecam_shape})...")
+                for target_mp4 in (out_16 if rendered_16 and os.path.exists(out_16) else "", out_9 if rendered_9 and os.path.exists(out_9) else ""):
+                    if not target_mp4:
+                        continue
+                    tmp_pip = target_mp4 + ".pip.tmp.mp4"
+                    overlay_facecam_pip(target_mp4, cam_src, tmp_pip, shape=getattr(req, "facecam_shape", "circle") or "circle")
+                    os.replace(tmp_pip, target_mp4)
+                facecam_applied = True
+        except Exception as cam_exc:
+            emit_step_log(f"Note: Facecam PiP overlay skipped ({cam_exc})")
+        finally:
+            if os.path.exists(cam_tmp_track):
+                try:
+                    os.remove(cam_tmp_track)
+                except OSError:
+                    pass
+
     from core.video_reviewer import review_generated_video
     from core.cleanup import cleanup_project_intermediates
 
@@ -711,6 +811,7 @@ def _run_module6_render(req: RenderReq, x_user_token: Optional[str] = None):
         "hardware_accel": enc["hardware"],
         "magic_shorts": magic_shorts,
         "video_review": video_review,
+        "facecam_applied": facecam_applied,
         **audio_info,
     }
     log_activity(x_user_token, "module6_render", "render_video", topic_or_context=plan.get("topic", req.slug), slug=req.slug, payload=res)

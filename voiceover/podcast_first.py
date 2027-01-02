@@ -20,6 +20,7 @@ from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 
 from core.config import PROJECTS_DIR, ffprobe_duration, slugify
 from core.db import emit_step_log, log_activity, upsert_project_state
+from core.facecam_pip import extract_facecam_mp4, has_video_stream, slice_facecam_segment
 from engines import normalize_render_engine
 from engines.hyperframes.adapter import build_master_voiceover_and_timing
 from engines.scene_schema import _dedupe_labels, _derive_scene_title, cap_label_words
@@ -347,10 +348,14 @@ async def podcast_transcribe_and_plan(
     raw_audio = os.path.join(adir, f"_podcast_raw{ext}")
     master_mp3 = os.path.join(adir, "podcast_master.mp3")
     wav_16k = os.path.join(adir, "_podcast_16k.wav")
+    fdir = os.path.join(pdir, "facecam")
+    facecam_master = os.path.join(fdir, "podcast_facecam.mp4")
     do_trim = str(trim_silences).strip().lower() not in ("0", "false", "no", "off")
     eff_visual_lang = "match" if str(visual_language or "en").strip().lower() == "match" else "en"
     eff_engine = normalize_render_engine(render_engine or "remotion")
     eff_ar = "9:16" if str(aspect_ratio or "16:9").strip() == "9:16" else "16:9"
+    has_cam = False
+    facecam_url = ""
 
     try:
         content = await file.read()
@@ -358,6 +363,18 @@ async def podcast_transcribe_and_plan(
             raise HTTPException(400, "Recorded audio is empty. Please record again or upload a valid audio file.")
         with open(raw_audio, "wb") as out_f:
             out_f.write(content)
+
+        # Optional Facecam detection: if recorded/uploaded media contains a video stream, preserve lip-sync
+        has_cam = has_video_stream(raw_audio)
+        if has_cam:
+            do_trim = False
+            emit_step_log("Detected facecam video track — disabling audio-only silence trim to preserve lip-sync...")
+            try:
+                os.makedirs(fdir, exist_ok=True)
+                extract_facecam_mp4(raw_audio, facecam_master, max_size=512)
+            except Exception as cam_exc:
+                emit_step_log(f"Note: Facecam extraction skipped ({cam_exc})")
+                has_cam = False
 
         emit_step_log("Polishing podcast audio (-16 LUFS) & trimming long silences..." if do_trim else "Polishing podcast audio (-16 LUFS)...")
         try:
@@ -392,7 +409,7 @@ async def podcast_transcribe_and_plan(
             token=x_user_token,
         )
 
-        # Clean stale seg_*.mp3 files beyond new scene count
+        # Clean stale seg_*.mp3 (and facecam/seg_*.mp4) files beyond new scene count
         for fn in os.listdir(adir):
             m = re.match(r"^seg_(\d+)\.mp3$", fn)
             if m and int(m.group(1)) >= len(grouped):
@@ -400,8 +417,18 @@ async def podcast_transcribe_and_plan(
                     os.remove(os.path.join(adir, fn))
                 except OSError:
                     pass
+        if has_cam and os.path.isdir(fdir):
+            for fn in os.listdir(fdir):
+                m = re.match(r"^seg_(\d+)\.mp4$", fn)
+                if m and int(m.group(1)) >= len(grouped):
+                    try:
+                        os.remove(os.path.join(fdir, fn))
+                    except OSError:
+                        pass
 
         ts_ms = int(time.time() * 1000)
+        if has_cam and os.path.exists(facecam_master):
+            facecam_url = f"/projects/{clean_slug}/facecam/podcast_facecam.mp4?v={ts_ms}"
         final_scenes: list[dict[str, Any]] = []
         vo_segments: list[dict[str, Any]] = []
         seen_titles: set[str] = set()
@@ -437,6 +464,11 @@ async def podcast_transcribe_and_plan(
 
             seg_mp3 = os.path.join(adir, f"seg_{idx}.mp3")
             adur = _slice_audio_segment(master_mp3, seg_mp3, slice_start, slice_end)
+            if has_cam and os.path.exists(facecam_master):
+                try:
+                    slice_facecam_segment(facecam_master, os.path.join(fdir, f"seg_{idx}.mp4"), slice_start, slice_end)
+                except Exception:
+                    pass
             clip_name = f"{idx + 1}.mp4"
             nodes = grp.get("nodes") if isinstance(grp.get("nodes"), list) else []
 
@@ -502,6 +534,9 @@ async def podcast_transcribe_and_plan(
             "podcast_mode": True,
             "podcast_audio_url": f"/projects/{clean_slug}/audio/podcast_master.mp3?v={ts_ms}",
             "podcast_transcript": full_transcript,
+            "has_facecam": bool(has_cam),
+            "facecam_url": facecam_url,
+            "facecam_shape": existing_plan.get("facecam_shape") or "circle",
             "scenes": final_scenes,
             "voiceover_segments": vo_segments,
             "timing_path": os.path.join(adir, "timing.json"),
@@ -550,6 +585,8 @@ async def podcast_transcribe_and_plan(
             "grouping_provider": grouping_provider,
             "spoken_language": eff_spoken_lang,
             "visual_language": eff_visual_lang,
+            "has_facecam": bool(has_cam),
+            "facecam_url": facecam_url,
         }
     finally:
         for tmp in (raw_audio, wav_16k):

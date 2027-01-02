@@ -12,6 +12,8 @@ import {
   Sparkles,
   Square,
   Trash2,
+  Video,
+  VideoOff,
 } from "lucide-react";
 import { apiDelete, apiGet, apiPost, apiUpload } from "../../api/client";
 import { useStudio } from "../../context/StudioContext";
@@ -39,6 +41,8 @@ interface DubTake {
   end_sec: number;
   audio_duration: number;
   holds: DubHold[];
+  has_facecam?: boolean;
+  facecam_url?: string;
   created_at?: string;
 }
 
@@ -54,6 +58,7 @@ interface DubState {
   dubbed_video_url: string;
   timeline: DubTimelineItem[];
   takes: DubTake[];
+  has_facecam_takes?: boolean;
   teleprompter_translations?: Record<string, string[]>;
 }
 
@@ -72,9 +77,17 @@ function pickAudioMime(): string {
   return "";
 }
 
+function pickVideoMime(): string {
+  if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return "";
+  for (const c of ["video/webm;codecs=vp8,opus", "video/webm;codecs=vp9,opus", "video/webm", "video/mp4"]) {
+    if (MediaRecorder.isTypeSupported(c)) return c;
+  }
+  return "";
+}
+
 function extForMime(mime: string): string {
   const low = (mime || "").toLowerCase();
-  if (low.includes("mp4") || low.includes("m4a")) return ".m4a";
+  if (low.includes("mp4") || low.includes("m4a")) return low.startsWith("video/") ? ".mp4" : ".m4a";
   if (low.includes("ogg")) return ".ogg";
   return ".webm";
 }
@@ -107,6 +120,9 @@ export const LiveDubbingPanel: React.FC = () => {
 
   const [polishAudio, setPolishAudio] = useState(true);
   const [useBgm, setUseBgm] = useState(false);
+  const [recordFace, setRecordFace] = useState(false);
+  const [includeFacecam, setIncludeFacecam] = useState(true);
+  const [facecamShape, setFacecamShape] = useState<"circle" | "rounded">("circle");
   const [showScript, setShowScript] = useState(true);
   const [fontSizePx, setFontSizePx] = useState(18);
   const [promptLang, setPromptLang] = useState<"orig" | "hi" | "hinglish">("orig");
@@ -126,6 +142,7 @@ export const LiveDubbingPanel: React.FC = () => {
 
   // Refs to avoid stale closures inside MediaRecorder / keyboard handlers
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const liveFaceRef = useRef<HTMLVideoElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -227,6 +244,9 @@ export const LiveDubbingPanel: React.FC = () => {
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getTracks().forEach((t) => t.stop());
         mediaStreamRef.current = null;
+      }
+      if (liveFaceRef.current) {
+        liveFaceRef.current.srcObject = null;
       }
       if (audioCtxRef.current) {
         audioCtxRef.current.close().catch(() => {});
@@ -349,23 +369,42 @@ export const LiveDubbingPanel: React.FC = () => {
     const targetSlug = plan.slug;
 
     try {
-      // Reuse warm mic stream across Pause → Resume so resuming is instant with zero word clipping
+      // Reuse warm mic/cam stream across Pause → Resume so resuming is instant with zero word clipping
       let stream = mediaStreamRef.current;
-      const hasLiveTrack = Boolean(stream && stream.getAudioTracks().some((t) => t.readyState === "live"));
-      if (!hasLiveTrack || !stream) {
+      const hasLiveAudio = Boolean(stream && stream.getAudioTracks().some((t) => t.readyState === "live"));
+      const hasLiveVideo = Boolean(stream && stream.getVideoTracks().some((t) => t.readyState === "live"));
+      const needsNew = !hasLiveAudio || (recordFace && !hasLiveVideo) || (!recordFace && hasLiveVideo);
+      if (needsNew || !stream) {
+        if (stream) {
+          stream.getTracks().forEach((t) => t.stop());
+        }
         stream = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: true,
             noiseSuppression: true,
             autoGainControl: true,
           },
+          ...(recordFace
+            ? {
+                video: {
+                  width: { ideal: 640 },
+                  height: { ideal: 640 },
+                  facingMode: "user",
+                },
+              }
+            : {}),
         });
         mediaStreamRef.current = stream;
+      }
+      if (recordFace && liveFaceRef.current) {
+        liveFaceRef.current.srcObject = stream;
+        void liveFaceRef.current.play().catch(() => {});
       }
 
       startMeterLoop(stream);
 
-      const mime = pickAudioMime();
+      const hasCamTrack = stream.getVideoTracks().length > 0;
+      const mime = hasCamTrack ? pickVideoMime() : pickAudioMime();
       const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
 
@@ -375,7 +414,7 @@ export const LiveDubbingPanel: React.FC = () => {
 
       recorder.onstop = () => {
         const stopMode = afterStopModeRef.current;
-        const usedMime = recorder.mimeType || mime || "audio/webm";
+        const usedMime = recorder.mimeType || mime || (hasCamTrack ? "video/webm" : "audio/webm");
         const blob = new Blob(chunksRef.current, { type: usedMime });
         chunksRef.current = [];
         const savedStart = takeStartRef.current;
@@ -583,9 +622,15 @@ export const LiveDubbingPanel: React.FC = () => {
     if (!plan?.slug) return;
     setMuxing(true);
     try {
-      const res = await apiPost<{ ok: boolean; dubbed_video_url: string; duration: number; holds_applied: number; takes_used: number }>(
+      const res = await apiPost<{ ok: boolean; dubbed_video_url: string; duration: number; holds_applied: number; takes_used: number; facecam_applied?: boolean }>(
         `/api/dubbing/${encodeURIComponent(plan.slug)}/mux`,
-        { polish_audio: polishAudio, use_bgm: useBgm, bgm_volume: 0.1 }
+        {
+          polish_audio: polishAudio,
+          use_bgm: useBgm,
+          bgm_volume: 0.1,
+          include_facecam: includeFacecam,
+          facecam_shape: facecamShape,
+        }
       );
       setDubState((prev) => (prev ? { ...prev, dubbed_video_url: res.dubbed_video_url } : prev));
       showToast(
@@ -640,6 +685,21 @@ export const LiveDubbingPanel: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            id="btnDubToggleFacecam"
+            type="button"
+            disabled={recStatus !== "idle"}
+            onClick={() => setRecordFace((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-semibold text-[11px] transition disabled:opacity-50 ${
+              recordFace
+                ? "bg-sky-600 border-sky-600 text-white"
+                : "bg-white hover:bg-slate-100 border-slate-300 text-slate-700 dark:bg-white/10 dark:border-white/15 dark:text-zinc-200"
+            }`}
+            title="Optional: also record your webcam face in a bottom-right bubble"
+          >
+            {recordFace ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
+            {recordFace ? "Facecam ON" : "Facecam Off"}
+          </button>
           {plan?.slug && (
             <button
               id="btnDubPrepareVideo"
@@ -740,6 +800,23 @@ export const LiveDubbingPanel: React.FC = () => {
                 <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center z-20">
                   <div className="text-8xl font-black text-white tabular-nums animate-pulse">{countdown}</div>
                   <div className="text-sm font-semibold text-violet-200 mt-2">Get ready to speak...</div>
+                </div>
+              )}
+
+              {/* Live Bottom-Right Facecam Bubble Preview */}
+              {recordFace && recStatus !== "idle" && (
+                <div
+                  className={`absolute bottom-4 right-4 z-10 w-36 h-36 overflow-hidden border-[3px] border-sky-400 shadow-2xl bg-black pointer-events-none ${
+                    facecamShape === "circle" ? "rounded-full" : "rounded-2xl"
+                  }`}
+                >
+                  <video
+                    ref={liveFaceRef}
+                    muted
+                    playsInline
+                    autoPlay
+                    className="w-full h-full object-cover scale-x-[-1]"
+                  />
                 </div>
               )}
 
@@ -1082,6 +1159,9 @@ export const LiveDubbingPanel: React.FC = () => {
                         {t.holds?.length > 0 && (
                           <span className="ml-2 text-amber-700 dark:text-amber-300">· {t.holds.length} hold(s)</span>
                         )}
+                        {t.has_facecam && (
+                          <span className="ml-2 text-sky-700 dark:text-sky-300">· 📹 Facecam</span>
+                        )}
                       </div>
                       <div className="flex items-center gap-2">
                         <audio controls src={t.audio_url} className="h-7" />
@@ -1117,6 +1197,22 @@ export const LiveDubbingPanel: React.FC = () => {
                   <input type="checkbox" checked={useBgm} onChange={(e) => setUseBgm(e.target.checked)} />
                   <span>Soft background music</span>
                 </label>
+                {takes.some((t) => Boolean(t.has_facecam)) && (
+                  <>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer text-sky-700 dark:text-sky-300 font-semibold">
+                      <input type="checkbox" checked={includeFacecam} onChange={(e) => setIncludeFacecam(e.target.checked)} />
+                      <span>Bottom-right facecam</span>
+                    </label>
+                    <select
+                      value={facecamShape}
+                      onChange={(e) => setFacecamShape(e.target.value === "rounded" ? "rounded" : "circle")}
+                      className="px-2 py-0.5 rounded bg-white dark:bg-[#05070b] border border-slate-300 dark:border-white/15 text-[11px]"
+                    >
+                      <option value="circle">Circle</option>
+                      <option value="rounded">Rounded</option>
+                    </select>
+                  </>
+                )}
               </div>
               <button
                 id="btnDubExport"

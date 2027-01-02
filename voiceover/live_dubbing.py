@@ -10,6 +10,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import time
 from typing import Optional
 
@@ -18,6 +19,7 @@ from pydantic import BaseModel
 
 from core.config import DATA_DIR, PROJECTS_DIR, ffprobe_duration
 from core.db import emit_step_log, log_activity, upsert_project_state
+from core.facecam_pip import _probe_video_dims, build_facecam_assets, extract_facecam_mp4, has_video_stream
 from engines import normalize_render_engine, plan_to_engine_scene, render_with_engine
 from voiceover.tts_sync import _safe_slug, _transcode_recorded_voice
 
@@ -33,6 +35,8 @@ class MuxDubReq(BaseModel):
     polish_audio: bool = True
     use_bgm: bool = False
     bgm_volume: float = 0.10
+    include_facecam: bool = True
+    facecam_shape: str = "circle"  # circle | rounded
 
 
 def _load_plan(slug: str) -> tuple[str, str, dict]:
@@ -193,6 +197,7 @@ def _format_state(slug: str, pdir: str, plan: dict) -> dict:
         "dubbed_video_url": dub.get("dubbed_video_url") or "",
         "timeline": timeline,
         "takes": takes,
+        "has_facecam_takes": any(bool(t.get("has_facecam")) for t in takes),
         "teleprompter_translations": plan.get("teleprompter_translations") if isinstance(plan.get("teleprompter_translations"), dict) else {},
     }
 
@@ -327,12 +332,22 @@ async def upload_dub_take(
     out_filename = f"{take_id}.mp3"
     out_mp3 = os.path.join(tdir, out_filename)
 
+    take_has_cam = False
+    cam_filename = ""
     try:
         content = await file.read()
         if not content or len(content) < 64:
             raise HTTPException(400, "Recorded audio take is empty. Please try recording again.")
         with open(raw_upload, "wb") as f:
             f.write(content)
+        if has_video_stream(raw_upload):
+            cam_filename = f"{take_id}_cam.mp4"
+            try:
+                extract_facecam_mp4(raw_upload, os.path.join(tdir, cam_filename), max_size=512)
+                take_has_cam = True
+            except Exception:
+                cam_filename = ""
+                take_has_cam = False
         try:
             adur = _transcode_recorded_voice(raw_upload, out_mp3)
         except Exception as exc:
@@ -368,6 +383,9 @@ async def upload_dub_take(
         "end_sec": en,
         "audio_duration": round(float(adur), 3),
         "holds": parsed_holds,
+        "has_facecam": take_has_cam,
+        "facecam_filename": cam_filename,
+        "facecam_url": f"/projects/{clean_slug}/dub_takes/{cam_filename}?v={ts_ms}" if take_has_cam else "",
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
 
@@ -394,23 +412,27 @@ def delete_dub_take(
 
     if take_id == "all":
         for t in takes:
-            fp = os.path.join(tdir, t.get("filename") or "")
-            if os.path.exists(fp):
-                try:
-                    os.remove(fp)
-                except OSError:
-                    pass
+            for key in ("filename", "facecam_filename"):
+                if t.get(key):
+                    fp = os.path.join(tdir, t[key])
+                    if os.path.exists(fp):
+                        try:
+                            os.remove(fp)
+                        except OSError:
+                            pass
         takes = []
     else:
         kept = []
         for t in takes:
             if t.get("id") == take_id:
-                fp = os.path.join(tdir, t.get("filename") or "")
-                if os.path.exists(fp):
-                    try:
-                        os.remove(fp)
-                    except OSError:
-                        pass
+                for key in ("filename", "facecam_filename"):
+                    if t.get(key):
+                        fp = os.path.join(tdir, t[key])
+                        if os.path.exists(fp):
+                            try:
+                                os.remove(fp)
+                            except OSError:
+                                pass
             else:
                 kept.append(t)
         takes = kept
@@ -454,9 +476,12 @@ def _resolve_takes_latest_wins(raw_takes: list[dict], tdir: str) -> tuple[list[d
                 updated_prev.append(prev_copy)
             else:
                 updated_prev.append(prev)
+        cam_fn = str(raw.get("facecam_filename") or "")
+        cam_fp = os.path.join(tdir, cam_fn) if cam_fn else ""
         updated_prev.append({
             "id": raw["id"],
             "path": fp,
+            "cam_path": cam_fp if (cam_fp and os.path.exists(cam_fp)) else "",
             "start_sec": round(new_start, 3),
             "end_sec": round(new_end, 3),
             "audio_duration": float(raw.get("audio_duration") or 0.0),
@@ -615,19 +640,71 @@ def mux_dubbed_video(
             check=True, capture_output=True, text=True, timeout=300,
         )
 
-        # 4. Final mux
-        subprocess.run(
-            [
-                "ffmpeg", "-y", "-i", vid_src, "-i", tmp_audio,
-                "-map", "0:v:0", "-map", "1:a:0",
-                "-c:v", "copy" if not has_holds else "copy",
-                "-c:a", "aac", "-b:a", "192k",
-                "-t", f"{final_dur:.3f}",
-                "-movflags", "+faststart",
-                out_mp4,
-            ],
-            check=True, capture_output=True, text=True, timeout=300,
-        )
+        # 4. Final mux (with optional per-take bottom-right Facecam PiP overlay)
+        cam_takes = [t for t in placed if t.get("cam_path") and os.path.exists(t["cam_path"])] if req.include_facecam else []
+        facecam_applied = False
+        if cam_takes:
+            bw, bh = _probe_video_dims(vid_src)
+            short_edge = min(bw, bh)
+            pip_sz = max(96, min(280, int(round(short_edge * (0.205 if bh > bw else 0.23)))))
+            mx = max(12, min(36, int(bw * 0.04)))
+            my = max(12, min(36, int(bh * 0.04)))
+            pip_tmp_dir = tempfile.mkdtemp(prefix="craft_dub_pip_")
+            try:
+                mask_png = os.path.join(pip_tmp_dir, "mask.png")
+                ring_png = os.path.join(pip_tmp_dir, "ring.png")
+                build_facecam_assets(pip_sz, req.facecam_shape, mask_png, ring_png)
+
+                v_inputs: list[str] = ["-i", vid_src, "-i", tmp_audio, "-i", mask_png, "-i", ring_png]
+                v_fc: list[str] = []
+                cur_lbl = "0:v"
+                for ci, ct in enumerate(cam_takes):
+                    in_idx = 4 + ci
+                    v_inputs.extend(["-i", ct["cam_path"]])
+                    st_t = float(ct["out_start"])
+                    en_t = st_t + float(ct["eff_dur"])
+                    trim_f = f"trim=0:{ct['eff_dur']:.3f}," if ct.get("trim_dur") is not None else ""
+                    v_fc.append(
+                        f"[{in_idx}:v]{trim_f}setpts=PTS-STARTPTS+{st_t:.3f}/TB,"
+                        f"crop='min(iw,ih)':'min(iw,ih)',scale={pip_sz}:{pip_sz}:flags=lanczos,"
+                        f"fps=30,format=rgba[c_rgb{ci}];"
+                        f"[2:v]format=gray,scale={pip_sz}:{pip_sz}[c_m{ci}];"
+                        f"[c_rgb{ci}][c_m{ci}]alphamerge[c_cut{ci}];"
+                        f"[3:v]format=rgba,scale={pip_sz}:{pip_sz}[c_r{ci}];"
+                        f"[c_cut{ci}][c_r{ci}]overlay=0:0:format=auto[pip{ci}];"
+                        f"[{cur_lbl}][pip{ci}]overlay=W-w-{mx}:H-h-{my}:eof_action=pass:enable='between(t,{st_t:.3f},{en_t:.3f})'[v_ov{ci}]"
+                    )
+                    cur_lbl = f"v_ov{ci}"
+
+                subprocess.run(
+                    [
+                        "ffmpeg", "-y", *v_inputs,
+                        "-filter_complex", ";".join(v_fc),
+                        "-map", f"[{cur_lbl}]", "-map", "1:a:0",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-b:a", "192k",
+                        "-t", f"{final_dur:.3f}",
+                        "-movflags", "+faststart",
+                        out_mp4,
+                    ],
+                    check=True, capture_output=True, text=True, timeout=600,
+                )
+                facecam_applied = True
+            finally:
+                shutil.rmtree(pip_tmp_dir, ignore_errors=True)
+        else:
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-i", vid_src, "-i", tmp_audio,
+                    "-map", "0:v:0", "-map", "1:a:0",
+                    "-c:v", "copy",
+                    "-c:a", "aac", "-b:a", "192k",
+                    "-t", f"{final_dur:.3f}",
+                    "-movflags", "+faststart",
+                    out_mp4,
+                ],
+                check=True, capture_output=True, text=True, timeout=300,
+            )
     except subprocess.CalledProcessError as exc:
         err = (exc.stderr or exc.stdout or str(exc))[-400:]
         raise HTTPException(502, f"Failed to combine dubbed video: {err}")
@@ -670,4 +747,5 @@ def mux_dubbed_video(
         "duration": out_dur,
         "holds_applied": len(all_holds),
         "takes_used": len(placed),
+        "facecam_applied": facecam_applied,
     }
